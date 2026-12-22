@@ -476,7 +476,8 @@ def natural_convection(number):
     z, d, r = load("natconv_ra1e+08"), res("natural_convection"), ref("natconv")
     lq, dv = (np.array([s == n for s in r["source"]]) for n in ("LeQuere1991", "deVahlDavis1983"))
     v = pick(d, "Nu_mean", Ra=1e8), pick(r, "Nu_half", source="LeQuere1991", Ra=1e8)
-    c.result.set_text(f"Nu at Ra = 10⁸: {v[0]:.2f},  Le Quéré: {v[1]:.2f}")
+    e = 100 * (pick(d, "u_max", Ra=1e8) / pick(r, "u_max", source="LeQuere1991", Ra=1e8) - 1)
+    c.result.set_text(f"at Ra = 10⁸:  Nu {v[0]:.2f}, reference {v[1]:.2f};  horizontal velocity {e:+.0f} %, not converged".replace(" -", " −"))
     c.key(THERMAL, r"temperature $(T - T_0)/\Delta T$", "−0.5", "0.5")
     t, F = z["t"], z["T"]
     ax = c.image(0.032, 0.105, 0.425, 0.7556)

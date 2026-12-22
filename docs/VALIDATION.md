@@ -93,7 +93,7 @@ Sphere in a uniform stream, D3Q19 with TRT collision and interpolated bounce-bac
 
 A pair of vortices of opposite sign runs into a no-slip wall and tears vorticity off its boundary layer. 2048 x 2048 cells, D2Q9 with TRT collision. The table compares the peaks of the enstrophy and their times with the spectral results of Clercx and Bruneau. At Re = 5000 their two methods differ by up to 9 % after the collision.
 
-The enstrophy appears twice. Omega1 and Omega2 are sums of the squared vorticity, computed by finite differences of the velocity. The energy decay gives the same quantity without differences in space, since dE/dt = -2 Omega / Re between no-slip walls.
+The enstrophy appears twice. Omega1 and Omega2 are sums of the squared vorticity, computed by finite differences of the velocity. The energy decay gives the same quantity without differences in space, since dE/dt = -2 Omega / Re between no-slip walls. The two agree to 1 % up to Re = 2500. At Re = 5000 the boundary layer is so thin that the sum over the cells misses 4 % of the first peak, while the value from the energy decay is within 0.2 % of the reference.
 
 <!-- table: Dipole-wall collision -->
 <!-- end -->
@@ -103,6 +103,8 @@ The enstrophy appears twice. Omega1 and Omega2 are sums of the squared vorticity
 ![Temperature and streamlines, Nusselt number](images/validation/natural_convection.png)
 
 Air (Pr = 0.71) in a square cavity with a hot and a cold side wall, Ra = 10^3 to 10^8. D2Q9 for the flow and D2Q5 for the temperature, 256 x 256 cells up to Ra = 10^6 and 512 x 512 above. The two sources differ at Ra = 10^6 (Nu = 8.800 and 8.825); the later one, by Le Quéré, is the more accurate.
+
+The peak horizontal velocity at Ra = 10^8 is not a converged result. It depends on the number of time steps per unit of time, not on the grid: 343, 323, 308 and 289 with 1700, 2600, 4300 and 8500 steps (512 cells), 309 and 274 with 5100 and 17000 steps (1024 cells). The published value is 321.9. Smaller time steps make it worse, which points to the rounding of 32-bit numbers in the nearly motionless core. The Nusselt number and the peak vertical velocity change by less than 1 % between these runs. The table shows the run with 8500 steps, the same velocity scale as at the lower Rayleigh numbers.
 
 <!-- table: Natural convection -->
 <!-- end -->
@@ -193,6 +195,10 @@ Two deviations are visible. The water near the back wall drains too slowly at la
 ![Vorticity with the grid of three levels, lift and drag on three grids, cell updates](images/validation/cylinder_refined.png)
 
 The vortex street of case 5 at Re = 100 on three grids: a uniform coarse grid with 10 cells per diameter, the same grid with two nested 2:1 patches (20 and 40 cells per diameter, the cylinder inside the inner one), and a uniform grid with 40 cells per diameter. D2Q9 with regularised collision and interpolated bounce-back, box of 60 x 50 diameters. The free stream is prescribed on all four sides, because velocity inlets and pressure outlets cannot be combined with refinement yet.
+
+The refined grid needs 33 times fewer cell updates than the uniform fine grid. It took 62 s on the RTX 5050 instead of 516 s, a factor of 8, because the small patches run at a quarter of the speed per cell. The uniform coarse grid took 6 s.
+
+The patches remove most of the error of the coarse grid: 2.4 to 0.6 % in the drag, 22 to 4 % in the lift and 3.9 to 0.3 % in the Strouhal number. The rest of the lift error does not come from the size of the inner patch. With an inner patch that ends 10 instead of 5 diameters behind the cylinder and is 6 instead of 4 diameters wide, the lift changes by only 0.7 %.
 
 <!-- table: Grid refinement -->
 <!-- end -->
