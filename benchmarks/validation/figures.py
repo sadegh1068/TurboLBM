@@ -9,9 +9,9 @@ import numpy as np
 
 import compare
 from compare import RT_SOURCES, pick, ref, res, shifted_time
-from look import SPEED, THERMAL, bar, diverging, field, marks, use
+from look import SPEED, THERMAL, bar, diverging, field, marks, rim, use
 
-FRAMES = None
+FRAMES = RENDERS = None
 
 def snap(name):
     """Snapshot file, or a snapshot number of a case that streams one file per time, or None."""
@@ -31,20 +31,23 @@ def tag(ax, text, t):
 
 def cavity2d(t):
     fig = plt.figure(figsize=(13.2, 4.7), layout="constrained")
-    g = fig.add_gridspec(2, 4, width_ratios=[1, 1, 2.05, 2.05])
+    g, images = fig.add_gridspec(2, 4, width_ratios=[1, 1, 2.05, 2.05]), []
     for k, Re in enumerate((100, 1000, 5000, 7500)):
         ax, z = fig.add_subplot(g[k // 2, k % 2]), snap(f"cavity2d_steady_re{Re}")
         if z is None:
             continue
         u = z["u"]
         N = u.shape[0]
-        field(ax, np.hypot(u[..., 0], u[..., 1]), (0, 1, 0, 1), SPEED.reversed() if t["name"] == "light" else SPEED, 0, 0.7)
+        im = field(ax, np.hypot(u[..., 0], u[..., 1]), (0, 1, 0, 1), SPEED.reversed() if t["name"] == "light" else SPEED, 0, 0.7)
+        images.append(ax)
         s, c = psi(u.astype(np.float64)) / N, (np.arange(N) + 0.5) / N
         ax.contour(c, c, s.T, levels=np.linspace(s.min() * 0.97, -0.004, 9), colors=t["ink"], linewidths=0.55, linestyles="solid", alpha=0.8)
         ax.contour(c, c, s.T, levels=[1e-5, 1e-4, 5e-4, 1.5e-3], colors=t["ink"], linewidths=0.55, alpha=0.8)
         ax.set_title(f"Re = {Re}", fontsize=10.5)
+    if images:
+        bar(fig, im, images, r"speed $/\,U$", t, location="bottom", shrink=0.6, pad=0.03)
     au, av = fig.add_subplot(g[:, 2]), fig.add_subplot(g[:, 3])
-    gu, gv = ref("ghia1982_u"), ref("ghia1982_v")
+    gu, gv, eu, ev = ref("ghia1982_u"), ref("ghia1982_v"), ref("erturk2005_u"), ref("erturk2005_v")
     for k, Re in enumerate((100, 400, 1000, 3200, 5000, 7500)):
         d, c = res(f"cavity2d_re{Re}"), t["ramp"][k]
         ok = ~((Re == 3200) & (np.abs(gu["y"] - 0.4531) < 1e-3))
@@ -53,7 +56,11 @@ def cavity2d(t):
         ok = ~((Re == 400) & (np.abs(gv["x"] - 0.9063) < 1e-3))
         av.plot(d["s"], d["u_y_on_horizontal_centreline"], color=c)
         av.plot(gv["x"][ok], gv[f"Re{Re}"][ok], **{**marks(t, 0, 4.2), "mec": c})
+        if f"Re{Re}" in eu:
+            au.plot(eu[f"Re{Re}"], eu["y"], **{**marks(t, 2, 3.8), "mec": c})
+            av.plot(ev["x"], ev[f"Re{Re}"], **{**marks(t, 2, 3.8), "mec": c})
     au.plot([], [], **marks(t, 0, 4.2), label="Ghia et al. 1982")
+    au.plot([], [], **marks(t, 2, 3.8), label="Erturk et al. 2005")
     au.set(xlabel=r"$u\,/\,U$ on $x = L/2$", ylabel=r"$y\,/\,L$", title="Horizontal velocity", xlim=(-0.6, 1.05), ylim=(0, 1))
     av.set(xlabel=r"$x\,/\,L$", ylabel=r"$v\,/\,U$ on $y = L/2$", title="Vertical velocity", xlim=(0, 1), ylim=(-0.65, 0.55))
     au.legend(loc="lower right", title="Re (lines: TurboLBM)", title_fontsize=9.5, bbox_to_anchor=(1.0, 0.08))
@@ -61,7 +68,7 @@ def cavity2d(t):
 
 def step(t):
     fig = plt.figure(figsize=(13.2, 4.6), layout="constrained")
-    g = fig.add_gridspec(3, 2, width_ratios=[1.75, 1])
+    g, images = fig.add_gridspec(3, 2, width_ratios=[1.75, 1]), []
     for k, Re in enumerate((100, 400, 800)):
         ax, z = fig.add_subplot(g[k, 0]), snap(f"step_steady_re{Re}")
         if z is None:
@@ -72,6 +79,7 @@ def step(t):
         ext = (-2, 22, 0, 2)
         im = field(ax, np.hypot(v[..., 0], v[..., 1]), ext, SPEED.reversed() if t["name"] == "light" else SPEED, 0, 1.5)
         ax.set_aspect(1.35)
+        images.append(ax)
         s = psi(v) / h
         x, y = np.linspace(ext[0], ext[1], v.shape[0]), (np.arange(v.shape[1]) + 0.5) / h
         ax.contour(x, y, s.T, levels=np.r_[np.linspace(-0.06, -0.004, 5), np.linspace(0.05, 0.95, 9), np.linspace(1.002, 1.05, 5)], colors=t["ink"], linewidths=0.5, linestyles="solid", alpha=0.75)
@@ -80,6 +88,8 @@ def step(t):
         if k == 2:
             ax.set_xticks([0, 5, 10, 15, 20])
             ax.set_xlabel(r"$x\,/\,h$")
+    if images:
+        bar(fig, im, images, r"speed $/$ mean inflow speed", t, location="bottom", shrink=0.4)
     ax = fig.add_subplot(g[:, 1])
     d, e, m = res("step_lengths"), ref("erturk2008_bfs"), ref("armaly1983_x1")
     k = (np.array(e["expansion_ratio"]) == 2.0) & (e["Re"] <= 800)
@@ -99,7 +109,7 @@ def series(ax, t, x, y, k, name, **kw):
 
 def rising_bubble(t):
     fig = plt.figure(figsize=(13.2, 7.6), layout="constrained")
-    g = fig.add_gridspec(2, 5, width_ratios=[1.0, 1.0, 1.0, 2.2, 2.2])
+    g, images = fig.add_gridspec(2, 5, width_ratios=[1.0, 1.0, 1.0, 2.2, 2.2]), []
     for row, case in enumerate((1, 2)):
         z = snap(f"bubble_case{case}")
         for k, time in enumerate((1.0, 2.0, 3.0)):
@@ -113,6 +123,7 @@ def rising_bubble(t):
             c = (np.arange(n) + 0.5) / n
             ax.contour(c, (np.arange(int(1.6 * n)) + 0.5) / n, p[:, : int(1.6 * n)].T, levels=[0.5], colors=t["series"][1], linewidths=1.8)
             ax.set_title(f"case {case}, t = {time:g}", fontsize=10.5)
+            images.append(ax)
         N = max(int(n) for c, n in zip(res("rising_bubble")["case"], res("rising_bubble")["N"]) if c == case)
         d = res(f"rising_bubble_case{case}_n{N}")
         for j, (q, r, yl, ti) in enumerate((("v_c", "Vc", "rise velocity", "Rise velocity"), ("circularity", "circularity", "circularity", "Circularity"))):
@@ -124,6 +135,8 @@ def rising_bubble(t):
             ax.set(xlabel="time", ylabel=yl, title=f"{ti}, case {case}", xlim=(0, 3))
             if j == 0:
                 ax.legend(loc="lower right")
+    if images:
+        bar(fig, im, images, "speed", t, location="bottom", shrink=0.5)
     return fig
 
 def capillary_wave(t):
@@ -150,39 +163,37 @@ def capillary_wave(t):
     return fig
 
 def cylinder_channel(t):
-    fig = plt.figure(figsize=(13.2, 4.8), layout="constrained")
-    g = fig.add_gridspec(2, 3, width_ratios=[2.5, 1, 1])
-    ax, z = fig.add_subplot(g[:, 0]), snap("cylinder_2d2")
+    fig = plt.figure(figsize=(13.2, 6.0), layout="constrained")
+    g = fig.add_gridspec(2, 3, height_ratios=[1, 1.05])
+    ax, z = fig.add_subplot(g[0, :]), snap("cylinder_2d2")
     if z is not None:
         D, w = float(z["D"]), z["w"][-1].astype(np.float32)
         ext = (-float(z["cx"]) / D, (w.shape[0] * 2 - float(z["cx"])) / D, -float(z["cy"]) / D, (w.shape[1] * 2 - float(z["cy"])) / D)
-        im = field(ax, w, ext, diverging(t), -12, 12)
-        ax.set_xlim(ext[0], 14)
+        im = field(ax, rim(w, ext), ext, diverging(t), -12, 12)
+        ax.set_xlim(ext[0], ext[1] - 0.3)
         ax.add_patch(plt.Circle((0, 0), 0.5, color=t["body"], lw=0))
-        bar(fig, im, ax, r"vorticity $\omega D\,/\,\bar U$", t, location="bottom", shrink=0.45)
-        ax.set_title("2D-2, Re = 100: vorticity")
+        bar(fig, im, ax, r"$\omega D\,/\,\bar U$", t, shrink=0.85)
+        ax.set_title("Case 2D-2, Re = 100: vorticity")
     h, r, d = res("cylinder_2d2_history"), ref("schaefer1996_2d"), res("cylinder_channel")
-    for k, (c, name, lab) in enumerate((("cD", "cDmax", r"$c_D$"), ("cL", "cLmax", r"$c_L$"))):
-        ax = fig.add_subplot(g[k, 1])
+    for k, (c, name, lab) in enumerate((("cD", "cDmax", "drag coefficient"), ("cL", "cLmax", "lift coefficient"))):
+        ax = fig.add_subplot(g[1, k])
         x = h["t_U_over_D"] - h["t_U_over_D"][-1] + 12
+        near = h[c][x > 0]
         lo, hi = (pick(r, q, case="2D-2", quantity=name, source="SchaeferTurek1996 bounds") for q in ("lower", "upper"))
-        ax.axhspan(lo, hi, color=t["series"][1], alpha=0.35, lw=0, label="reference interval of the maximum")
-        ax.plot(x, h[c], color=t["series"][0])
-        ax.set(xlim=(0, 12), ylabel=lab, xlabel=r"$t\,\bar U\,/\,D$" if k else "")
-        if k == 0:
-            ax.set_title("2D-2: forces")
-            ax.set_ylim(3.155, 3.262)
-            ax.legend(loc="upper left")
+        ax.axhspan(lo, hi, color=t["soft"], alpha=0.35, lw=0, label="reference interval of the maximum")
+        ax.plot(x, h[c], color=t["series"][0], label="TurboLBM")
+        ax.set(xlim=(0, 12), ylim=(near.min() - 0.4 * np.ptp(near), near.max() + 0.1 * np.ptp(near)), title=f"Case 2D-2: {lab}", xlabel=r"$t\,\bar U\,/\,D$")
+        ax.legend(loc="lower left", ncol=2)
     Ds = sorted(set(d["D_cells"]))
-    ax = fig.add_subplot(g[:, 2])
+    ax = fig.add_subplot(g[1, 2])
     exact = {"cD": 5.57953523384, "cL": 0.010618948146, "dP": 0.11752016697 / 0.04}
-    for k, (q, lab) in enumerate((("cD", r"$c_D$"), ("cL", r"$c_L$"), ("dP", r"$\Delta p$"))):
+    for k, (q, lab) in enumerate((("cD", "drag"), ("cL", "lift"), ("dP", "pressure difference"))):
         e = [100 * abs(pick(d, "value", case="2D-1", quantity=q, D_cells=D) / exact[q] - 1) for D in Ds]
         ax.loglog(Ds, e, "o-", color=t["series"][k], ms=6, label=lab)
     ax.loglog(Ds, 1.6 * (Ds[0] / np.array(Ds)) ** 2, color=t["soft"], lw=1, ls="--", label="second order")
-    ax.set(xlabel="cells per diameter", ylabel="difference from Nabh 1998 (%)", title="2D-1, Re = 20: convergence")
+    ax.set(xlabel="cells per diameter", ylabel="difference from Nabh 1998 (%)", title="Case 2D-1, Re = 20: grid dependence")
     ax.set_xticks(Ds, [f"{int(D)}" for D in Ds])
-    ax.minorticks_off()
+    ax.xaxis.minorticks_off()
     ax.legend(loc="lower left")
     return fig
 
@@ -192,8 +203,8 @@ def cylinder_free(t):
     ax, z = fig.add_subplot(g[0, :]), snap("cylinder_free_re100")
     if z is not None:
         D, w = float(z["D"]), z["w"][-1].astype(np.float32)
-        im = field(ax, w, (-4, 28, -9, 9), diverging(t), -2.2, 2.2)
-        ax.set_ylim(-4.2, 4.2)
+        im = field(ax, rim(w, (-4, 28, -9, 9)), (-4, 28, -9, 9), diverging(t), -2.2, 2.2)
+        ax.set_ylim(-3.4, 3.4)
         ax.add_patch(plt.Circle((0, 0), 0.5, color=t["body"], lw=0))
         ax.set_title("Vortex street at Re = 100: vorticity")
         bar(fig, im, ax, r"$\omega D\,/\,U$", t, shrink=0.8)
@@ -210,7 +221,7 @@ def cylinder_free(t):
             c = "Cd_mean" if k == 1 else "Cl_rms_derived"
             ax.plot(r["Re"][p], r[c][p], **marks(t, 1), label="Park et al. 1998")
             if k == 1:
-                ax.plot(r["Re"][h], r[c][h], **marks(t, 2, 5), label="Henderson 1995")
+                ax.plot(r["Re"][h], r[c][h], color=t["ink"], lw=1.1, ls="--", label="Henderson 1995, fit")
         ok = np.isfinite(d[q])
         ax.plot(d["Re"][ok], d[q][ok], "-", color=t["series"][0], marker="o", ms=5, label="TurboLBM", zorder=3)
         ax.set(xlabel="Re", ylabel=yl, title=ti, xlim=(15 if k == 1 else 45, 190))
@@ -226,9 +237,9 @@ def cylinder_oscillating(t):
     ax = fig.add_subplot(g[0, 0])
     if z is not None:
         i, D = int(np.argmin(np.abs(z["t"] % 1 - 0.5))), float(z["D"])
-        im = field(ax, z["w"][i].astype(np.float32), (-4, 4, -3, 3), diverging(t), -14, 14)
-        ax.set(xlim=(-2.6, 2.6), ylim=(-1.9, 1.9))
         x = -float(z["A"]) / D * np.sin(2 * np.pi * float(z["t"][i]))
+        im = field(ax, rim(z["w"][i], (-4, 4, -3, 3), (x, 0)), (-4, 4, -3, 3), diverging(t), -14, 14)
+        ax.set(xlim=(-2.6, 2.6), ylim=(-1.9, 1.9))
         ax.add_patch(plt.Circle((x, 0), 0.5, color=t["body"], lw=0))
         ax.set_title("Vorticity, phase 180°")
     ax = fig.add_subplot(g[1, 0])
@@ -254,18 +265,21 @@ def cylinder_oscillating(t):
     return fig
 
 def dipole_wall(t):
-    fig = plt.figure(figsize=(13.2, 7.0), layout="constrained")
-    g = fig.add_gridspec(2, 12)
+    fig = plt.figure(figsize=(13.2, 7.4), layout="constrained")
+    top, low = fig.subfigures(2, 1, height_ratios=[1.05, 1])
+    images = top.subplots(1, 4)
+    a, b, c = low.subplots(1, 3)
     z = snap("dipole_re2500")
     for k, time in enumerate((0.0, 0.34, 0.6, 1.0)):
-        ax = fig.add_subplot(g[0, 3 * k:3 * k + 3])
+        ax = images[k]
         if z is not None:
             i = int(np.argmin(np.abs(z["t"] - time)))
             im = field(ax, z["w"][i].astype(np.float32), (-1, 1, -1, 1), diverging(t), -200, 200)
             ax.set(xlim=(0.0, 1.0) if k else (-0.5, 0.5), ylim=(-0.5, 0.5))
             ax.set_title(f"Re = 2500, t = {z['t'][i]:.2f}", fontsize=10.5)
+    if z is not None:
+        bar(top, im, images, r"$\omega$", t, shrink=0.8)
     r, gl = ref("clercx2006_maxima"), ref("clercx2006_global")
-    a, b, c = fig.add_subplot(g[1, 0:4]), fig.add_subplot(g[1, 4:8]), fig.add_subplot(g[1, 8:12])
     for k, Re in enumerate((625, 1250, 2500, 5000)):
         h, col = res(f"dipole_wall_re{Re}"), t["ramp"][k + 1]
         if h is None:
@@ -277,16 +291,19 @@ def dipole_wall(t):
         b.plot(gl["t"][s], gl["Omega_SM"][s], **{**marks(t), "mec": col})
         for q in ("1", "2"):
             b.plot(pick(r, f"t{q}_Omega", Re=Re, method="SM"), pick(r, f"Omega{q}", Re=Re, method="SM"), **{**marks(t), "mec": col})
-        label(a, 1.0, float(np.interp(1.0, h["t"], h["E"])), f"{Re}", col, xytext=(4, 0))
+        label(a, 0.97, float(np.interp(0.97, h["t"], h["E"])), f"Re {Re}", col, xytext=(0, 10))
     d = res("dipole_wall")
     for k, q in enumerate(("1", "2")):
         c.loglog(d["Re"], d[f"Omega{q}"], color=t["series"][k], marker=".", label=["first collision", "second collision"][k])
         s = np.array([m == "SM" for m in r["method"]])
         c.plot(r["Re"][s], r[f"Omega{q}"][s], **{**marks(t), "mec": t["series"][k]})
     a.set(xlabel=r"$t\,U\,/\,W$", ylabel=r"$E$", title="Kinetic energy", xlim=(0, 1.1), ylim=(0.5, 2.05))
-    b.set(xlabel=r"$t\,U\,/\,W$", ylabel=r"$\Omega$", title="Enstrophy", xlim=(0, 1.0))
+    b.set(xlabel=r"$t\,U\,/\,W$", ylabel=r"$\Omega$", title="Enstrophy", xlim=(0, 1.0), ylim=(120, 9000))
+    b.set_yticks([200, 500, 1000, 2000, 5000], ["200", "500", "1000", "2000", "5000"])
+    b.minorticks_off()
     c.set(xlabel="Re", ylabel=r"maximum of $\Omega$", title="Enstrophy peaks")
     c.set_xticks([625, 1250, 2500, 5000], ["625", "1250", "2500", "5000"])
+    c.set_yticks([300, 1000, 3000], ["300", "1000", "3000"])
     c.minorticks_off()
     c.plot([], [], **marks(t), label="Clercx and Bruneau 2006")
     b.legend(loc="upper right")
@@ -361,9 +378,11 @@ def rayleigh_taylor(t):
             i = int(np.argmin(np.abs(z["t"] - time * np.sqrt(2.0))))
             field(ax, z["phi"][i].astype(np.float32), (0, 1, 0, 4), cmap, 0, 1)
             ax.set_title(f"{time:g}", fontsize=10.5, loc="center")
+            if k == 3:
+                ax.set_xlabel(r"Re = 1000 at the times $t\,\sqrt{A\,g/W}$ above the images")
     ax = fig.add_subplot(g[0, 8])
     r = ref("rt_fronts")
-    for k, (case, name) in enumerate((("he256", "equal $\\nu$, Re = 256"), ("he2048", "equal $\\nu$, Re = 2048"), ("gq1000", "equal $\\mu$, Re = 1000"))):
+    for k, (case, name) in enumerate((("he256", "Re = 256"), ("he2048", "Re = 2048"), ("gq1000", "Re = 1000"))):
         d = res(f"rayleigh_taylor_{case}")
         for j, c in enumerate(("y_front_at_crest", "y_front_at_trough")):
             ax.plot(d["t_sqrt_At_g_over_W"], d[c] - 2, color=t["series"][k], label=f"TurboLBM, {name}" if j == 0 else None)
@@ -371,8 +390,8 @@ def rayleigh_taylor(t):
             q = np.array([a == src for a in r["source"]])
             if c == case:
                 i = np.where(q)[0][:: 1 if q.sum() < 20 else 2]
-                ax.plot(r["t_sqrt_At_g_over_d"][i], r["position"][i], **{**marks(t, m % 2 if m > 1 else 2, 4.4), "mec": t["series"][k]}, label=paper)
-    ax.set(xlabel=r"$t\,\sqrt{At\,g/W}$", ylabel=r"front position $(y - 2W)\,/\,W$", title="Bubble and spike fronts")
+                ax.plot(r["t_sqrt_At_g_over_d"][i], r["position"][i], **{**marks(t, {"He": 0, "Gu": 1, "Di": 2}[paper[:2]], 4.4), "mec": t["series"][k]}, label=paper + (f", {name}" if paper[:2] == "He" else ""))
+    ax.set(xlabel=r"$t\,\sqrt{A\,g/W}$", ylabel=r"front position $(y - 2W)\,/\,W$", title="Bubble and spike fronts")
     ax.legend(loc="lower left")
     return fig
 
@@ -398,12 +417,12 @@ def dam_break(t):
         if d is None:
             continue
         T, c = shifted_time(d["Z"], d["T"], 1.44, t0), t["series"][k]
-        a.plot(T, d["Z"], color=c, label=rf"TurboLBM, $n^2$ = {n2}")
+        a.plot(T, d["Z"], color=c, label=f"TurboLBM, height = {'' if n2 == 1 else '2 × '}width")
         for m, q in enumerate(cols):
             a.plot(r[q], r["Z"], **{**marks(t, m, 4.6), "mec": c}, label=f"Martin and Moyce, a = {q[3:-7].replace('p', '.')} in")
         b.plot(d["tau"], d["H"], color=c)
         b.plot(h[f"tau_n2_{n2}_mean"], h["H"], **{**marks(t, 0, 4.6), "mec": c})
-    a.set(xlabel=r"$T = n\,t\sqrt{g/a}$", ylabel=r"front $Z = z/a$", title="Front position", xlim=(0, 5.5), ylim=(1, 8))
+    a.set(xlabel=r"$T = n\,t\sqrt{g/a}$", ylabel=r"front $Z = z/a$", title="Front position", xlim=(0, 5.5), ylim=(1, 8.9))
     b.set(xlabel=r"$t\sqrt{g/a}$", ylabel=r"height $H$", title="Column height", xlim=(0, 4.5), ylim=(0, 1.05))
     a.legend(loc="upper left")
     return fig
@@ -431,7 +450,14 @@ def cavity3d(t):
     return fig
 
 def taylor_green3d(t):
-    fig, axes = plt.subplots(1, 3, figsize=(13.2, 4.4), layout="constrained")
+    images = [(k, f) for k in (80, 140, 180) for f in [Path(RENDERS or ".") / "taylor_green3d" / f"{k:04d}.png"] if RENDERS and f.exists()]
+    fig = plt.figure(figsize=(13.2, 9.0 if images else 4.4), layout="constrained")
+    top, low = fig.subfigures(2, 1, height_ratios=[1.08, 1]) if images else (None, fig)
+    for ax, (k, f) in zip(top.subplots(1, 3) if images else (), images):
+        ax.imshow(plt.imread(f)[..., :3])
+        ax.set_axis_off()
+        ax.set_title(rf"Q-criterion, 256³, $t\,U\,/\,L$ = {15 * k / 299:.0f}")
+    axes = low.subplots(1, 3)
     r = ref("tgv1600_dissipation")
     for k, N in enumerate((128, 256, 384)):
         d = res(f"taylor_green3d_n{N}")
@@ -439,7 +465,7 @@ def taylor_green3d(t):
             continue
         c = t["ramp"][[0, 2, 4][k]]
         axes[0].plot(d["t"], d["E"], color=c, label=f"TurboLBM, {N}³")
-        axes[1].plot(d["t"], 1e3 * d["dissipation"], color=c)
+        axes[1].plot(d["t"][5:], 1e3 * d["dissipation"][5:], color=c)
         ok = np.isfinite(d["enstrophy"])
         axes[2].plot(d["t"][ok], d["enstrophy"][ok], color=c)
     s = slice(None, None, 50)
@@ -520,16 +546,17 @@ CASES = (cavity2d, step, cylinder_channel, cylinder_free, cylinder_oscillating, 
          rising_bubble, rayleigh_taylor, dam_break, capillary_wave)
 
 def main():
-    global FRAMES
+    global FRAMES, RENDERS
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--results", default=str(compare.RESULTS))
     ap.add_argument("--reference", default=str(compare.REFERENCE))
     ap.add_argument("--frames", default=None)
+    ap.add_argument("--renders", default=None, help="folder of images from render3d.py on a white background")
     ap.add_argument("--out", default=str(Path(__file__).resolve().parents[2] / "docs" / "images" / "validation"))
     ap.add_argument("--only", default="")
     ap.add_argument("--dpi", type=int, default=130)
     a = ap.parse_args()
-    compare.RESULTS, compare.REFERENCE, FRAMES = Path(a.results), Path(a.reference), a.frames
+    compare.RESULTS, compare.REFERENCE, FRAMES, RENDERS = Path(a.results), Path(a.reference), a.frames, a.renders
     Path(a.out).mkdir(parents=True, exist_ok=True)
     t = use("light", 10.5)
     for case in CASES:

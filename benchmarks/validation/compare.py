@@ -34,11 +34,11 @@ def res(name):
 def ref(name):
     return table(REFERENCE / (name + ".csv"))
 
-def pick(t, column, **where):
+def pick(table, column, **where):
     """Value of a column in the row where the other columns have the given values."""
-    n = len(next(iter(t.values())))
-    k = [i for i in range(n) if all(t[c][i] == v if isinstance(v, str) else abs(t[c][i] - v) < 1e-6 * max(1.0, abs(v)) for c, v in where.items())]
-    return t[column][k[0]] if k else np.nan
+    n = len(next(iter(table.values())))
+    k = [i for i in range(n) if all(table[c][i] == v if isinstance(v, str) else abs(table[c][i] - v) < 1e-6 * max(1.0, abs(v)) for c, v in where.items())]
+    return table[column][k[0]] if k else np.nan
 
 def rms(t, v, tr, vr):
     """Root mean square of v - vr at the reference points inside the range of t."""
@@ -107,19 +107,24 @@ def cylinder_channel(t):
         lo, hi = (pick(r, c, case="2D-2", quantity=name, source="SchaeferTurek1996 bounds") for c in ("lower", "upper"))
         t.add("Cylinder in a channel", f"2D-2: {q}", get("2D-2", q), 0.5 * (lo + hi), f"Schaefer and Turek 1996 (interval {lo:g} to {hi:g})")
 
+def williamson(r):
+    """Reynolds and Strouhal numbers of Williamson's table of measurements."""
+    w = np.array([s.startswith("Williamson") and "table" in k for s, k in zip(r["source"], r["type"])])
+    return r["Re"][w], r["St"][w]
+
 def cylinder_free(t):
     d, r = res("cylinder_free"), ref("cylinder_free")
     if d is None:
         return
-    w = np.array([s.startswith("Williamson") and "table" in k for s, k in zip(r["source"], r["type"])])
+    w = williamson(r)
     p = np.array([s == "Park1998" for s in r["source"]])
     for i, Re in enumerate(d["Re"]):
         k = np.where(p & (np.abs(r["Re"] - Re) < 0.1))[0]
         if len(k):
             t.add("Free cylinder", f"Re {Re:g}: cD", d["cD_mean"][i], r["Cd_mean"][k[0]], "Park et al. 1998")
             t.add("Free cylinder", f"Re {Re:g}: cL rms", d["cL_rms"][i], r["Cl_rms_derived"][k[0]], "Park et al. 1998")
-        if np.isfinite(d["St"][i]) and r["Re"][w].min() < Re < r["Re"][w].max():
-            t.add("Free cylinder", f"Re {Re:g}: St", d["St"][i], float(np.interp(Re, r["Re"][w], r["St"][w])), "Williamson 1989 (experiment)")
+        if np.isfinite(d["St"][i]):
+            t.add("Free cylinder", f"Re {Re:g}: St", d["St"][i], float(np.interp(Re, *w)), "Williamson 1989 (experiment)")
 
 def oscillating_profiles():
     """Velocity profiles of the oscillating cylinder without the cells inside the body."""
@@ -130,22 +135,28 @@ def oscillating_profiles():
     inside = (p["x_over_D"] + 5.0 / (2 * np.pi) * np.sin(ph)) ** 2 + p["y_over_D"] ** 2 < r * r
     return {**p, "u_over_Um": np.where(inside, np.nan, p["u_over_Um"]), "v_over_Um": np.where(inside, np.nan, p["v_over_Um"])}
 
+def oscillating_rms(c="u"):
+    """rms difference of the 12 velocity profiles from the measured ones, for this solver and for the computation in the paper (in units of U_m)."""
+    m, out = ref("dutsch1998_profiles_measured"), []
+    for p, name in ((oscillating_profiles(), f"{c}_over_Um"), (ref("dutsch1998_profiles_computed"), f"{c}_over_Umax")):
+        e = []
+        for ph in (180, 210, 330):
+            for x in (-0.6, 0.0, 0.6, 1.2):
+                a, b = ((q["phase_deg"] == ph) & (np.abs(q["x_over_D"] - x) < 1e-3) for q in (p, m))
+                k = np.argsort(p["y_over_D"][a])
+                e.append(np.interp(m["y_over_D"][b], p["y_over_D"][a][k], p[name][a][k], left=np.nan, right=np.nan) - m[f"{c}_over_Umax"][b])
+        out.append(float(np.sqrt(np.nanmean(np.concatenate(e) ** 2))))
+    return out
+
 def cylinder_oscillating(t):
     d, r = res("cylinder_oscillating"), ref("dutsch1998_coeffs")
     if d is None:
         return
     t.add("Oscillating cylinder", "drag coefficient cd", pick(d, "value", quantity="cd"), pick(r, "cd", set="C"), "Duetsch et al. 1998")
     t.add("Oscillating cylinder", "added-mass coefficient ci", pick(d, "value", quantity="cm"), pick(r, "ci", set="C"), "Duetsch et al. 1998")
-    p, m = oscillating_profiles(), ref("dutsch1998_profiles_measured")
     for c in ("u", "v"):
-        e = []
-        for ph in (180, 210, 330):
-            for x in (-0.6, 0.0, 0.6, 1.2):
-                a, b = ((q["phase_deg"] == ph) & (np.abs(q["x_over_D"] - x) < 1e-3) for q in (p, m))
-                y, v = m["y_over_D"][b], m[f"{c}_over_Umax"][b]
-                e.append(np.interp(y, p["y_over_D"][a], p[f"{c}_over_Um"][a]) - v)
-        e = np.concatenate(e)
-        t.rms("Oscillating cylinder", f"rms of {c} in 12 profiles", float(np.sqrt(np.nanmean(e ** 2))), 1.0, "Duetsch et al. 1998 (experiment)")
+        for e, name in zip(oscillating_rms(c), ("", ", computation of the paper")):
+            t.rms("Oscillating cylinder", f"rms of {c} in 12 profiles{name}", e, 1.0, "Duetsch et al. 1998 (experiment)")
 
 def dipole_wall(t):
     d, r, g = res("dipole_wall"), ref("clercx2006_maxima"), ref("clercx2006_global")
@@ -155,6 +166,8 @@ def dipole_wall(t):
         for q, name in (("Omega1", "Omega1"), ("t1", "t1_Omega"), ("Omega2", "Omega2"), ("t2", "t2_Omega")):
             t.add("Dipole-wall collision", f"Re {Re:g}: {q}", d[q][i], pick(r, name, Re=Re, method="SM"), "Clercx and Bruneau 2006")
         h = res(f"dipole_wall_re{Re:g}")
+        decay = -0.5 * Re * np.gradient(h["E"], h["t"], edge_order=2)
+        t.add("Dipole-wall collision", f"Re {Re:g}: Omega1 from the energy decay, -Re/2 dE/dt", decay[(h["t"] > 0.25) & (h["t"] < 0.45)].max(), pick(r, "Omega1", Re=Re, method="SM"), "Clercx and Bruneau 2006")
         t.add("Dipole-wall collision", f"Re {Re:g}: E(0.5)", float(np.interp(0.5, h["t"], h["E"])), pick(g, "E_SM", Re=Re, t=0.5), "Clercx and Bruneau 2006")
 
 def natural_convection(t):
@@ -223,16 +236,36 @@ def rising_bubble(t):
             g = [pick(r, c, case=case, quantity=name) for c in ("group1_TP2D", "group2_FreeLIFE", "group3_MooNMD")]
             t.add("Rising bubble", f"case {case}: {q}", pick(d, q, case=case, N=N), float(np.mean(g)), f"Hysing et al. 2009 (codes: {min(g):g} to {max(g):g})")
 
+DAM = ((1, 0.80, ("T_a2p25in_mean", "T_a4p5in_mean")), (2, 1.19, ("T_a1p125in_mean", "T_a2p25in_mean")))
+
+def dam_arrival(n2, t0, column):
+    """Relative differences of the arrival times of the front from one measured series."""
+    d, r = res(f"dam_break_n{n2}"), ref(f"martin1952_front_n2_{n2}")
+    ok = np.isfinite(r[column]) & (r["Z"] > 1.44) & (r["Z"] <= d["Z"].max())
+    return np.interp(r["Z"][ok], np.maximum.accumulate(d["Z"]), shifted_time(d["Z"], d["T"], 1.44, t0)) / r[column][ok] - 1
+
+def dam_height(n2):
+    """Measured column heights, computed heights at the same times."""
+    d, r = res(f"dam_break_n{n2}"), ref("martin1952_height")
+    x = r[f"tau_n2_{n2}_mean"]
+    ok = np.isfinite(x) & (x > 0) & (x <= d["tau"].max())
+    return r["H"][ok], np.interp(x[ok], d["tau"], d["H"])
+
+def dam_deviation():
+    """rms relative difference of all arrival times, largest relative difference of the column height."""
+    e = np.concatenate([dam_arrival(n2, t0, c) for n2, t0, cols in DAM for c in cols])
+    return float(np.sqrt(np.mean(e ** 2))), max(float((h / m - 1).max()) for m, h in (dam_height(n2) for n2, _, _ in DAM))
+
 def dam_break(t):
-    for n2, t0, cols in ((1, 0.80, ("T_a2p25in_mean", "T_a4p5in_mean")), (2, 1.19, ("T_a1p125in_mean", "T_a2p25in_mean"))):
-        d, r = res(f"dam_break_n{n2}"), ref(f"martin1952_front_n2_{n2}")
-        if d is None:
+    for n2, t0, cols in DAM:
+        if res(f"dam_break_n{n2}") is None:
             continue
-        T = shifted_time(d["Z"], d["T"], 1.44, t0)
         for c in cols:
-            ok = np.isfinite(r[c]) & (r["Z"] <= d["Z"].max())
-            e = np.interp(r["Z"][ok], d["Z"], T) - r[c][ok]
-            t.rms("Dam break", f"n^2 = {n2}: rms of the arrival time T(Z), a = {c[3:-7].replace('p', '.')} in", float(np.sqrt(np.mean(e ** 2))), float(r[c][ok].max()), "Martin and Moyce 1952 (experiment)")
+            t.rms("Dam break", f"n^2 = {n2}: relative rms of the arrival time T(Z), a = {c[3:-7].replace('p', '.')} in", float(np.sqrt(np.mean(dam_arrival(n2, t0, c) ** 2))), 1.0, "Martin and Moyce 1952 (experiment)")
+        m, h = dam_height(n2)
+        t.rms("Dam break", f"n^2 = {n2}: rms of the column height H(t), in initial heights", float(np.sqrt(np.mean((h - m) ** 2))), 1.0, "Martin and Moyce 1952 (experiment)")
+        k = int(np.argmax(np.abs(h / m - 1)))
+        t.add("Dam break", f"n^2 = {n2}: column height H where it differs most", h[k], m[k], "Martin and Moyce 1952 (experiment)")
 
 def capillary_wave(t):
     d = res("capillary_wave")

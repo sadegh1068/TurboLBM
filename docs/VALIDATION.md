@@ -19,7 +19,7 @@ How to read the tables: "Difference" is (TurboLBM - reference) / reference. A ro
 | 11 | [Taylor-Green vortex](#11-taylor-green-vortex) | cumulant collision, transition to turbulence |
 | 12 | [Turbulent channel](#12-turbulent-channel) | cumulant collision, wall turbulence |
 | 13 | [Rising bubble](#13-rising-bubble) | phase-field model, density ratio 10 and 1000 |
-| 14 | [Rayleigh-Taylor instability](#14-rayleigh-taylor-instability) | phase-field model, breaking interfaces |
+| 14 | [Rayleigh-Taylor instability](#14-rayleigh-taylor-instability) | phase-field model, growth of an interface instability |
 | 15 | [Capillary wave](#15-capillary-wave) | phase-field model, surface tension |
 | 16 | [Dam break](#16-dam-break) | free-surface model |
 
@@ -27,7 +27,7 @@ How to read the tables: "Difference" is (TurboLBM - reference) / reference. A ro
 
 ![Speed and streamlines, velocity on the centre lines](images/validation/cavity2d.png)
 
-Square cavity, D2Q9 with TRT collision, half-way bounce-back walls, 512 x 512 cells. The run ends when the velocity no longer changes. At Re = 1000 and above, the data of Botella and Peyret (spectral) and of Erturk et al. (601 x 601 grid) are more accurate than the classical ones of Ghia et al., whose velocity extrema at Re = 1000 are 1.5 to 2.2 % smaller.
+Square cavity, D2Q9 with TRT collision, half-way bounce-back walls, 512 x 512 cells. The run ends when the velocity no longer changes. At Re = 1000 and above, the data of Botella and Peyret (spectral) and of Erturk et al. (601 x 601 grid) are more accurate than the classical ones of Ghia et al., whose velocity extrema at Re = 1000 are 1.5 to 2.2 % smaller. At Re = 3200 only the Ghia data are available; the largest offset from them, 0.05 U, is in the thin layer at the right wall.
 
 <!-- table: Lid-driven cavity 2D -->
 <!-- end -->
@@ -45,7 +45,7 @@ Cubic cavity at Re = 1000, D3Q19 with TRT collision, 160^3 cells. The reference 
 
 ![Streamlines at three Reynolds numbers, separation and reattachment lengths](images/validation/step.png)
 
-Laminar flow over a step with expansion ratio 2, Re = 100 to 800 based on the mean inlet velocity and twice the inlet height, D2Q9 with TRT collision. X1 is the reattachment on the lower wall; X2 and X3 are the separation and reattachment on the upper wall. The experiment of Armaly et al. becomes three-dimensional above Re = 400, so the 2D computation of Erturk is the reference there.
+Laminar flow over a step with expansion ratio 2, Re = 100 to 800 based on the mean inlet velocity and twice the inlet height, D2Q9 with TRT collision. X1 is the reattachment on the lower wall; X2 and X3 are the separation and reattachment on the upper wall. The experiment of Armaly et al. becomes three-dimensional above Re = 400, so the 2D computation of Erturk is the reference there. Its channel is also slightly different (expansion ratio 1.94). The images are stretched 1.35 times in height.
 
 <!-- table: Backward-facing step -->
 <!-- end -->
@@ -63,7 +63,7 @@ The benchmark of Schäfer and Turek: a cylinder slightly off the centre of a cha
 
 ![Vortex street at Re = 100, Strouhal number, drag and lift](images/validation/cylinder_free.png)
 
-Cylinder in a uniform stream, 40 cells per diameter, box of 60 x 50 diameters, D2Q9 with TRT collision and interpolated bounce-back. The Strouhal numbers are compared with the experiment of Williamson (parallel shedding), drag and lift with the computation of Park et al.
+Cylinder in a uniform stream, 40 cells per diameter, box of 60 x 50 diameters, D2Q9 with TRT collision and interpolated bounce-back. The Strouhal numbers are compared with the experiment of Williamson (parallel shedding), drag and lift with the computation of Park et al. Their rms lift is the published amplitude divided by the square root of 2. The drag is 1.4 to 2.8 % above theirs at every Reynolds number.
 
 <!-- table: Free cylinder -->
 <!-- end -->
@@ -72,7 +72,7 @@ Cylinder in a uniform stream, 40 cells per diameter, box of 60 x 50 diameters, D
 
 ![Vorticity, in-line force and velocity profiles](images/validation/cylinder_oscillating.png)
 
-A cylinder moves back and forth in fluid at rest, Re = 100 and Keulegan-Carpenter number 5, 80 cells per diameter, closed box of 40 x 30 diameters. The wall cells move with the body. The coefficients come from a fit of the Morison equation to the force. The velocity profiles are compared with laser-Doppler measurements; the paper's own computation differs from them by 5 to 7 % of the peak velocity.
+A cylinder moves back and forth in fluid at rest, Re = 100 and Keulegan-Carpenter number 5, 80 cells per diameter, closed box of 40 x 30 diameters. The wall cells move with the body. The coefficients come from a fit of the Morison equation to the force. The velocity profiles are compared with laser-Doppler measurements; the paper's own computation differs from them by about as much as TurboLBM does, 7.6 % of the peak velocity in u and 5.5 % in v. The drag coefficient is 4.7 % below the published one, although the force curves lie on top of each other.
 
 <!-- table: Oscillating cylinder -->
 <!-- end -->
@@ -91,6 +91,8 @@ Sphere in a uniform stream, D3Q19 with TRT collision and interpolated bounce-bac
 ![Vorticity during the collision, energy and enstrophy](images/validation/dipole_wall.png)
 
 A pair of vortices of opposite sign runs into a no-slip wall and tears vorticity off its boundary layer. 2048 x 2048 cells, D2Q9 with TRT collision. The table compares the peaks of the enstrophy and their times with the spectral results of Clercx and Bruneau. At Re = 5000 their two methods differ by up to 9 % after the collision.
+
+The enstrophy appears twice. Omega1 and Omega2 are sums of the squared vorticity, computed by finite differences of the velocity. The energy decay gives the same quantity without differences in space, since dE/dt = -2 Omega / Re between no-slip walls.
 
 <!-- table: Dipole-wall collision -->
 <!-- end -->
@@ -137,6 +139,10 @@ Direct numerical simulation of the flow between two plates at a friction Reynold
 
 The two test cases of Hysing et al.: density and viscosity ratio 10 (case 1), density ratio 1000 and viscosity ratio 100 (case 2). Phase-field model, D2Q9, 512 cells per channel width. In case 2 the three reference codes no longer agree with each other after t = 1.75, when thin filaments form; the table compares with their mean.
 
+Case 2 is not yet independent of the grid. The rise velocity falls below all three codes from t = 1.5 on, and at t = 3 it is 7 to 11 % lower; it was 0.176, 0.184 and 0.192 with 128, 256 and 512 cells per width. The shape agrees better: the circularity stays within the spread of the codes.
+
+Gravity is raised smoothly at the start to avoid sound waves. The curves therefore begin shortly after zero, and time zero is the mean of the ramp. It is not adjusted to the references.
+
 <!-- table: Rising bubble -->
 <!-- end -->
 
@@ -145,6 +151,8 @@ The two test cases of Hysing et al.: density and viscosity ratio 10 (case 1), de
 ![Density field, position of the bubble and spike fronts](images/validation/rayleigh_taylor.png)
 
 Heavy fluid above light fluid with density ratio 3, no surface tension, phase-field model, 512 x 2048 cells. Two runs have equal kinematic viscosities (He et al.: Re = 256 and 2048) and one has equal dynamic viscosities (Guermond and Quartapelle: Re = 1000, the same flow as Re = 3000 of Ding et al.). The reference positions were read from plots, with an error of about 1 % of the width.
+
+Only the front positions are validated here. Without surface tension the thin filaments break into droplets a few cells wide, and the grid sets their size. Gravity is raised smoothly at the start as in the rising bubble.
 
 <!-- table: Rayleigh-Taylor -->
 <!-- end -->
@@ -163,6 +171,8 @@ A small wave on the interface between two fluids of equal kinematic viscosity os
 ![Collapse of the column, front position and column height](images/validation/dam_break.png)
 
 A water column collapses on a dry floor. Free-surface model, D3Q19, 160 cells per column width, thin slab with periodic sides, Smagorinsky viscosity (constant 0.17), surface tension of water. As in the paper, the time axis is shifted so that the curves agree at Z = 1.44. The column height is averaged between 0.05 and 0.15 column widths from the wall, outside the film that the no-slip wall holds back. With a Smagorinsky constant of 0.1 the taller column became unstable.
+
+Two deviations are visible. The water near the back wall drains too slowly at late times, so the column is up to 19 % too high at the last measured points. The surface also develops small steps after about two time units, which are numerical.
 
 <!-- table: Dam break -->
 <!-- end -->

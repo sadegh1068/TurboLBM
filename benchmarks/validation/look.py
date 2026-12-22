@@ -4,6 +4,7 @@ import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
+from scipy.ndimage import map_coordinates
 
 LIGHT = dict(name="light", surface="#ffffff", ink="#191919", soft="#666666", grid="#e4e4e4", ref="#191919", series=["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
              ramp=["#84b9f3", "#519ced", "#257de0", "#1b64be", "#0f4a96", "#08264f"], mid="#efefef", body="#8a8a8a")
@@ -43,6 +44,18 @@ def field(ax, f, extent, cmap, lo, hi, interpolation="bilinear", **kw):
     for s in ax.spines.values():
         s.set_visible(False)
     return im
+
+def rim(f, extent, centre=(0.0, 0.0), r=0.60):
+    """f[x, y] around a cylinder of diameter 1 for drawing: points closer than r to the centre take the value at r, because differences across the wall mean nothing."""
+    f = np.array(f, dtype=np.float32)
+    dx, dy = (extent[1] - extent[0]) / f.shape[0], (extent[3] - extent[2]) / f.shape[1]
+    ci, cj = (centre[0] - extent[0]) / dx - 0.5, (centre[1] - extent[2]) / dy - 0.5
+    i, j = np.mgrid[int(ci - r / dx) - 1:int(ci + r / dx) + 3, int(cj - r / dy) - 1:int(cj + r / dy) + 3]
+    x, y = (i - ci) * dx, (j - cj) * dy
+    d = np.hypot(x, y)
+    k = (d < r) & (d > 1e-9)
+    f[i[k], j[k]] = map_coordinates(f, (ci + x[k] / d[k] * r / dx, cj + y[k] / d[k] * r / dy), order=1)
+    return f
 
 def bar(fig, im, ax, label, t, **kw):
     kw = {**dict(shrink=0.62, aspect=28, pad=0.02), **kw}

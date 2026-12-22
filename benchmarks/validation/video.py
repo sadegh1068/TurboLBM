@@ -1,6 +1,7 @@
 """Animated versions of the validation figures: one clip per case (field and comparison with the reference data), joined to one film.
 
 python video.py --results DIR --frames DIR --out DIR [--only case,case] [--still 0.7]
+python video.py --out DIR --join FILM.mp4 [--only title,step,score] [--size 28]
 """
 import argparse
 import subprocess
@@ -11,11 +12,12 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import LinearSegmentedColormap
+from scipy.interpolate import PchipInterpolator
 from scipy.ndimage import map_coordinates
 
 import compare
 from compare import RT_SOURCES, pick, ref, res, shifted_time
-from look import DARK, SPEED, THERMAL, diverging, field, marks, use
+from look import DARK, SPEED, THERMAL, diverging, field, marks, use, rim
 
 W, H, FPS = 1920, 1080, 30
 FRAMES = RENDERS = None
@@ -43,9 +45,9 @@ class Clip:
         text(0.0665, 0.886, setup, color=T["soft"], fontsize=16.5, va="baseline")
         text(0.968, 0.925, "TurboLBM", color=T["ink"], fontsize=19, weight="semibold", ha="right", va="baseline")
         text(0.968, 0.892, "validation suite", color=T["soft"], fontsize=14, ha="right", va="baseline")
-        text(0.032, 0.036, "Reference:  " + reference, color=T["soft"], fontsize=14.5, va="baseline")
-        self.fig.add_artist(plt.Line2D([0.032, 0.968], [0.075, 0.075], color=T["grid"], lw=1.2))
-        self.result = text(0.968, 0.036, result, color=T["ink"], fontsize=16.5, weight="semibold", ha="right", va="baseline", alpha=0.0)
+        text(0.032, 0.0135, "Reference:  " + reference, color=T["soft"], fontsize=15, va="baseline")
+        self.fig.add_artist(plt.Line2D([0.032, 0.968], [0.0765, 0.0765], color=T["grid"], lw=1.2))
+        self.result = text(0.032, 0.0435, result, color=T["ink"], fontsize=20, weight="semibold", va="baseline", alpha=0.0)
         self.draw = []
 
     def axes(self, x, y, w, h, **kw):
@@ -69,17 +71,17 @@ class Clip:
         t = self.fig.text(x, 0.886, "", color=T["ink"], fontsize=17, ha="right", va="baseline")
         return lambda *v: t.set_text(fmt.format(*v))
 
-    def key(self, x, y, w, cmap, label, lo, hi):
-        """Thin horizontal colour key."""
-        ax = self.fig.add_axes([x, y, w, 0.012])
+    def key(self, cmap, label, lo, hi):
+        """Colour key at the right end of the setup line."""
+        ax = self.fig.add_axes([0.735, 0.8835, 0.115, 0.014])
         ax.imshow(np.linspace(0, 1, 256)[None], aspect="auto", cmap=cmap, extent=(0, 1, 0, 1))
         ax.set_axis_off()
-        for u, ha, v in ((-0.03, "right", lo), (1.03, "left", hi)):
-            ax.text(u, 0.4, v, transform=ax.transAxes, color=T["soft"], fontsize=13, ha=ha, va="center")
-        ax.text(0.5, 1.5, label, transform=ax.transAxes, color=T["soft"], fontsize=13, ha="center", va="bottom")
+        for u, ha, v in ((-0.04, "right", lo), (1.04, "left", hi)):
+            ax.text(u, 0.4, v, transform=ax.transAxes, color=T["soft"], fontsize=15, ha=ha, va="center")
+        ax.text(0.5, 1.55, label, transform=ax.transAxes, color=T["soft"], fontsize=15, ha="center", va="bottom")
 
     def update(self, s):
-        self.result.set_alpha(ease(s, 0.72, 0.82))
+        self.result.set_alpha(ease(s, 0.50, 0.58))
         for f in self.draw:
             f(s)
 
@@ -105,6 +107,20 @@ def render(clip, path, hold=1.2, fade=9):
         p.stdin.write((last if a >= 1 else (last * a + bg * (1 - a)).astype(np.uint8)).tobytes())
     p.stdin.close()
     p.wait()
+
+def join(clips, path, megabytes):
+    """One film of the given size from rendered clips (two-pass H.264)."""
+    names = Path(path).with_suffix(".txt")
+    names.write_text("".join(f"file '{Path(c).resolve().as_posix()}'\n" for c in clips), encoding="utf-8")
+    length = sum(float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(c)])) for c in clips)
+    log = str(Path(path).with_suffix(""))
+    base = ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(names), "-an", "-c:v", "libx264", "-preset", "slower", "-b:v", str(int(megabytes * 8 * 2 ** 20 / length * 0.985)),
+            "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-passlogfile", log]
+    subprocess.run([*base, "-pass", "1", "-f", "null", "-"], check=True)
+    subprocess.run([*base, "-pass", "2", "-movflags", "+faststart", str(path)], check=True)
+    for f in (names, *Path(path).parent.glob(Path(log).name + "-0.log*")):
+        f.unlink()
+    print(f"{path}: {length:.0f} s, {Path(path).stat().st_size / 2 ** 20:.1f} MiB")
 
 class Trails:
     """Short bright trails of tracer particles in a steady velocity field u[x, y, 2] (cells per unit time), drawn as an image of the field's size times `scale`."""
@@ -161,7 +177,8 @@ def cavity2d(number):
     ax = c.image(0.032, 0.105, 0.425, 0.7556)
     im = field(ax, np.zeros((N, N)), (0, 1, 0, 1), SPEED, 0, 0.75)
     tick, s = c.clock_above("t U / L = {:.0f}", 0.457), (np.arange(N) + 0.5) / N
-    a = c.axes(0.545, 0.545, 0.42, 0.305, xlim=(0, 1), ylim=(-0.55, 1.05), xlabel=r"$y\,/\,L$", title="Velocity along the lid direction, on the vertical centre line")
+    c.key(SPEED, r"speed $/\,U$", "0", "0.75")
+    a = c.axes(0.545, 0.545, 0.42, 0.28, xlim=(0, 1), ylim=(-0.55, 1.05), xlabel=r"$y\,/\,L$", title="Velocity along the lid direction, on the vertical centre line")
     b = c.axes(0.545, 0.145, 0.42, 0.29, xlim=(0, 1), ylim=(-0.65, 0.55), xlabel=r"$x\,/\,L$", title="Vertical velocity, on the horizontal centre line")
     a.set_ylabel(r"$u\,/\,U$"), b.set_ylabel(r"$v\,/\,U$")
     la, = a.plot([], [], color=BLUE, lw=3.4, label="TurboLBM")
@@ -188,8 +205,11 @@ def cavity2d(number):
     return c
 
 def step(number):
-    c = Clip(number, "Flow over a backward-facing step", "expansion ratio 2,  64 cells per step height,  D2Q9,  tracer particles in the steady flow", "Erturk, Comput. Fluids 37 (2008);  Armaly et al., J. Fluid Mech. 127 (1983)", "reattachment length within 0.5 % of Erturk for Re ≥ 300")
+    c = Clip(number, "Flow over a backward-facing step", "expansion ratio 2,  64 cells per step height,  D2Q9,  tracer particles in the steady flow", "Erturk, Comput. Fluids 37 (2008);  Armaly et al., J. Fluid Mech. 127 (1983)", "")
     d, e, m = res("step_lengths"), ref("erturk2008_bfs"), ref("armaly1983_x1")
+    dev = [100 * abs(pick(d, q + "_over_h", Re=R) / pick(e, q, Re=R, expansion_ratio=2.0) - 1) for R in d["Re"] for q in ("X1", "X2", "X3")]
+    c.result.set_text(f"all separation and reattachment lengths within {np.nanmax(dev):.1f} % of Erturk")
+    c.key(SPEED, r"speed $/$ mean inflow speed", "0", "1.75")
     tr = []
     for k, Re in enumerate((100, 400, 800)):
         z = load(f"step_steady_re{Re}")
@@ -209,15 +229,15 @@ def step(number):
         for q_, y, col in (("X1", 0.0, BLUE), ("X2", 2.0, ORANGE), ("X3", 2.0, AQUA)):
             x = pick(d, q_ + "_over_h", Re=Re)
             if np.isfinite(x):
-                ax.plot([x], [y], marker="^" if y == 0 else "v", ms=17, color=col, mec="#ffffff", mew=1.4, clip_on=False, zorder=9)
+                ax.plot([x], [0.15 if y == 0 else 1.85], marker="v" if y == 0 else "^", ms=15, color=col, mec="#ffffff", mew=1.4, zorder=9)
         tr.append((q, im))
-    a = c.axes(0.075, 0.15, 0.40, 0.20, xlim=(70, 830), ylim=(0, 16), xlabel="Re", title="Reattachment on the lower wall")
-    b = c.axes(0.56, 0.15, 0.40, 0.20, xlim=(370, 830), ylim=(5, 23), xlabel="Re", title="Separation and reattachment on the upper wall")
+    a = c.axes(0.075, 0.15, 0.40, 0.20, xlim=(70, 830), ylim=(0, 16), xlabel="Re", title="Lower wall: reattachment (experiment is 3D above Re = 400)")
+    b = c.axes(0.56, 0.15, 0.40, 0.20, xlim=(370, 830), ylim=(5, 23), xlabel="Re", title="Upper wall: separation and reattachment")
     a.set_ylabel(r"$X_1\,/\,h$"), b.set_ylabel(r"$X\,/\,h$")
     r = np.array(e["expansion_ratio"]) == 2.0
     lines = []
     for ax, q_, col in ((a, "X1", BLUE), (b, "X2", ORANGE), (b, "X3", AQUA)):
-        l, = ax.plot([], [], color=col, lw=3.4, label="TurboLBM" if ax is a else None)
+        l, = ax.plot([], [], color=col, lw=3.4, label={"X1": "TurboLBM", "X2": "separation", "X3": "reattachment"}[q_])
         x, y = d["Re"], d[q_ + "_over_h"]
         ok = np.isfinite(y)
         xi = np.linspace(x[ok][0], x[ok][-1], 400)
@@ -225,8 +245,9 @@ def step(number):
         k = r & (e["Re"] <= 800)
         ax.plot(e["Re"][k], e[q_][k], **{**marks(T, 0, 9), "mec": T["ref"]}, label="Erturk 2008" if ax is a else None)
     ok = m["Re"] <= 800
-    a.plot(m["Re"][ok], m[[k for k in m if k != "Re"][0]][ok], ls="none", marker="x", ms=8, mew=1.8, color=T["soft"], label="Armaly et al. 1983, experiment (3D above Re 400)")
+    a.plot(m["Re"][ok], m[[k for k in m if k != "Re"][0]][ok], ls="none", marker="x", ms=8, mew=1.8, color=T["soft"], label="Armaly et al., experiment")
     a.legend(loc="lower right")
+    b.legend(loc="upper left")
     def f(s):
         for q, im in tr:
             im.set_data(q.step().T)
@@ -236,7 +257,9 @@ def step(number):
     return c
 
 def rising_bubble(number):
-    c = Clip(number, "Rising bubble", "phase field,  512 cells per width,  density ratio 10 (left) and 1000 (right)", "Hysing et al., Int. J. Numer. Methods Fluids 60 (2009), three independent codes", "case 1: minimum circularity 0.9013, reference 0.9011 to 0.9013")
+    c = Clip(number, "Rising bubble", "phase field,  512 cells per width,  density ratio 10 (left) and 1000 (right)", "Hysing et al., Int. J. Numer. Methods Fluids 60 (2009), three independent codes", "")
+    c.key(SPEED, "speed", "0", "0.45")
+    late, peak = [], []
     parts = []
     for k, case in enumerate((1, 2)):
         z = load(f"bubble_case{case}")
@@ -251,7 +274,7 @@ def rising_bubble(number):
         parts.append((P, U, t, ax, im, s, c.clock(ax, f"case {case}   t = " + "{:.2f}"), [None], N, top))
     rows = []
     for j, (q, r, name, lim) in enumerate((("v_c", "Vc", "Rise velocity", (0, 0.29)), ("circularity", "circularity", "Circularity", (0.42, 1.05)))):
-        a = c.axes(0.615, 0.545 - 0.40 * j, 0.35, 0.305 if j == 0 else 0.29, xlim=(0, 3), ylim=lim, xlabel="time", title=name)
+        a = c.axes(0.615, 0.545 - 0.40 * j, 0.35, 0.28 if j == 0 else 0.29, xlim=(0, 3), ylim=lim, xlabel="time", title=name)
         for i, case in enumerate((1, 2)):
             for g, grp in enumerate(("TP2D", "FreeLIFE", "MooNMD")):
                 h = ref(f"hysing2009_case{case}_group{g + 1}")
@@ -259,8 +282,13 @@ def rising_bubble(number):
             d = res(f"rising_bubble_case{case}_n512")
             l, = a.plot([], [], color=[BLUE, ORANGE][i], lw=6, alpha=0.9, zorder=3, label=f"TurboLBM, case {case}" if j == 0 else None)
             rows.append(reveal(l, d["t"], d[q]))
+            if j == 0:
+                runs = [ref(f"hysing2009_case{case}_group{g + 1}") for g in range(3)]
+                late.append([100 * (d[q][-1] / h[r][-1] - 1) for h in runs])
+                peak.append(100 * (d[q].max() / np.mean([h[r].max() for h in runs]) - 1))
         if j == 0:
             a.legend(loc="lower right", ncol=2)
+    c.result.set_text(f"peak rise velocity {peak[0]:+.1f} % (case 1) and {peak[1]:+.1f} % (case 2) from the mean of the codes;  case 2 is {-max(late[1]):.0f} to {-min(late[1]):.0f} % slower than the codes at t = 3".replace("-", "−"))
     def f(s):
         now = 3.0 * min(1.0, s * 1.05)
         for P, U, t, ax, im, y, tick, keep, N, top in parts:
@@ -282,18 +310,20 @@ def cylinder_channel(number):
     c = Clip(number, "Cylinder in a channel", f"Schäfer–Turek case 2D-2,  Re = 100,  {D:.0f} cells per diameter,  D2Q9", "Schäfer & Turek, Notes Numer. Fluid Mech. 52 (1996), reference intervals", "")
     q = {k: pick(d, "value", case="2D-2", quantity=k, D_cells=D) for k in ("cD_max", "cL_max", "St")}
     c.result.set_text(f"max drag {q['cD_max']:.3f} (3.22 to 3.24),  max lift {q['cL_max']:.3f} (0.99 to 1.01),  St {q['St']:.4f} (0.295 to 0.305)")
-    ax = c.image(0.032, 0.515, 0.936, 0.31)
+    ax = c.image(0.032, 0.525, 0.936, 0.335)
     ext = (-cx / D, (w.shape[1] * 2 - cx) / D, -cy / D, (w.shape[2] * 2 - cy) / D)
     im = field(ax, w[0].astype(np.float32), ext, VORT, -11, 11)
     ax.set_aspect("auto")
     ax.set_xlim(ext[0], ext[0] + 21.9)
-    ax.add_patch(plt.Circle((0, 0), 0.51, color=T["body"], lw=0, zorder=6))
-    c.key(0.72, 0.853, 0.15, VORT, r"vorticity $\omega D / \bar U$", "-11", "11")
+    ax.add_patch(plt.Circle((0, 0), 0.505, color=T["body"], lw=0, zorder=6))
+    c.key(VORT, r"vorticity $\omega D / \bar U$", "−11", "11")
     end, span, lines = t[-1], 12.0, []
-    for k, (col, name, lab, lim) in enumerate((("cD", "cDmax", "Drag coefficient", (3.155, 3.262)), ("cL", "cLmax", "Lift coefficient", (-1.25, 1.25)))):
+    for k, (col, name, lab, lim) in enumerate((("cD", "cDmax", "Drag coefficient", None), ("cL", "cLmax", "Lift coefficient", (-1.35, 1.35)))):
+        near = h[col][h["t_U_over_D"] > end - span]
+        lim = lim or (near.min() - 0.45 * np.ptp(near), near.max() + 0.12 * np.ptp(near))
         a = c.axes(0.075 + 0.48 * k, 0.165, 0.405, 0.255, xlim=(0, span), ylim=lim, xlabel=r"$t\,\bar U\,/\,D$", title=lab)
         lo, hi = (pick(r, v, case="2D-2", quantity=name, source="SchaeferTurek1996 bounds") for v in ("lower", "upper"))
-        a.axhspan(lo, hi, color=ORANGE, alpha=0.55, lw=0, label="reference interval of the maximum")
+        a.axhspan(lo, hi, color="#ffffff", alpha=0.34, lw=0, label="reference interval of the maximum")
         l, = a.plot([], [], color=BLUE, lw=3.2, label="TurboLBM")
         dot, = a.plot([], [], "o", ms=11, color=BLUE, mec="#ffffff", mew=1.6, zorder=8)
         lines.append((reveal(l, h["t_U_over_D"] - end + span, h[col]), dot, h["t_U_over_D"] - end + span, h[col]))
@@ -301,7 +331,7 @@ def cylinder_channel(number):
             a.legend(loc="lower right", ncol=2)
     def f(s):
         now = span * min(1.0, s * 1.03)
-        im.set_data(w[nearest(t, end - span + now)].astype(np.float32).T)
+        im.set_data(rim(w[nearest(t, end - span + now)], ext).T)
         for l, dot, x, y in lines:
             l(now)
             dot.set_data([now], [np.interp(now, x, y)])
@@ -312,14 +342,16 @@ def cylinder_free(number):
     z, d, r = load("cylinder_free_re100"), res("cylinder_free"), ref("cylinder_free")
     t, w = z["t"], z["w"]
     c = Clip(number, "Vortex street behind a cylinder", "Re = 100 (film) and Re = 20 to 180 (curves),  40 cells per diameter,  D2Q9", "Williamson, J. Fluid Mech. 206 (1989);  Park, Kwon & Choi, KSME Int. J. 12 (1998);  Henderson, Phys. Fluids 7 (1995)", "")
-    e = [100 * abs(pick(d, "St", Re=R) / pick(r, "St", source="Park1998", Re=R) - 1) for R in (60, 80, 100, 120, 140, 160)]
-    c.result.set_text(f"Strouhal number within {max(e):.1f} % of Park et al.")
+    park = np.array(r["source"]) == "Park1998"
+    e = [100 * (pick(d, "St", Re=R) / np.interp(R, *compare.williamson(r)) - 1) for R in d["Re"][np.isfinite(d["St"])]]
+    g = [100 * (pick(d, "cD_mean", Re=R) / pick(r, "Cd_mean", source="Park1998", Re=R) - 1) for R in d["Re"] if R in r["Re"][park]]
+    c.result.set_text(f"Strouhal number {min(e):.1f} to {max(e):.1f} % above the experiment;  drag {min(g):.1f} to {max(g):.1f} % above Park et al.")
     ax = c.image(0.032, 0.46, 0.936, 0.405)
     im = field(ax, w[0].astype(np.float32), (-4, 28, -9, 9), VORT, -2.2, 2.2)
     ax.set_aspect("auto")
     ax.set(xlim=(-3, 28), ylim=(-3.773, 3.773))
-    ax.add_patch(plt.Circle((0, 0), 0.51, color=T["body"], lw=0, zorder=6))
-    c.key(0.72, 0.88, 0.12, VORT, "", "-2.2", r"2.2   $\omega D / U$")
+    ax.add_patch(plt.Circle((0, 0), 0.505, color=T["body"], lw=0, zorder=6))
+    c.key(VORT, r"vorticity $\omega D / U$", "−2.2", "2.2")
     src, typ, rows = np.array(r["source"]), np.array(r["type"]), []
     tab, park, hend = (src == "Williamson1989") & np.array(["table" in v for v in typ]), src == "Park1998", src == "Henderson1995"
     for k, (q, col, ti, lim) in enumerate((("St", "St", "Strouhal number", (0.1, 0.2)), ("cD_mean", "Cd_mean", "Mean drag coefficient", (1.2, 2.15)), ("cL_rms", "Cl_rms_derived", "Lift coefficient, rms", (0, 0.5)))):
@@ -327,15 +359,16 @@ def cylinder_free(number):
         if k == 0:
             a.plot(r["Re"][tab], r["St"][tab], ls="none", marker="o", ms=5.5, mfc="none", mec=T["soft"], mew=1.4, label="Williamson, experiment")
         if k == 1:
-            a.plot(r["Re"][hend], r[col][hend], **marks(T, 2, 7.5), label="Henderson")
+            a.plot(r["Re"][hend], r[col][hend], color="#ffffff", lw=1.5, ls=(0, (5, 3)), label="Henderson, fit")
         a.plot(r["Re"][park], r[col][park], **marks(T, 1, 8.5), label="Park et al.")
         ok = np.isfinite(d[q])
         x = np.linspace(d["Re"][ok][0], d["Re"][ok][-1], 300)
         l, = a.plot([], [], color=BLUE, lw=3.4, label="TurboLBM", zorder=3)
-        rows.append((reveal(l, x, np.interp(x, d["Re"][ok], d[q][ok])), x))
+        n, = a.plot([], [], "o", color=BLUE, ms=6.5, zorder=4)
+        rows += [(reveal(l, x, PchipInterpolator(np.log(d["Re"][ok]), d[q][ok])(np.log(x))), x), (reveal(n, d["Re"][ok], d[q][ok]), x)]
         a.legend(loc="upper right" if k == 1 else "lower right")
     def f(s):
-        im.set_data(w[int(s * (len(t) - 1)) % len(t)].astype(np.float32).T)
+        im.set_data(rim(w[int(s * (len(t) - 1)) % len(t)], (-4, 28, -9, 9)).T)
         for l, x in rows:
             l(x[0] + (x[-1] - x[0]) * ease(s, 0.08, 0.7))
     c.draw.append(f)
@@ -347,19 +380,21 @@ def cylinder_oscillating(number):
     t, w, D, A = z["t"], z["w"], float(z["D"]), float(z["A"])
     c = Clip(number, "Oscillating cylinder", f"cylinder moving in fluid at rest,  Re = 100,  KC = 5,  {D:.0f} cells per diameter,  moving-wall bounce-back", "Dütsch, Durst, Becker & Lienhart, J. Fluid Mech. 360 (1998), experiment (LDA) and computation", "")
     q, e = res("cylinder_oscillating"), ref("dutsch1998_coeffs")
-    c.result.set_text(f"drag coefficient {pick(q, 'value', quantity='cd'):.2f} ({pick(e, 'cd', set='C'):.2f}),  added mass {pick(q, 'value', quantity='cm'):.2f} ({pick(e, 'ci', set='C'):.2f})")
+    rms_ = compare.oscillating_rms()
+    c.result.set_text(f"drag coefficient {pick(q, 'value', quantity='cd'):.2f} (paper: {pick(e, 'cd', set='C'):.2f});  velocity profiles {100 * rms_[0]:.1f} % rms from the measurement (the paper's own computation: {100 * rms_[1]:.1f} %)")
+    c.key(VORT, r"vorticity $\omega D / U_m$", "−13", "13")
     ax = c.image(0.032, 0.105, 0.445, 0.7556)
     im = field(ax, w[0].astype(np.float32), (-4, 4, -3, 3), VORT, -13, 13)
     ax.set_aspect("auto")
     ax.set(xlim=(-2.2, 2.2), ylim=(-2.1, 2.1))
-    body = ax.add_patch(plt.Circle((0, 0), 0.53, color=T["body"], lw=0, zorder=6))
+    body = ax.add_patch(plt.Circle((0, 0), 0.505, color=T["body"], lw=0, zorder=6))
     tick = c.clock(ax, "phase {:.0f}°")
-    phases, cols, rows = (180, 210, 330), (BLUE, ORANGE, AQUA), []
+    phases, cols, rows = (180, 210, 330), (ORANGE, AQUA, T["series"][6]), []
     for x in (-0.6, 0.6, 1.2):
         ax.axvline(x, color="#ffffff", lw=1, ls=(0, (4, 4)), alpha=0.35)
-    a = c.axes(0.56, 0.595, 0.405, 0.255, xlim=(0, 360), ylim=(-5, 6.4), title=r"In-line force $2F\,/\,(\rho U_m^2 D)$ over one period", xlabel="phase (degrees)")
+    a = c.axes(0.56, 0.595, 0.405, 0.23, xlim=(0, 360), ylim=(-5, 6.4), title=r"In-line force $2F\,/\,(\rho U_m^2 D)$ over one period", xlabel="phase (degrees)")
     a.set_xticks([0, 90, 180, 270, 360])
-    l, = a.plot([], [], color=T["ink"], lw=3, label="TurboLBM")
+    l, = a.plot([], [], color=BLUE, lw=3.4, label="TurboLBM")
     force = reveal(l, 360 * fo["t_over_T"], 2 * fo["Fx_over_rho_D_Um2"])
     a.plot(360 * r["t_over_T"][::2], r["CF_setC"][::2], **marks(T, 0, 6.5), label="Dütsch et al., computed")
     a.legend(loc="upper left", ncol=2, frameon=True, framealpha=1, facecolor=T["surface"], edgecolor="none")
@@ -385,8 +420,8 @@ def cylinder_oscillating(number):
         k = min(len(t) - 1, int(s * 1.0 * (len(t) - 1)))
         turn = 360 * (t[k] - t[0] + (t[1] - t[0]))
         phase = 360 * (t[k] % 1)
-        im.set_data(w[k].astype(np.float32).T)
         body.center = (-A / D * np.sin(2 * np.pi * t[k]), 0)
+        im.set_data(rim(w[k], (-4, 4, -3, 3), body.center).T)
         tick(phase)
         force(min(360, turn))
         for ph, n, o in rows:
@@ -399,7 +434,9 @@ def dipole_wall(number):
     c = Clip(number, "Vortex dipole hitting a wall", "Re = 5000 (film) and Re = 625 to 5000 (curves),  2048 × 2048 cells,  D2Q9,  no-slip walls", "Clercx & Bruneau, Comput. Fluids 35 (2006), spectral method", "")
     z, r, g, d = load("dipole_re5000"), ref("clercx2006_maxima"), ref("clercx2006_global"), res("dipole_wall")
     e = [100 * abs(pick(d, "Omega1", Re=R) / pick(r, "Omega1", Re=R, method="SM") - 1) for R in (625, 1250, 2500, 5000)]
-    c.result.set_text(f"first enstrophy peak within {max(e):.1f} % at all four Re")
+    p = [100 * abs(np.interp(v, res(f"dipole_wall_re{R:g}")["t"], res(f"dipole_wall_re{R:g}")["E"]) / w - 1) for R, v, w in zip(g["Re"], g["t"], g["E_SM"])]
+    c.result.set_text(f"energy within {np.ceil(100 * max(p)) / 100:.2f} % and first enstrophy peak within {max(e):.1f} % at all four Re")
+    c.key(VORT, "vorticity", "−230", "230")
     t, w = z["t"], z["w"]
     ax = c.image(0.032, 0.105, 0.425, 0.7556)
     im = field(ax, w[0].astype(np.float32), (-1, 1, -1, 1), VORT, -230, 230)
@@ -407,9 +444,11 @@ def dipole_wall(number):
     ax.set(xlim=(-0.2, 1.0), ylim=(-0.6, 0.6))
     ax.plot([1, 1], [-0.6, 0.6], color=T["body"], lw=8, zorder=6)
     tick = c.clock(ax, "t = {:.2f}")
-    a = c.axes(0.545, 0.545, 0.42, 0.305, xlim=(0, 1.25), ylim=(0.4, 2.08), xlabel="time", title="Kinetic energy")
-    b = c.axes(0.545, 0.145, 0.42, 0.29, xlim=(0, 1.25), ylim=(180, 9000), xlabel="time", title="Enstrophy")
+    a = c.axes(0.545, 0.545, 0.42, 0.28, xlim=(0, 1.0), ylim=(0.5, 2.08), xlabel="time", title="Kinetic energy")
+    b = c.axes(0.545, 0.145, 0.42, 0.29, xlim=(0, 1.0), ylim=(120, 9000), xlabel="time", title="Enstrophy")
     b.set_yscale("log")
+    b.set_yticks([200, 500, 1000, 2000, 5000], ["200", "500", "1000", "2000", "5000"])
+    b.minorticks_off()
     rows = []
     for k, Re in enumerate((625, 1250, 2500, 5000)):
         h, col, s = res(f"dipole_wall_re{Re}"), T["ramp"][k + 1], g["Re"] == Re
@@ -421,9 +460,9 @@ def dipole_wall(number):
             b.plot(pick(r, f"t{q}_Omega", Re=Re, method="SM"), pick(r, f"Omega{q}", Re=Re, method="SM"), **marks(T, 0, 8))
     a.plot([], [], **marks(T, 0, 8), label="Clercx & Bruneau 2006")
     a.legend(loc="upper right")
-    b.legend(loc="upper right", ncol=2)
+    b.legend(loc="lower left", ncol=2)
     def f(s):
-        now = 1.25 * min(1.0, 1.04 * s)
+        now = min(1.0, 1.04 * s)
         k = nearest(t, now)
         im.set_data(w[k].astype(np.float32).T)
         tick(t[k])
@@ -438,11 +477,12 @@ def natural_convection(number):
     lq, dv = (np.array([s == n for s in r["source"]]) for n in ("LeQuere1991", "deVahlDavis1983"))
     v = pick(d, "Nu_mean", Ra=1e8), pick(r, "Nu_half", source="LeQuere1991", Ra=1e8)
     c.result.set_text(f"Nu at Ra = 10⁸: {v[0]:.2f},  Le Quéré: {v[1]:.2f}")
+    c.key(THERMAL, r"temperature $(T - T_0)/\Delta T$", "−0.5", "0.5")
     t, F = z["t"], z["T"]
     ax = c.image(0.032, 0.105, 0.425, 0.7556)
     im = field(ax, F[0].astype(np.float32), (0, 1, 0, 1), THERMAL, -0.5, 0.5)
     tick = c.clock(ax, "{:.0f} free-fall times")
-    a = c.axes(0.555, 0.545, 0.41, 0.305, xlabel="Ra", title="Mean Nusselt number", xlim=(600, 1.8e8), ylim=(0.8, 50))
+    a = c.axes(0.555, 0.545, 0.41, 0.28, xlabel="Ra", title="Mean Nusselt number", xlim=(600, 1.8e8), ylim=(0.8, 50))
     b = c.axes(0.555, 0.145, 0.41, 0.29, xlabel="Ra", title=r"Peak velocities $/\,(\alpha/L)$", xlim=(600, 1.8e8), ylim=(2, 4500))
     rows = []
     for ax_, q, n, col, lab in ((a, "Nu_mean", "Nu_half", BLUE, "TurboLBM"), (b, "u_max", "u_max", BLUE, "horizontal velocity"), (b, "v_max", "v_max", ORANGE, "vertical velocity")):
@@ -467,6 +507,7 @@ def rayleigh_benard(number):
     o, d, r, h, j = res("rayleigh_benard_onset"), res("rayleigh_benard"), ref("clever1974_nu"), res("rayleigh_benard_ra1e+08_history"), ref("johnston2009")
     c.result.set_text(f"critical Rayleigh number {float(o['value'][0]):.1f},  theory 1707.8")
     z = load("rb_turb_ra1e+08")
+    c.key(THERMAL, r"temperature $(T - T_0)/\Delta T$", "−0.38", "0.38")
     t, F = z["t"], z["T"]
     ax = c.image(0.032, 0.3275, 0.5995, 0.533)
     im = field(ax, F[0].astype(np.float32), (0, 2, 0, 1), THERMAL, -0.38, 0.38)
@@ -480,7 +521,7 @@ def rayleigh_benard(number):
     v = pick(j, "Nu", type="fixed_temperature interpolated", Ra=1e8)
     nu.axhline(v, color="#ffffff", lw=1.6, ls="--", label=f"Johnston & Doering, long-time mean {v:.1f}")
     nu.legend(loc="upper right", ncol=2)
-    a = c.axes(0.705, 0.545, 0.26, 0.305, xlabel="Ra", title=r"Onset: growth rate $\sigma H^2/\alpha$", xlim=(1450, 2050))
+    a = c.axes(0.705, 0.545, 0.26, 0.28, xlabel="Ra", title=r"Onset: growth rate $\sigma H^2/\alpha$", xlim=(1450, 2050))
     k = (d["Ra"] > 1400) & (d["Ra"] < 2100)
     x, y = d["Ra"][k], d["growth_rate_alpha_over_H2"][k]
     a.axhline(0, color=T["soft"], lw=1)
@@ -506,7 +547,7 @@ def rayleigh_benard(number):
     return c
 
 def rayleigh_taylor(number):
-    c = Clip(number, "Rayleigh–Taylor instability", "phase field,  Atwood number 0.5,  512 × 2048 cells,  heavy fluid on top", "He, Chen & Zhang, J. Comput. Phys. 152 (1999);  Guermond & Quartapelle, J. Comput. Phys. 165 (2000);  Ding et al., J. Comput. Phys. 226 (2007)", "")
+    c = Clip(number, "Rayleigh–Taylor instability", "phase field,  Atwood number A = 0.5,  512 × 2048 cells,  heavy fluid on top", "He, Chen & Zhang, J. Comput. Phys. 152 (1999);  Guermond & Quartapelle, J. Comput. Phys. 165 (2000);  Ding et al., J. Comput. Phys. 226 (2007)", "")
     cases = (("he256", "Re = 256"), ("he2048", "Re = 2048"), ("gq1000", "Re = 1000"))
     cmap = LinearSegmentedColormap.from_list("rt", ["#0d1117", "#143a70", "#338ced", "#cce3fd"])
     ims = []
@@ -517,17 +558,17 @@ def rayleigh_taylor(number):
         ax.set_aspect("auto")
         ax.text(0.5, 0.985, name, transform=ax.transAxes, color="#0d1117", fontsize=17, weight="semibold", ha="center", va="top")
         ims.append((im, z["phi"], z["t"]))
-    a, r, rows = c.axes(0.455, 0.145, 0.51, 0.69, xlim=(0, 3.6), ylim=(-2.02, 1.3), xlabel=r"$t\,\sqrt{At\,g\,/\,W}$", title="Position of the rising bubble (top) and the falling spike (bottom)"), ref("rt_fronts"), []
+    a, r, rows = c.axes(0.455, 0.145, 0.51, 0.69, xlim=(0, 3.6), ylim=(-2.02, 1.3), xlabel=r"$t\,\sqrt{A\,g\,/\,W}$", title="Position of the rising bubble (top) and the falling spike (bottom)"), ref("rt_fronts"), []
     a.set_ylabel(r"distance from the initial interface $/\,W$")
     for k, (case, name) in enumerate(cases):
         d = res(f"rayleigh_taylor_{case}")
         for n, q in enumerate(("y_front_at_crest", "y_front_at_trough")):
-            l, = a.plot([], [], color=T["series"][k], lw=3.6, label=f"TurboLBM, {name}" + (", equal dynamic viscosities" if case[0] == "g" else "") if n == 0 else None)
+            l, = a.plot([], [], color=T["series"][k], lw=3.6, label=f"TurboLBM, {name}"  if n == 0 else None)
             rows.append(reveal(l, d["t_sqrt_At_g_over_W"], d[q] - 2))
     for case, src, paper in RT_SOURCES:
         k = [v for v, _ in cases].index(case)
         i = np.where(np.array([v == src for v in r["source"]]))[0]
-        a.plot(r["t_sqrt_At_g_over_d"][i], r["position"][i], **{**marks(T, {"He": 0, "Gu": 1, "Di": 2}[paper[:2]], 8), "mec": T["series"][k], "mew": 1.8}, label=paper)
+        a.plot(r["t_sqrt_At_g_over_d"][i], r["position"][i], **{**marks(T, {"He": 0, "Gu": 1, "Di": 2}[paper[:2]], 8), "mec": T["series"][k], "mew": 1.8}, label=paper + (f", {cases[k][1]}" if paper[:2] == "He" else ""))
     a.legend(loc="lower left")
     worst = 0
     for case, src, _ in RT_SOURCES:
@@ -535,9 +576,9 @@ def rayleigh_taylor(number):
         for front, col in (("bubble", "y_front_at_crest"), ("spike", "y_front_at_trough")):
             k = np.array([v == src and w == front for v, w in zip(r["source"], r["front"])]) & (r["t_sqrt_At_g_over_d"] >= d["t_sqrt_At_g_over_W"][0])
             worst = max(worst, np.sqrt(np.mean((np.interp(r["t_sqrt_At_g_over_d"][k], d["t_sqrt_At_g_over_W"], d[col] - 2) - r["position"][k]) ** 2)))
-    c.result.set_text(f"fronts within {100 * worst:.1f} % of W (rms)")
+    c.result.set_text(f"front positions: rms difference at most {100 * worst:.1f} % of the width W in all {2 * len(RT_SOURCES)} comparisons")
     now_ = a.text(0.02, 0.96, "", transform=a.transAxes, color=T["ink"], fontsize=19, va="top")
-    tick = lambda v: now_.set_text(rf"$t\,\sqrt{{At\,g\,/\,W}}$ = {v:.2f}")
+    tick = lambda v: now_.set_text(rf"$t\,\sqrt{{A\,g\,/\,W}}$ = {v:.2f}")
     def f(s):
         now = 5.0 * min(1.0, 1.05 * s)
         for im, P, t in ims:
@@ -549,11 +590,11 @@ def rayleigh_taylor(number):
     return c
 
 def capillary_wave(number):
-    c = Clip(number, "Capillary wave", "phase field,  density ratio 1, 10 and 1000,  surface drawn with 20 times its height,  film: 256 cells per wavelength, curves: 512", "Prosperetti, Phys. Fluids 24 (1981), exact solution of the initial-value problem", "")
+    c = Clip(number, "Capillary wave", "phase field,  256 (film) and 512 (curves) cells per wavelength,  wave height drawn 11 times larger", "Prosperetti, Phys. Fluids 24 (1981), exact solution of the initial-value problem", "")
     s_ = res("capillary_wave")
     N = int(max(s_["N"]))
     c.result.set_text("rms difference " + ", ".join(f"{100 * pick(s_, 'rms_error_over_a0', density_ratio=R, N=N):.1f}" for R in (1, 10, 1000)) + " % of the initial amplitude")
-    c.key(0.765, 0.897, 0.10, SPEED, r"speed $/\,(a_0\,\omega_0)$, root scale", "0", "0.56")
+    c.key(SPEED, r"speed $/\,(a_0\,\omega_0)$, root scale", "0", "0.56")
     rows = []
     for k, R in enumerate((1, 10, 1000)):
         z, d = load(f"capillary_ratio{R}"), res(f"capillary_wave_ratio{R}_n{N}")
@@ -604,8 +645,8 @@ def dam_break(number):
     c = Clip(number, "Dam break", "free surface (volume of fluid),  160 cells per column width,  D3Q19", "Martin & Moyce, Philos. Trans. R. Soc. A 244 (1952), experiment;  time aligned at Z = 1.44", "")
     ims, rows = [], []
     h = ref("martin1952_height")
-    a = c.axes(0.075, 0.145, 0.40, 0.285, xlim=(0, 4.6), ylim=(1, 7.4), xlabel=r"$T = n\,t\,\sqrt{g/a}$", title="Position of the water front")
-    b = c.axes(0.56, 0.145, 0.405, 0.285, xlim=(0, 4.0), ylim=(0, 1.05), xlabel=r"$t\,\sqrt{g/a}$", title="Height of the column near the wall")
+    a = c.axes(0.075, 0.145, 0.40, 0.285, xlim=(0, 5.5), ylim=(1, 8.95), xlabel=r"$T = n\,t\,\sqrt{g/a}$", title="Position of the water front")
+    b = c.axes(0.56, 0.145, 0.405, 0.285, xlim=(0, 4.5), ylim=(0, 1.05), xlabel=r"$t\,\sqrt{g/a}$", title="Height of the column near the wall")
     a.set_ylabel(r"$Z = z/a$"), b.set_ylabel(r"$H$")
     for k, (n2, t0, cols, wd) in enumerate(((1, 0.80, ("T_a2p25in_mean", "T_a4p5in_mean"), 0.455), (2, 1.19, ("T_a1p125in_mean", "T_a2p25in_mean"), 0.455))):
         z, d, r = load(f"dam_break_n{n2}"), res(f"dam_break_n{n2}"), ref(f"martin1952_front_n2_{n2}")
@@ -622,22 +663,17 @@ def dam_break(number):
         l2, = b.plot([], [], color=col, lw=3.4)
         rows += [(reveal(l1, T_, d["Z"]), np.sqrt(n2), T_[0] - d["T"][0]), (reveal(l2, d["tau"], d["H"]), 1.0, 0.0)]
         for m, q in enumerate(cols):
-            a.plot(r[q], r["Z"], **{**marks(T, m, 7), "mec": col}, label="Martin & Moyce, two sizes" if m == 0 and k == 0 else None)
+            a.plot(r[q], r["Z"], **{**marks(T, m, 7), "mec": col}, label=["experiment, small column", "experiment, large column"][m] if k == 0 else None)
         b.plot(h[f"tau_n2_{n2}_mean"], h["H"], **{**marks(T, 0, 7), "mec": col})
     a.legend(loc="upper left")
-    c.key(0.765, 0.897, 0.10, WATER, r"speed $/\,\sqrt{g\,a}$", "0", "2.6")
-    e = []
-    for n2, t0 in ((1, 0.80), (2, 1.19)):
-        d, r = res(f"dam_break_n{n2}"), ref(f"martin1952_front_n2_{n2}")
-        for q in [k for k in r if k.endswith("_mean")]:
-            ok = np.isfinite(r[q]) & (r["Z"] > 1.44) & (r["Z"] < d["Z"].max())
-            T_, Z = shifted_time(d["Z"], d["T"], 1.44, t0), np.maximum.accumulate(d["Z"])
-            e.append(np.interp(r["Z"][ok], Z, T_) / r[q][ok] - 1)
-    c.result.set_text(f"arrival times of the front: {100 * np.sqrt(np.mean(np.concatenate(e) ** 2)):.1f} % rms difference")
+    c.key(WATER, r"speed $/\,\sqrt{g\,a}$", "0", "2.6")
+    arrival, height = compare.dam_deviation()
+    c.result.set_text(f"arrival time of the front: {100 * arrival:.1f} % rms;  the column near the wall is up to {100 * height:.0f} % too high at late times")
+    stop = min(v[3][-1] for v in ims)
     def f(s):
-        now = 4.0 * min(1.0, 1.04 * s)
+        now = 4.5 * min(1.0, 1.04 * s)
         for im, F, V, t, tick in ims:
-            k = nearest(t, now)
+            k = nearest(t, min(now, stop))
             im.set_data(water(F[k], V[k]))
             tick(t[k])
         for l, scale, shift in rows:
@@ -761,7 +797,7 @@ def cavity3d(number):
     arrow, = ax.plot([], [], color=ORANGE, lw=4)
     head, = ax.plot([], [], color=ORANGE, lw=4)
     name = ax.text(0, 0, "moving lid", color=T["ink"], fontsize=16, ha="center", va="bottom")
-    a = c.axes(0.545, 0.545, 0.42, 0.305, xlim=(-0.5, 0.5), ylim=(-0.4, 1.05), xlabel=r"$y\,/\,L$", title="Velocity along the lid direction, on the vertical centre line")
+    a = c.axes(0.545, 0.545, 0.42, 0.28, xlim=(-0.5, 0.5), ylim=(-0.4, 1.05), xlabel=r"$y\,/\,L$", title="Velocity along the lid direction, on the vertical centre line")
     b = c.axes(0.545, 0.145, 0.42, 0.29, xlim=(-0.5, 0.5), ylim=(-0.5, 0.35), xlabel=r"$x\,/\,L$", title="Vertical velocity, on the horizontal centre line")
     a.set_ylabel(r"$u\,/\,U$"), b.set_ylabel(r"$v\,/\,U$")
     l1, = a.plot([], [], color=BLUE, lw=3.4, label="TurboLBM")
@@ -795,15 +831,15 @@ def picture(ax, folder):
 def taylor_green3d(number):
     done = [N for N in (128, 256, 384) if res(f"taylor_green3d_n{N}")]
     r = ref("tgv1600_dissipation")
-    c = Clip(number, "Taylor–Green vortex", "Re = 1600,  transition to turbulence and decay,  D3Q27 cumulant,  film: Q-criterion at 256³", "pseudo-spectral data, 512³ (Int. Workshop on High-Order CFD Methods, case C3.5);  van Rees et al., J. Comput. Phys. 230 (2011)", "")
+    c = Clip(number, "Taylor–Green vortex", "Re = 1600,  D3Q27 cumulant,  film: Q-criterion at 256³,  brighter = stronger vorticity", "pseudo-spectral data, 512³ (Int. Workshop on High-Order CFD Methods, case C3.5);  van Rees et al., J. Comput. Phys. 230 (2011)", "")
     d = res(f"taylor_green3d_n{done[-1]}")
     peak = d["dissipation"].max(), r["dissipation_minus_dEdt"].max()
-    c.result.set_text(f"peak dissipation {100 * (peak[0] / peak[1] - 1):+.1f} % at {done[-1]}³".replace("-", "−"))
+    c.result.set_text(f"at {done[-1]}³ cells: peak dissipation {100 * (peak[0] / peak[1] - 1):+.1f} %,  peak enstrophy {100 * (np.nanmax(d['enstrophy']) / r['enstrophy'].max() - 1):+.1f} %".replace("-", "−"))
     ax = c.image(0.032, 0.105, 0.425, 0.7556)
     show, end = picture(ax, "taylor_green3d"), 15.0
     ax.set(xlim=(0, 1), ylim=(0, 1))
     tick = c.clock(ax, "t U / L = {:.1f}")
-    a = c.axes(0.545, 0.545, 0.42, 0.305, xlim=(0, 20), ylim=(0, 14), xlabel=r"$t\,U\,/\,L$", title=r"Dissipation rate of the kinetic energy  $(\times 10^{-3}\,U^3/L)$")
+    a = c.axes(0.545, 0.545, 0.42, 0.28, xlim=(0, 20), ylim=(0, 14), xlabel=r"$t\,U\,/\,L$", title=r"Dissipation rate of the kinetic energy  $(\times 10^{-3}\,U^3/L)$")
     b = c.axes(0.545, 0.145, 0.42, 0.29, xlim=(0, 20), ylim=(0, 11.5), xlabel=r"$t\,U\,/\,L$", title=r"Enstrophy  $(U^2/L^2)$")
     rows, k = [], slice(None, None, 50)
     for N in done:
@@ -870,21 +906,21 @@ class Title:
         ax = self.fig.add_axes([0, 0, 1, 1])
         z = load("cylinder_free_re100")
         self.w = z["w"]
-        self.im = field(ax, self.w[0].astype(np.float32), (-4, 28, -9, 9), VORT, -2.2, 2.2)
+        self.im = field(ax, self.w[0].astype(np.float32), (-4, 28, -9, 9), VORT, -2.6, 2.6)
         ax.set_aspect("auto")
-        ax.set(xlim=(-2.6, 21.4), ylim=(-6.75, 6.75))
-        ax.add_patch(plt.Circle((0, 0), 0.51, color=T["body"], lw=0, zorder=6))
+        ax.set(xlim=(-2.3, 20.7), ylim=(-4.03, 8.91))
+        ax.add_patch(plt.Circle((0, 0), 0.505, color=T["body"], lw=0, zorder=6))
         shade = np.zeros((2, 64, 4))
         shade[..., :3] = matplotlib.colors.to_rgb(T["surface"])
-        shade[..., 3] = 0.80
-        ax.imshow(shade, extent=(-2.6, 21.4, -6.75, 6.75), aspect="auto", zorder=7)
-        ax.set(xlim=(-2.6, 21.4), ylim=(-6.75, 6.75))
+        shade[..., 3] = 0.25
+        ax.imshow(shade, extent=(-2.3, 20.7, -4.03, 8.91), aspect="auto", zorder=7)
+        ax.set(xlim=(-2.3, 20.7), ylim=(-4.03, 8.91))
         text = self.fig.text
-        self.t = [text(0.08, 0.555, "TurboLBM", color=T["ink"], fontsize=84, weight="bold", va="baseline"), text(0.083, 0.46, "16 benchmarks against published data", color=T["ink"], fontsize=36, va="baseline"),
-                  text(0.083, 0.395, "Every curve is a simulation. Every symbol is a published result, unless the legend says otherwise.", color=T["soft"], fontsize=21, va="baseline")]
+        self.t = [text(0.08, 0.755, "TurboLBM", color=T["ink"], fontsize=84, weight="bold", va="baseline"), text(0.083, 0.66, "16 benchmarks against published data", color=T["ink"], fontsize=36, va="baseline"),
+                  text(0.083, 0.595, "Coloured lines: TurboLBM.   Symbols, white lines and bands: published data.", color=T["soft"], fontsize=21, va="baseline")]
 
     def frame(self, s):
-        self.im.set_data(self.w[int(s * 0.5 * (len(self.w) - 1))].astype(np.float32).T)
+        self.im.set_data(rim(self.w[int(s * 0.5 * (len(self.w) - 1))], (-4, 28, -9, 9)).T)
         for k, t in enumerate(self.t):
             t.set_alpha(ease(s, 0.04 + 0.10 * k, 0.16 + 0.10 * k))
         self.fig.canvas.draw()
@@ -942,17 +978,23 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--results", default=str(compare.RESULTS))
     ap.add_argument("--reference", default=str(compare.REFERENCE))
-    ap.add_argument("--frames", required=True)
+    ap.add_argument("--frames", default="frames")
     ap.add_argument("--renders", default=None, help="folder of the pre-rendered 3D images")
     ap.add_argument("--out", required=True)
     ap.add_argument("--only", default="")
     ap.add_argument("--still", type=float, default=None, help="write one PNG at this point of the clip (0 to 1) instead of the video")
+    ap.add_argument("--join", default="", help="join the rendered clips in --out (all, or those of --only in that order) to this film")
+    ap.add_argument("--size", type=float, default=28.0, help="size of the joined film in MiB")
     a = ap.parse_args()
     compare.RESULTS, compare.REFERENCE, FRAMES, RENDERS = Path(a.results), Path(a.reference), a.frames, a.renders
     Path(a.out).mkdir(parents=True, exist_ok=True)
     use(DARK, 16)
-    matplotlib.rcParams.update({"axes.titlesize": 17, "axes.titlepad": 11, "legend.fontsize": 14, "xtick.labelsize": 14, "ytick.labelsize": 14, "axes.linewidth": 1.1, "grid.linewidth": 1.0})
+    matplotlib.rcParams.update({"axes.titlesize": 18, "axes.titlepad": 11, "legend.fontsize": 16, "xtick.labelsize": 15.5, "ytick.labelsize": 15.5, "axes.labelsize": 17, "axes.linewidth": 1.1, "grid.linewidth": 1.0})
     pages = [(0, "title", lambda _: Title())] + [(i + 1, f.__name__, f) for i, f in enumerate(CLIPS)] + [(len(CLIPS) + 1, "score", lambda _: Score())]
+    if a.join:
+        order = a.only.split(",") if a.only else [name for _, name, _ in pages]
+        number = {name: i for i, name, _ in pages}
+        return join([Path(a.out) / f"{number[name]:02d}_{name}.mp4" for name in order], a.join, a.size)
     for i, name, make in pages:
         if a.only and name not in a.only.split(","):
             continue

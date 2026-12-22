@@ -1,6 +1,6 @@
 """Images of the 3D cases for video.py: iso-surfaces of the Q-criterion from the streamed snapshots, drawn with PyVista.
 
-python render3d.py taylor_green3d|sphere_drag --frames DIR --out DIR [--count N] [--only K]
+python render3d.py taylor_green3d|sphere_drag --frames DIR --out DIR [--count N] [--only K ...]
 """
 import argparse
 from pathlib import Path
@@ -10,7 +10,7 @@ import pyvista as pv
 from matplotlib.colors import LinearSegmentedColormap
 
 BACK = "#0d1117"
-HOT = LinearSegmentedColormap.from_list("hot_side", ["#3a1712", "#8f2f1d", "#d9582b", "#ff8a4d", "#ffc08f", "#ffe6c9"])
+HOT = LinearSegmentedColormap.from_list("hot_side", ["#96342a", "#bf482c", "#e8683a", "#ff9a5c", "#ffc99a", "#fff0dc"])
 VORT = LinearSegmentedColormap.from_list("vort_3d", ["#5fb0ff", "#2f7fe0", "#8fa3b8", "#e0602c", "#ff9a5c"])
 VIEW = pv.global_theme
 STYLE = dict(smooth_shading=True, specular=0.35, specular_power=18, ambient=0.22, diffuse=0.85, show_scalar_bar=False)
@@ -61,7 +61,7 @@ def taylor_green3d(a):
     h, out = np.pi / n, Path(a.out) / "taylor_green3d"
     out.mkdir(parents=True, exist_ok=True)
     for k in range(a.count):
-        if a.only is not None and k != a.only:
+        if a.only is not None and k not in a.only:
             continue
         time = a.end * k / (a.count - 1)
         q, w = (np.pad(s.at(time, c), 1, mode="edge") for c in "qw")
@@ -75,11 +75,11 @@ def taylor_green3d(a):
                         m = surf.scale((ex, ey, ez), inplace=False)
                         if ex * ey * ez < 0:
                             m = m.flip_faces()
-                        p.add_mesh(m, scalars="w", cmap=HOT, clim=(0, top), **STYLE)
+                        p.add_mesh(m, scalars="w", cmap=HOT, clim=(2 * tgv_level(time) ** 0.5, top), **STYLE)
         p.add_mesh(pv.Box((-np.pi, np.pi) * 3), style="wireframe", color="#5b6672", line_width=2)
         ang = np.radians(-58 + 40 * k / (a.count - 1))
-        p.camera_position = [(15.5 * np.cos(ang), 15.5 * np.sin(ang), 8.2), (0, 0, -0.15), (0, 0, 1)]
-        p.camera.view_angle = 33
+        p.camera_position = [(15.5 * np.cos(ang), 15.5 * np.sin(ang), 8.2), (0, 0, -0.55), (0, 0, 1)]
+        p.camera.view_angle = 34
         p.screenshot(out / f"{k:04d}.png")
         p.close()
 
@@ -94,7 +94,7 @@ def sphere_drag(a):
     x0, c = s.meta["cx"] / D, s.meta["c"] / D
     span = s.t[-1] - s.t[0]
     for k in range(a.count):
-        if a.only is not None and k != a.only:
+        if a.only is not None and k not in a.only:
             continue
         time = s.t[0] + span * k / (a.count - 1)
         u = s.at(time, "u")
@@ -120,10 +120,12 @@ if __name__ == "__main__":
     ap.add_argument("--frames", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--count", type=int, default=300)
-    ap.add_argument("--only", type=int, default=None)
+    ap.add_argument("--only", type=int, nargs="*", default=None)
     ap.add_argument("--n", type=int, default=256)
     ap.add_argument("--re", type=int, default=300)
     ap.add_argument("--level", type=float, default=0.02)
     ap.add_argument("--end", type=float, default=15.0)
+    ap.add_argument("--back", default=BACK, help="background colour")
     a = ap.parse_args()
+    BACK = a.back
     globals()[a.case](a)

@@ -6,7 +6,7 @@ E = 1/2 integral of u^2, Omega = 1/2 integral of w^2. D2Q9, TRT; --scale is the 
 """
 import numpy as np
 
-from vcommon import Clock, Frames, curl2d, host, numbers, setup, write
+from vcommon import Clock, Frames, host, numbers, setup, write
 
 WE, R0 = 299.528385375226, 0.1
 POLES = ((0.1, 1.0), (-0.1, -1.0))
@@ -41,6 +41,18 @@ def pressure_fit(n=512, spacing=0.06, width=0.075):
     err = np.abs(A @ coef - p[near]).max() / np.abs(p).max()
     return coef, centres, width, err
 
+def vorticity(u, h):
+    """dv/dx - du/dy by fourth-order differences; in the two cells next to a wall from the velocity 0 on the wall (half a cell outside) and four cells."""
+    nodes = np.array([0.0, 0.5, 1.5, 2.5, 3.5])
+    near = [np.linalg.solve(nodes ** np.arange(5)[:, None], np.arange(5) * x ** np.maximum(np.arange(5) - 1.0, 0))[1:] for x in (0.5, 1.5)]
+    def d(f):
+        g = np.empty_like(f)
+        g[2:-2] = (8 * (f[3:-1] - f[1:-3]) - f[4:] + f[:-4]) / 12
+        for k, c in enumerate(near):
+            g[k], g[-1 - k] = np.tensordot(c, f[:4], 1), -np.tensordot(c, f[:-5:-1], 1)
+        return g / h
+    return d(u[..., 1]) - d(u[..., 0].T).T
+
 def run(lb, a, Re):
     N, U = a.n, a.scale
     h = 2.0 / N
@@ -59,7 +71,7 @@ def run(lb, a, Re):
         if n:
             sim.run(int(round(n * unit / 200)) - sim.time)
         u = host(sim, "u")[1:-1, 1:-1] / U
-        w = curl2d(np.pad(u, ((1, 1), (1, 1), (0, 0)), mode="reflect", reflect_type="odd"))[1:-1, 1:-1] / h
+        w = vorticity(u, h)
         rows.append([sim.time / unit, 0.5 * (u ** 2).sum() * h * h, 0.5 * (w ** 2).sum() * h * h])
         fr.add(sim.time / unit, w=w[::st, ::st])
     fr.save()
