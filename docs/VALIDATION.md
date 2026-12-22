@@ -170,6 +170,8 @@ A cylinder moves back and forth in fluid at rest, Re = 100 and Keulegan-Carpente
 
 Sphere in a uniform stream, D3Q19 with TRT collision and interpolated bounce-back, box of 14 x 10 x 10 diameters. 24 cells per diameter up to Re = 200 and 32 at Re = 300, where the wake sheds hairpin vortices. The reference values below Re = 300 were read from a plot with an error of 0.02 in the drag coefficient, which is 1 to 2.5 % of its value.
 
+Up to Re = 200 the drag is 1.5 to 2.5 % too high. At Re = 300 it is 7 % too high and the Strouhal number 6 % too low, while the mean side force agrees within 2 %. That run stores the populations as 16-bit numbers to fit on the GPU. We have not separated the effect of the storage from that of the grid and the box.
+
 <!-- table: Sphere -->
 | Quantity | TurboLBM | Reference | Difference | Source |
 |---|---|---|---|---|
