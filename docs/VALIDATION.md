@@ -68,6 +68,8 @@ Cubic cavity at Re = 1000, D3Q19 with TRT collision, 160^3 cells. The reference 
 | Re 1000: u_min | -0.2786 | -0.2804 | -0.63 % | Albensoeder and Kuhlmann 2005 |
 | Re 1000: v_max | 0.2453 | 0.2467 | -0.54 % | Albensoeder and Kuhlmann 2005 |
 | Re 1000: v_min | -0.433 | -0.435 | -0.47 % | Albensoeder and Kuhlmann 2005 |
+| Re 1000: rms of u on the vertical centre line | | | 0.08 % | Albensoeder and Kuhlmann 2005 |
+| Re 1000: rms of v on the horizontal centre line | | | 0.21 % | Albensoeder and Kuhlmann 2005 |
 <!-- end -->
 
 ## 3. Backward-facing step
@@ -201,24 +203,28 @@ The enstrophy appears twice. Omega1 and Omega2 are sums of the squared vorticity
 | Re 625: t2 | 0.645 | 0.6479 | -0.45 % | Clercx and Bruneau 2006 |
 | Re 625: Omega1 from the energy decay, -Re/2 dE/dt | 933.3 | 933.6 | -0.03 % | Clercx and Bruneau 2006 |
 | Re 625: E(0.5) | 1.013 | 1.013 | -0.01 % | Clercx and Bruneau 2006 |
+| Re 625: E where it differs most | 0.7668 | 0.7673 | -0.07 % | Clercx and Bruneau 2006 |
 | Re 1250: Omega1 | 1892 | 1899 | -0.37 % | Clercx and Bruneau 2006 |
 | Re 1250: t1 | 0.34 | 0.3414 | -0.41 % | Clercx and Bruneau 2006 |
 | Re 1250: Omega2 | 727.1 | 725.3 | +0.25 % | Clercx and Bruneau 2006 |
 | Re 1250: t2 | 0.615 | 0.6162 | -0.19 % | Clercx and Bruneau 2006 |
 | Re 1250: Omega1 from the energy decay, -Re/2 dE/dt | 1893 | 1899 | -0.30 % | Clercx and Bruneau 2006 |
 | Re 1250: E(0.5) | 1.313 | 1.313 | +0.00 % | Clercx and Bruneau 2006 |
+| Re 1250: E where it differs most | 1.721 | 1.721 | +0.03 % | Clercx and Bruneau 2006 |
 | Re 2500: Omega1 | 3267 | 3313 | -1.40 % | Clercx and Bruneau 2006 |
 | Re 2500: t1 | 0.33 | 0.3279 | +0.64 % | Clercx and Bruneau 2006 |
 | Re 2500: Omega2 | 1410 | 1418 | -0.53 % | Clercx and Bruneau 2006 |
 | Re 2500: t2 | 0.61 | 0.6089 | +0.18 % | Clercx and Bruneau 2006 |
 | Re 2500: Omega1 from the energy decay, -Re/2 dE/dt | 3293 | 3313 | -0.59 % | Clercx and Bruneau 2006 |
 | Re 2500: E(0.5) | 1.542 | 1.542 | -0.00 % | Clercx and Bruneau 2006 |
+| Re 2500: E where it differs most | 1.851 | 1.851 | +0.03 % | Clercx and Bruneau 2006 |
 | Re 5000: Omega1 | 5294 | 5536 | -4.38 % | Clercx and Bruneau 2006 |
 | Re 5000: t1 | 0.325 | 0.3234 | +0.50 % | Clercx and Bruneau 2006 |
 | Re 5000: Omega2 | 3621 | 3733 | -3.01 % | Clercx and Bruneau 2006 |
 | Re 5000: t2 | 0.605 | 0.6035 | +0.25 % | Clercx and Bruneau 2006 |
 | Re 5000: Omega1 from the energy decay, -Re/2 dE/dt | 5547 | 5536 | +0.21 % | Clercx and Bruneau 2006 |
 | Re 5000: E(0.5) | 1.692 | 1.692 | -0.04 % | Clercx and Bruneau 2006 |
+| Re 5000: E where it differs most | 1.494 | 1.498 | -0.28 % | Clercx and Bruneau 2006 |
 <!-- end -->
 
 ## 9. Natural convection
@@ -314,7 +320,7 @@ The reference is the file `spectral_Re1600_512.gdiag`, a 512^3 pseudo-spectral c
 
 Direct numerical simulation of the flow between two plates at a friction Reynolds number of 178, D3Q27 with cumulant collision, 180 cells between the walls, no turbulence model. The box is 6.28 x 2 x 3.14 half-heights; the reference used a box twice as long and a third wider. The statistics cover 14 h / u_tau after a start-up of 8.
 
-The mean velocity is up to 3 % too high in the outer layer and the peak of the streamwise fluctuation 7 % too high. The other fluctuations and the shear stress lie within 3 %. We did not test whether the shorter box, the grid or the collision operator causes this.
+The mean velocity is 3 % too high at the centre line and up to 5 % too high between y+ = 15 and 40, and the peak of the streamwise fluctuation is 7 % too high. The other fluctuations and the shear stress lie within 3 %. We did not test whether the shorter box, the grid or the collision operator causes this.
 
 <!-- table: Turbulent channel -->
 | Quantity | TurboLBM | Reference | Difference | Source |
@@ -333,7 +339,7 @@ The mean velocity is up to 3 % too high in the outer layer and the peak of the s
 
 The two test cases of Hysing et al.: density and viscosity ratio 10 (case 1), density ratio 1000 and viscosity ratio 100 (case 2). Phase-field model, D2Q9, 512 cells per channel width. In case 2 the three reference codes no longer agree with each other after t = 1.75, when thin filaments form; the table compares with their mean.
 
-Case 2 is not yet independent of the grid. The rise velocity falls below all three codes from t = 1.5 on, and at t = 3 it is 7 to 11 % lower; it was 0.176, 0.184 and 0.192 with 128, 256 and 512 cells per width. A run with 1024 cells stops in the first steps, because the velocity jumps in single gas cells next to the interface. The cause is open. The shape agrees better: the circularity stays within the spread of the codes.
+Case 2 is not yet independent of the grid. The rise velocity is below all three codes throughout, by 1 to 2 % at the first peak and by 7 to 11 % at t = 3; it was 0.176, 0.184 and 0.192 with 128, 256 and 512 cells per width. A run with 1024 cells stops in the first steps, because the velocity jumps in single gas cells next to the interface. The cause is open. The shape agrees better: the circularity is within 0.01 of the range of the codes.
 
 Gravity is raised smoothly at the start to avoid sound waves. The curves therefore begin shortly after zero, and time zero is the mean of the ramp. It is not adjusted to the references.
 
@@ -416,7 +422,7 @@ Two deviations are visible. The water near the back wall drains too slowly at la
 
 ![Vorticity with the grid of three levels, lift and drag on three grids, cell updates](images/validation/cylinder_refined.png)
 
-The vortex street of case 5 at Re = 100 on three grids: a uniform coarse grid with 10 cells per diameter, the same grid with two nested 2:1 patches (20 and 40 cells per diameter, the cylinder inside the inner one), and a uniform grid with 40 cells per diameter. D2Q9 with regularised collision and interpolated bounce-back, box of 60 x 50 diameters. The free stream is prescribed on all four sides, because velocity inlets and pressure outlets cannot be combined with refinement yet.
+The vortex street of case 5 at Re = 100 on three grids: a uniform coarse grid with 10 cells per diameter, the same grid with two nested 2:1 patches (20 and 40 cells per diameter, the cylinder inside the inner one), and a uniform grid with 40 cells per diameter. D2Q9 with regularised collision and interpolated bounce-back, box of 60 x 50 diameters. The free stream is prescribed on all four sides, because velocity inlets and pressure outlets cannot be combined with refinement yet. Case 5 has 40 cells per diameter too, but TRT collision and other boundaries; its drag (1.351) and lift (0.233) are therefore not the values of the uniform fine grid here.
 
 The refined grid needs 33 times fewer cell updates than the uniform fine grid. It took 62 s on the RTX 5050 instead of 516 s, a factor of 8, because the small patches run at a quarter of the speed per cell. The uniform coarse grid took 6 s.
 

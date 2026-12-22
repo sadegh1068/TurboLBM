@@ -4,6 +4,8 @@ python video.py --results DIR --frames DIR --out DIR [--only case,case] [--still
 python video.py --out DIR --join FILM.mp4 [--only title,step,score] [--size 28]
 """
 import argparse
+import csv
+import fnmatch
 import subprocess
 from pathlib import Path
 
@@ -257,18 +259,19 @@ def step(number):
     return c
 
 def rising_bubble(number):
-    c = Clip(number, "Rising bubble", "phase field,  512 cells per width,  density ratio 10 (left) and 1000 (right)", "Hysing et al., Int. J. Numer. Methods Fluids 60 (2009), three independent codes", "")
+    c = Clip(number, "Rising bubble", "phase field,  512 cells per width,  density ratio 10 (left) and 1000 (right),  units of the benchmark", "Hysing et al., Int. J. Numer. Methods Fluids 60 (2009), three independent codes", "")
     c.key(SPEED, "speed", "0", "0.45")
     late, peak = [], []
     parts = []
     for k, case in enumerate((1, 2)):
         z = load(f"bubble_case{case}")
         N = int(z["N"])
-        top = int(1.62 * N)
+        tall = 0.7556 * H / (0.2475 * W)
+        top = int(tall * N)
         ax = c.image(0.032 + 0.258 * k, 0.105, 0.2475, 0.7556)
         P, U, t = z["phi"], z["u"], z["t"]
-        im = field(ax, np.zeros((N, top)), (0, 1, 0, 1.62), SPEED, 0, 0.45)
-        im.set_extent((0, 1, 0, 1.62))
+        im = field(ax, np.zeros((N, top)), (0, 1, 0, tall), SPEED, 0, 0.45)
+        im.set_extent((0, 1, 0, tall))
         ax.set_aspect("auto")
         s = (np.arange(top) + 0.5) / N
         parts.append((P, U, t, ax, im, s, c.clock(ax, f"case {case}   t = " + "{:.2f}"), [None], N, top))
@@ -314,11 +317,11 @@ def cylinder_channel(number):
     ext = (-cx / D, (w.shape[1] * 2 - cx) / D, -cy / D, (w.shape[2] * 2 - cy) / D)
     im = field(ax, w[0].astype(np.float32), ext, VORT, -11, 11)
     ax.set_aspect("auto")
-    ax.set_xlim(ext[0], ext[0] + 21.9)
+    ax.set_xlim(ext[0], ext[0] + (ext[3] - ext[2]) * 0.936 * W / (0.335 * H))
     ax.add_patch(plt.Circle((0, 0), 0.505, color=T["body"], lw=0, zorder=6))
     c.key(VORT, r"vorticity $\omega D / \bar U$", "−11", "11")
     end, span, lines = t[-1], 12.0, []
-    for k, (col, name, lab, lim) in enumerate((("cD", "cDmax", "Drag coefficient", None), ("cL", "cLmax", "Lift coefficient", (-1.35, 1.35)))):
+    for k, (col, name, lab, lim) in enumerate((("cD", "cDmax", "Drag coefficient", None), ("cL", "cLmax", "Lift coefficient", (-1.35, 1.75)))):
         near = h[col][h["t_U_over_D"] > end - span]
         lim = lim or (near.min() - 0.45 * np.ptp(near), near.max() + 0.12 * np.ptp(near))
         a = c.axes(0.075 + 0.48 * k, 0.165, 0.405, 0.255, xlim=(0, span), ylim=lim, xlabel=r"$t\,\bar U\,/\,D$", title=lab)
@@ -329,6 +332,8 @@ def cylinder_channel(number):
         lines.append((reveal(l, h["t_U_over_D"] - end + span, h[col]), dot, h["t_U_over_D"] - end + span, h[col]))
         if k == 0:
             a.legend(loc="lower right", ncol=2)
+        else:
+            a.legend(loc="upper right", ncol=2)
     def f(s):
         now = span * min(1.0, s * 1.03)
         im.set_data(rim(w[nearest(t, end - span + now)], ext).T)
@@ -381,7 +386,7 @@ def cylinder_oscillating(number):
     c = Clip(number, "Oscillating cylinder", f"cylinder moving in fluid at rest,  Re = 100,  KC = 5,  {D:.0f} cells per diameter,  moving-wall bounce-back", "Dütsch, Durst, Becker & Lienhart, J. Fluid Mech. 360 (1998), experiment (LDA) and computation", "")
     q, e = res("cylinder_oscillating"), ref("dutsch1998_coeffs")
     rms_ = compare.oscillating_rms()
-    c.result.set_text(f"drag coefficient {pick(q, 'value', quantity='cd'):.2f} (paper: {pick(e, 'cd', set='C'):.2f});  velocity profiles {100 * rms_[0]:.1f} % rms from the measurement (the paper's own computation: {100 * rms_[1]:.1f} %)")
+    c.result.set_text(f"drag coefficient {pick(q, 'value', quantity='cd'):.2f} (paper: {pick(e, 'cd', set='C'):.2f});  profiles of u {100 * rms_[0]:.1f} % rms from the measurement (the paper's own computation: {100 * rms_[1]:.1f} %)")
     c.key(VORT, r"vorticity $\omega D / U_m$", "−13", "13")
     ax = c.image(0.032, 0.105, 0.445, 0.7556)
     im = field(ax, w[0].astype(np.float32), (-4, 4, -3, 3), VORT, -13, 13)
@@ -396,8 +401,9 @@ def cylinder_oscillating(number):
     a.set_xticks([0, 90, 180, 270, 360])
     l, = a.plot([], [], color=BLUE, lw=3.4, label="TurboLBM")
     force = reveal(l, 360 * fo["t_over_T"], 2 * fo["Fx_over_rho_D_Um2"])
-    a.plot(360 * r["t_over_T"][::2], r["CF_setC"][::2], **marks(T, 0, 6.5), label="Dütsch et al., computed")
-    a.legend(loc="upper left", ncol=2, frameon=True, framealpha=1, facecolor=T["surface"], edgecolor="none")
+    a.plot(360 * r["t_over_T"][::2], r["CF_setC"][::2], **marks(T, 0, 6.5), label="paper, computed")
+    a.plot([], [], **marks(T, 1, 7), label="paper, measured (below)")
+    a.legend(loc="upper left", ncol=3, columnspacing=1.2, frameon=True, framealpha=1, facecolor=T["surface"], edgecolor="none")
     for k, x in enumerate((-0.6, 0.6, 1.2)):
         b = c.axes(0.56 + 0.139 * k, 0.145, 0.125, 0.33, xlim=(-1.3, 1.3), ylim=(-1.4, 1.4), xlabel=r"$u\,/\,U_m$", title=f"x = {x:g} D".replace("-", "−"))
         if k:
@@ -407,7 +413,7 @@ def cylinder_oscillating(number):
         for ph, col in zip(phases, cols):
             i, j = ((q["phase_deg"] == ph) & (np.abs(q["x_over_D"] - x) < 1e-3) for q in (p, m))
             n, = b.plot(p["u_over_Um"][i], p["y_over_D"][i], color=col, lw=3, alpha=0, label=f"{ph}°")
-            o, = b.plot(m["u_over_Umax"][j], m["y_over_D"][j], **{**marks(T, 0, 5.5), "mec": col}, alpha=0)
+            o, = b.plot(m["u_over_Umax"][j], m["y_over_D"][j], **{**marks(T, 1, 5.5), "mec": col}, alpha=0)
             rows.append((ph, n, o))
         for ph, col, y in zip(phases, cols, (0.95, 0.87, 0.79)):
             if k == 2:
@@ -431,7 +437,7 @@ def cylinder_oscillating(number):
     return c
 
 def dipole_wall(number):
-    c = Clip(number, "Vortex dipole hitting a wall", "Re = 5000 (film) and Re = 625 to 5000 (curves),  2048 × 2048 cells,  D2Q9,  no-slip walls", "Clercx & Bruneau, Comput. Fluids 35 (2006), spectral method", "")
+    c = Clip(number, "Vortex dipole hitting a wall", "Re = 5000 (film), 625 to 5000 (curves),  2048² cells,  no-slip walls,  units: half width and rms velocity", "Clercx & Bruneau, Comput. Fluids 35 (2006), spectral method", "")
     z, r, g, d = load("dipole_re5000"), ref("clercx2006_maxima"), ref("clercx2006_global"), res("dipole_wall")
     e = [100 * abs(pick(d, "Omega1", Re=R) / pick(r, "Omega1", Re=R, method="SM") - 1) for R in (625, 1250, 2500, 5000)]
     p = [100 * abs(np.interp(v, res(f"dipole_wall_re{R:g}")["t"], res(f"dipole_wall_re{R:g}")["E"]) / w - 1) for R, v, w in zip(g["Re"], g["t"], g["E_SM"])]
@@ -451,7 +457,7 @@ def dipole_wall(number):
     b.minorticks_off()
     rows = []
     for k, Re in enumerate((625, 1250, 2500, 5000)):
-        h, col, s = res(f"dipole_wall_re{Re}"), T["ramp"][k + 1], g["Re"] == Re
+        h, col, s = res(f"dipole_wall_re{Re}"), T["ramp"][k], g["Re"] == Re
         for ax_, q, n in ((a, "E", "E_SM"), (b, "Omega", "Omega_SM")):
             l, = ax_.plot([], [], color=col, lw=3.2, label=f"Re {Re}" if ax_ is b else None)
             rows.append(reveal(l, h["t"], h[q]))
@@ -551,13 +557,13 @@ def rayleigh_benard(number):
     return c
 
 def rayleigh_taylor(number):
-    c = Clip(number, "Rayleigh–Taylor instability", "phase field,  Atwood number A = 0.5,  512 × 2048 cells,  heavy fluid on top", "He, Chen & Zhang, J. Comput. Phys. 152 (1999);  Guermond & Quartapelle, J. Comput. Phys. 165 (2000);  Ding et al., J. Comput. Phys. 226 (2007)", "")
+    c = Clip(number, "Rayleigh–Taylor instability", "phase field,  Atwood number A = 0.5,  512 × 2048 cells,  no surface tension: the grid sets the size of the droplets", "He, Chen & Zhang, J. Comput. Phys. 152 (1999);  Guermond & Quartapelle, J. Comput. Phys. 165 (2000), who define Re = 1000;  Ding et al., J. Comput. Phys. 226 (2007), the same flow", "")
     cases = (("he256", "Re = 256"), ("he2048", "Re = 2048"), ("gq1000", "Re = 1000"))
     cmap = LinearSegmentedColormap.from_list("rt", ["#0d1117", "#143a70", "#338ced", "#cce3fd"])
     ims = []
     for k, (case, name) in enumerate(cases):
         z = load(f"rayleigh_taylor_{case}")
-        ax = c.image(0.032 + 0.1205 * k, 0.105, 0.1125, 0.7556)
+        ax = c.image(0.032 + 0.1205 * k, 0.105, 0.7556 * H / 4 / W, 0.7556)
         im = field(ax, z["phi"][0].astype(np.float32), (0, 1, 0, 4), cmap, 0.03, 0.97)
         ax.set_aspect("auto")
         ax.text(0.5, 0.985, name, transform=ax.transAxes, color="#0d1117", fontsize=17, weight="semibold", ha="center", va="top")
@@ -646,7 +652,7 @@ def water(fill, speed):
     return np.transpose(back + f * (col - back), (1, 0, 2))
 
 def dam_break(number):
-    c = Clip(number, "Dam break", "free surface (volume of fluid),  160 cells per column width,  D3Q19", "Martin & Moyce, Philos. Trans. R. Soc. A 244 (1952), experiment;  time aligned at Z = 1.44", "")
+    c = Clip(number, "Dam break", "free surface,  160 cells per column width,  D3Q19,  Smagorinsky 0.17;  the small steps on the surface are numerical", "Martin & Moyce, Philos. Trans. R. Soc. A 244 (1952), experiment;  time aligned at Z = 1.44", "")
     ims, rows = [], []
     h = ref("martin1952_height")
     a = c.axes(0.075, 0.145, 0.40, 0.285, xlim=(0, 5.5), ylim=(1, 8.95), xlabel=r"$T = n\,t\,\sqrt{g/a}$", title="Position of the water front")
@@ -672,7 +678,7 @@ def dam_break(number):
     a.legend(loc="upper left")
     c.key(WATER, r"speed $/\,\sqrt{g\,a}$", "0", "2.6")
     arrival, height = compare.dam_deviation()
-    c.result.set_text(f"arrival time of the front: {100 * arrival:.1f} % rms;  the column near the wall is up to {100 * height:.0f} % too high at late times")
+    c.result.set_text(f"arrival time of the front: {100 * min(arrival):.1f} to {100 * max(arrival):.1f} % rms from the four experiments;  the column near the wall is up to {100 * height:.0f} % too high at late times")
     stop = min(v[3][-1] for v in ims)
     def f(s):
         now = 4.5 * min(1.0, 1.04 * s)
@@ -689,20 +695,28 @@ def channel180(number):
     c = Clip(number, "Turbulent channel flow", "", "Moser, Kim & Mansour, Phys. Fluids 11 (1999), direct numerical simulation", "")
     z, d, r = load("channel180"), res("channel180"), ref("channel180_dns")
     h, t = float(z["h"]), z["t"]
-    c.fig.texts[2].set_text(f"friction Reynolds number 180,  {z['side'].shape[1]} × {z['side'].shape[2]} × {z['wall'].shape[2]} cells,  D3Q27 cumulant,  no turbulence model")
+    c.fig.texts[2].set_text(f"friction Reynolds number {float(z['re_tau']):.0f},  {z['side'].shape[1]} × {z['side'].shape[2]} × {z['wall'].shape[2]} cells,  D3Q27 cumulant,  no turbulence model")
     e = [100 * (d[q].max() / r[p].max() - 1) for q, p in (("U_plus", "Uplus"), ("u_rms", "u_rms"), ("v_rms", "v_rms"), ("w_rms", "w_rms"))]
-    c.result.set_text(f"centre-line velocity {e[0]:+.1f} %;  peak fluctuations of u {e[1]:+.1f} %, v {e[2]:+.1f} %, w {e[3]:+.1f} %".replace(" -", " −"))
-    parts = []
-    for y0, q, ext, lab, hi in ((0.655, "side", 2.0, "side view: flow from left to right between two walls", 21), (0.465, "wall", np.pi, r"plane parallel to the wall at $y^+$ = 15: streaks", 17)):
-        ax = c.image(0.032, y0, 0.936, 0.18 if q == "wall" else 0.205)
-        F = z[q]
-        im = field(ax, F[0].astype(np.float32), (0, F.shape[1] / h, 0, ext), SPEED, 5 if q == "side" else 4, hi)
+    k = r["yplus"] > 10
+    most = 100 * (np.interp(r["yplus"][k], d["y_plus"], d["U_plus"]) / r["Uplus"][k] - 1).max()
+    c.result.set_text(f"mean velocity {e[0]:+.1f} % at the centre, up to {most:+.1f} % around y⁺ = 30;  peak fluctuations of u {e[1]:+.1f} %, v {e[2]:+.1f} %, w {e[3]:+.1f} %".replace(" -", " −"))
+    c.key(SPEED, r"$u\,/\,u_\tau$", "3", "21")
+    parts, gap = [], 0.02
+    shape = {q: (z[q].shape[1], z[q].shape[2]) for q in ("side", "wall")}
+    high = (0.936 - gap) * W / sum(n / m for n, m in shape.values()) / H
+    x0 = 0.032
+    for q, lab in (("side", "side view, flow to the right"), ("wall", r"plane at $y^+$ = 15, seen from above")):
+        (n, m), F = shape[q], z[q]
+        wide = high * H * n / m / W
+        ax = c.image(x0, 0.864 - high, wide, high)
+        im = field(ax, F[0].astype(np.float32), (0, n / h, 0, m / h), SPEED, 3, 21)
         ax.set_aspect("auto")
-        ax.text(0.008, 0.95, lab, transform=ax.transAxes, color="#ffffff", fontsize=15, va="top", bbox=dict(boxstyle="round,pad=0.3", fc="#0d1117", ec="none", alpha=0.62))
+        ax.text(0.012, 0.965, lab, transform=ax.transAxes, color="#ffffff", fontsize=16, va="top", bbox=dict(boxstyle="round,pad=0.3", fc="#0d1117", ec="none", alpha=0.62))
         parts.append((im, F))
-    a = c.axes(0.065, 0.15, 0.255, 0.235, xlim=(0.7, 200), ylim=(0, 21), xlabel=r"$y^+$", title=r"Mean velocity $U^+$")
-    b = c.axes(0.39, 0.15, 0.255, 0.235, xlim=(0, 178), ylim=(0, 3.3), xlabel=r"$y^+$", title="Fluctuations (rms)")
-    g = c.axes(0.713, 0.15, 0.255, 0.235, xlim=(0, 178), ylim=(0, 0.85), xlabel=r"$y^+$", title=r"Reynolds shear stress $-\overline{uv}^+$")
+        x0 += wide + gap
+    a = c.axes(0.065, 0.15, 0.255, 0.30, xlim=(0.7, 200), ylim=(0, 21), xlabel=r"$y^+$", title=r"Mean velocity $U^+$")
+    b = c.axes(0.39, 0.15, 0.255, 0.30, xlim=(0, 178), ylim=(0, 3.3), xlabel=r"$y^+$", title="Fluctuations (rms)")
+    g = c.axes(0.713, 0.15, 0.255, 0.30, xlim=(0, 178), ylim=(0, 0.85), xlabel=r"$y^+$", title=r"Reynolds shear stress $-\overline{uv}^+$")
     a.set_xscale("log")
     s = np.unique(np.searchsorted(r["yplus"], np.geomspace(0.8, 178, 22)).clip(0, len(r["yplus"]) - 1))
     a.plot(r["yplus"][s], r["Uplus"][s], **marks(T, 0, 7.5), label="Moser et al. 1999")
@@ -787,8 +801,8 @@ def camera(angle, height=0.42, distance=3.4, zoom=0.86):
 def cavity3d(number):
     c = Clip(number, "Cubic lid-driven cavity", "Re = 1000,  160 × 160 × 160 cells,  D3Q19,  tracer particles in the steady flow", "Albensoeder & Kuhlmann, J. Comput. Phys. 206 (2005), Chebyshev collocation", "")
     d, ru, rv = res("cavity3d"), ref("albensoeder2005_u_along_y"), ref("albensoeder2005_v_along_x")
-    e = [np.sqrt(np.mean((np.interp(x, d["s"], d[q]) - y) ** 2)) for x, y, q in ((-rv["x"], rv["v"], "u_x_on_y_line"), (ru["y"], -ru["u"], "u_y_on_x_line")) for x, y in [(x[np.abs(x) < 0.499], y[np.abs(x) < 0.499])]]
-    c.result.set_text(f"rms difference {100 * max(e):.2f} % of the lid velocity")
+    c.result.set_text(f"rms difference at most {100 * max(compare.cavity3d_rms().values()):.2f} % of the lid velocity")
+    c.key(LinearSegmentedColormap.from_list("trails", SPEED(np.linspace(0.25, 1, 256))), "particle speed / U", "0", "0.55")
     u = load("cavity3d_steady")["u"].astype(np.float32)
     ax = c.image(0.032, 0.105, 0.425, 0.7556)
     tr = Trails3D(u, 9000, 0.06, 816)
@@ -847,10 +861,11 @@ def taylor_green3d(number):
     b = c.axes(0.545, 0.145, 0.42, 0.29, xlim=(0, 20), ylim=(0, 11.5), xlabel=r"$t\,U\,/\,L$", title=r"Enstrophy  $(U^2/L^2)$")
     rows, k = [], slice(None, None, 50)
     for N in done:
-        d, col = res(f"taylor_green3d_n{N}"), T["ramp"][{128: 0, 256: 2, 384: 4}[N]]
+        d, col = res(f"taylor_green3d_n{N}"), T["ramp"][{128: 0, 256: 1, 384: 3}[N]]
         ok = np.isfinite(d["enstrophy"])
-        l1, = a.plot([], [], color=col, lw=3.2, label=f"TurboLBM, {N}³")
-        l2, = b.plot([], [], color=col, lw=3.2)
+        ls = (0, (5, 2)) if N == 128 else "-"
+        l1, = a.plot([], [], color=col, lw=3.2, ls=ls, label=f"TurboLBM, {N}³")
+        l2, = b.plot([], [], color=col, lw=3.2, ls=ls)
         rows += [reveal(l1, d["t"][5:], 1e3 * d["dissipation"][5:]), reveal(l2, d["t"][ok], d["enstrophy"][ok])]
     a.plot(r["t"][k], 1e3 * r["dissipation_minus_dEdt"][k], **marks(T, 0, 6.5), label="spectral, 512³")
     b.plot(r["t"][k], r["enstrophy"][k], **marks(T, 0, 6.5))
@@ -865,11 +880,12 @@ def taylor_green3d(number):
     return c
 
 def sphere_drag(number):
-    c = Clip(number, "Flow past a sphere", "Re = 300 (film: Q-criterion, colour: streamwise vorticity) and Re = 20 to 300 (curves),  24 and 32 cells per diameter,  D3Q19", "Johnson & Patel, J. Fluid Mech. 378 (1999);  Schiller & Naumann (1933)", "")
+    c = Clip(number, "Flow past a sphere", "Q-criterion at Re = 300 (film),  Re = 20 to 300 (curves),  24 and 32 cells per diameter,  D3Q19", "Johnson & Patel, J. Fluid Mech. 378 (1999);  Schiller & Naumann (1933)", "")
     d, r, h = res("sphere_drag"), ref("johnson1999_sphere"), res("sphere_re300_history")
     points = lambda name: np.array([(x, v) for x, q, v in zip(r["Re"], r["quantity"], r["value"]) if q == name]).T
     e = [100 * (pick(d, "cD", Re=R) / pick(r, "value", quantity="Cd" if R < 300 else "Cd_mean", Re=R) - 1) for R in (50, 100, 150, 200, 300)]
     c.result.set_text(f"drag {min(e[:4]):.1f} to {max(e[:4]):.1f} % high up to Re = 200 and {e[4]:.0f} % at Re = 300;  mean side force {pick(d, 'mean_lift', Re=300):.3f} (0.069),  St {pick(d, 'St', Re=300):.3f} (0.137)")
+    c.key(VORT, r"streamwise vorticity $\omega_x D / U$", "−1", "1")
     ax = c.image(0.032, 0.42, 0.936, 0.445)
     show = picture(ax, "sphere_drag")
     a = c.axes(0.065, 0.15, 0.263, 0.215, xlim=(10, 310), ylim=(0.5, 2.9), xlabel="Re", title="Drag coefficient")
@@ -902,24 +918,26 @@ def sphere_drag(number):
 
 def cylinder_refined(number):
     z, d, r = load("cylinder_refined"), res("cylinder_refined"), ref("cylinder_free")
-    c = Clip(number, "Grid refinement: vortex street on nested patches", "Re = 100,  10, 20 and 40 cells per diameter on three levels,  D2Q9", "uniform grid with 40 cells per diameter;  Williamson, J. Fluid Mech. 206 (1989);  Park, Kwon & Choi, KSME Int. J. 12 (1998)", "")
+    c = Clip(number, "Grid refinement: vortex street on nested patches", "Re = 100,  10, 20 and 40 cells per diameter on three levels,  D2Q9,  regularised collision", "uniform grid with 40 cells per diameter;  Williamson, J. Fluid Mech. 206 (1989);  Park, Kwon & Choi, KSME Int. J. 12 (1998)", "")
     q = {g: {n: pick(d, n, grid=g) for n in ("cD_mean", "cL_rms", "St", "updates_per_coarse_step")} for g in ("uniform coarse", "refined", "uniform fine")}
     e = [100 * (q["refined"][n] / q["uniform fine"][n] - 1) for n in ("cD_mean", "cL_rms", "St")]
-    c.result.set_text(f"refined against uniform fine grid:  drag {e[0]:+.1f} %,  lift {e[1]:+.1f} %,  frequency {e[2]:+.1f} %,  with {q['uniform fine']['updates_per_coarse_step'] / q['refined']['updates_per_coarse_step']:.0f} times fewer cell updates".replace(" -", " −"))
+    time = pick(d, "seconds", grid="uniform fine") / pick(d, "seconds", grid="refined")
+    lift = 100 * (q["refined"]["cL_rms"] / pick(r, "Cl_rms_derived", source="Park1998", Re=100.0) - 1)
+    c.result.set_text(f"against the uniform fine grid: drag {e[0]:+.1f} %, lift {e[1]:+.1f} % ({lift:+.1f} % from Park et al.);  {q['uniform fine']['updates_per_coarse_step'] / q['refined']['updates_per_coarse_step']:.0f} times fewer cell updates, {time:.0f} times faster".replace(" -", " −").replace("(-", "(−"))
     views = []
-    for x, w, every, xl, label, a, lw in ((0.032, 0.606, 10, (-4.3, 19.1), "every tenth grid line", 0.30, 0.8), (0.648, 0.32, 1, (-3.42, 0.98), "every cell", 0.26, 0.6)):
+    for x, w, every, xl, label, a, lw in ((0.032, 0.606, 10, (-4.3, 19.1), "every 10th line", 0.30, 0.8), (0.648, 0.32, 1, (-2.02, 0.0), "all cells", 0.30, 0.8)):
         ax = c.image(x, 0.478, w, 0.387)
         g = Levels(ax, z, VORT, -2.2, 2.2, every, "#ffffff", alpha=a, lw=lw)
         half = (xl[1] - xl[0]) * 0.387 * H / (w * W) / 2
         ax.set_aspect("auto")
         ax.set(xlim=xl, ylim=(-half, half))
         ax.add_patch(plt.Circle((0, 0), 0.505, color=T["body"], lw=0, zorder=9))
-        ax.text(0.015 if every > 1 else 0.028, 0.965, label, transform=ax.transAxes, color="#ffffff", fontsize=17, va="top", zorder=20, bbox=dict(boxstyle="round,pad=0.35", fc=T["surface"], ec="none", alpha=0.75))
+        ax.text(0.99 if every > 1 else 0.02, 0.965, label, transform=ax.transAxes, color="#ffffff", fontsize=16, va="top", ha="right" if every > 1 else "left", zorder=20, bbox=dict(boxstyle="round,pad=0.35", fc=T["surface"], ec="none", alpha=0.75))
         views.append(g)
     c.key(VORT, r"vorticity $\omega D / U$", "−2.2", "2.2")
     a = c.axes(0.065, 0.15, 0.50, 0.235, xlim=(0, 24), xlabel=r"time $t\,U / D$", title="Lift coefficient")
     rows = []
-    for g, n, s in (("uniform coarse", "uniform, 10 cells", dict(color=ORANGE, lw=2.2)), ("uniform fine", "uniform, 40 cells", dict(color="#ffffff", lw=1.8, ls=(0, (5, 3)), zorder=5)), ("refined", "refined, 10 to 40 cells", dict(color=BLUE, lw=3.6))):
+    for g, n, s in (("uniform coarse", "uniform, 10 cells", dict(color=ORANGE, lw=2.2)), ("uniform fine", "uniform, 40 cells", dict(color=AQUA, lw=2.2, ls=(0, (5, 3)), zorder=5)), ("refined", "refined, 10 to 40 cells", dict(color=BLUE, lw=3.6))):
         h = res(f"cylinder_refined_{g.replace(' ', '_')}_history")
         l, = a.plot([], [], label=n, **s)
         k = h["t_U_over_D"] <= 24
@@ -931,7 +949,7 @@ def cylinder_refined(number):
     xs, park = (0.632, 0.775, 0.868, 0.968), {n: pick(r, m, source="Park1998", Re=100.0) for n, m in (("cD_mean", "Cd_mean"), ("cL_rms", "Cl_rms_derived"))}
     for x, h in zip(xs[1:], ("drag", "lift, rms", "St")):
         text(x, 0.375, h, color=T["soft"], fontsize=16, ha="right", va="baseline")
-    table = [("uniform, 10 cells", q["uniform coarse"], ORANGE), ("refined", q["refined"], BLUE), ("uniform, 40 cells", q["uniform fine"], "#ffffff"), ("published", dict(park, St=float(np.interp(100.0, *compare.williamson(r)))), T["soft"])]
+    table = [("uniform, 10 cells", q["uniform coarse"], ORANGE), ("refined", q["refined"], BLUE), ("uniform, 40 cells", q["uniform fine"], AQUA), ("published", dict(park, St=float(np.interp(100.0, *compare.williamson(r)))), T["soft"])]
     for k, (n, v, colour) in enumerate(table):
         y = 0.325 - 0.053 * k
         for x, s in zip(xs, (n, f"{v['cD_mean']:.3f}", f"{v['cL_rms']:.3f}", f"{v['St']:.4f}")):
@@ -968,7 +986,7 @@ class Title:
         ax.imshow(shade, extent=(-2.3, 20.7, -4.03, 8.91), aspect="auto", zorder=7)
         ax.set(xlim=(-2.3, 20.7), ylim=(-4.03, 8.91))
         text = self.fig.text
-        self.t = [text(0.08, 0.755, "TurboLBM", color=T["ink"], fontsize=84, weight="bold", va="baseline"), text(0.083, 0.66, "17 benchmarks against published data", color=T["ink"], fontsize=36, va="baseline"),
+        self.t = [text(0.08, 0.755, "TurboLBM", color=T["ink"], fontsize=84, weight="bold", va="baseline"), text(0.083, 0.66, "16 benchmarks against published data, and grid refinement", color=T["ink"], fontsize=36, va="baseline"),
                   text(0.083, 0.595, "Coloured lines: TurboLBM.   Symbols, white lines and bands: published data.", color=T["soft"], fontsize=21, va="baseline")]
 
     def frame(self, s):
@@ -980,41 +998,52 @@ class Title:
 
 SCORE = (("Lid-driven cavity, 2D", "minimum velocity, Re = 1000", "Lid-driven cavity 2D", "Re 1000: u_min_on_x_0.5", "{:.4f}", "Botella & Peyret 1998"), ("Lid-driven cavity, cubic", "minimum velocity, Re = 1000", "Lid-driven cavity 3D", "Re 1000: u_min", "{:.4f}", "Albensoeder & Kuhlmann 2005"),
          ("Backward-facing step", "reattachment length, Re = 800", "Backward-facing step", "Re 800: X1/h", "{:.2f}", "Erturk 2008"), ("Cylinder in a channel", "maximum drag, case 2D-2", "Cylinder in a channel", "2D-2: cD_max", "{:.3f}", "Schäfer & Turek 1996"),
-         ("Vortex street", "Strouhal number, Re = 100", "Free cylinder", "Re 100: St", "{:.4f}", "Williamson 1989, experiment"), ("Oscillating cylinder", "drag coefficient", "Oscillating cylinder", "drag coefficient cd", "{:.3f}", "Dütsch et al. 1998"),
+         ("Vortex street", "Strouhal number, Re = 100", "Free cylinder", "Re 100: St", "{:.4f}", "Williamson 1989"), ("Oscillating cylinder", "drag coefficient", "Oscillating cylinder", "drag coefficient cd", "{:.3f}", "Dütsch et al. 1998"),
          ("Sphere", "drag, Re = 100", "Sphere", "Re 100: cD", "{:.3f}", "Johnson & Patel 1999"), ("Dipole hitting a wall", "first enstrophy peak, Re = 2500", "Dipole-wall collision", "Re 2500: Omega1", "{:.0f}", "Clercx & Bruneau 2006"),
          ("Natural convection", "Nusselt number, Ra = 10⁸", "Natural convection", "Ra 1e+08: Nu_mean", "{:.2f}", "Le Quéré 1991"), ("Rayleigh–Bénard", "critical Rayleigh number", "Rayleigh-Benard", "critical Rayleigh number", "{:.1f}", "linear theory"),
-         ("Taylor–Green vortex", "peak dissipation × 1000", "Taylor-Green vortex 3D", "*: peak dissipation", "{:.2f}", "spectral, 512³"), ("Turbulent channel", "peak streamwise fluctuation", "Turbulent channel", "peak u_rms+", "{:.3f}", "Moser et al. 1999"),
+         ("Taylor–Green vortex", "dissipation rate, whole curve", "Taylor-Green vortex 3D", "384^3: rms of the dissipation rate", "", "spectral, 512³"), ("Turbulent channel", "peak streamwise fluctuation", "Turbulent channel", "peak u_rms+", "{:.3f}", "Moser et al. 1999"),
          ("Rising bubble", "minimum circularity, case 1", "Rising bubble", "case 1: min_circularity", "{:.4f}", "Hysing et al. 2009"), ("Rayleigh–Taylor", "spike position, Re = 256", "Rayleigh-Taylor", "he256: rms of the spike front (in W)", "", "He et al. 1999"),
-         ("Capillary wave", "amplitude, density ratio 1000", "Capillary wave", "density ratio 1000, *: rms of the amplitude", "", "Prosperetti 1981, exact"), ("Dam break", "front arrival time, height = width", "Dam break", "n^2 = 1: *a = 2.25 in", "", "Martin & Moyce 1952, experiment"),
+         ("Capillary wave", "amplitude, density ratio 1000", "Capillary wave", "density ratio 1000, *: rms of the amplitude", "", "Prosperetti 1981"), ("Dam break", "front arrival time, height = width", "Dam break", "n^2 = 1: *a = 2.25 in", "", "Martin & Moyce 1952"),
          ("Grid refinement", "drag, Re = 100", "Grid refinement", "refined against uniform fine: cD", "{:.4f}", "uniform fine grid"))
+
+COARSE = ("128^3", "256^3", ", 128 cells", ", 256 cells", "computation of the paper", "uniform coarse")
+
+def score_rows():
+    """All rows of summary.csv, and for every line of SCORE its row and the largest deviation of the case on its finest grid."""
+    with open(compare.RESULTS / "summary.csv", encoding="ascii") as f:
+        rows = list(csv.DictReader(f))
+    out = []
+    for case, quantity, c, q, fmt, source in SCORE:
+        hits = [r for r in rows if r["case"] == c and fnmatch.fnmatchcase(r["quantity"], q)]
+        if not hits:
+            raise KeyError(f"{c}: {q}")
+        out.append((hits[-1], max((float(r["difference_percent"]) for r in rows if r["case"] == c and not any(k in r["quantity"] for k in COARSE)), key=abs)))
+    return rows, out
+
+def score_text(row, fmt):
+    """TurboLBM, reference and difference of one row as text."""
+    e = float(row["difference_percent"])
+    value, reference = (fmt.format(float(row[n])).replace("-", "−") if row["reference"] else "" for n in ("TurboLBM", "reference"))
+    return value, reference, (f"{e:+.2f} %" if row["reference"] else f"{e:.1f} % rms").replace("-", "−")
 
 class Score:
     """Closing table with one number per case, read from summary.csv."""
-    seconds = 8.0
+    seconds = 9.0
 
     def __init__(self):
-        import csv
-        import fnmatch
-        with open(compare.RESULTS / "summary.csv", encoding="ascii") as f:
-            rows = list(csv.DictReader(f))
+        rows, best = score_rows()
         self.fig = plt.figure(figsize=(W / 100, H / 100), dpi=100)
         text = self.fig.text
-        text(0.05, 0.915, "One number from each case", color=T["ink"], fontsize=32, weight="semibold", va="baseline")
-        xs = (0.05, 0.245, 0.545, 0.645, 0.755, 0.785)
-        for x, h, ha in zip(xs, ("case", "quantity", "TurboLBM", "reference", "difference", ""), ("left", "left", "right", "right", "right", "left")):
+        text(0.05, 0.915, "One number from each case, and its largest deviation", color=T["ink"], fontsize=32, weight="semibold", va="baseline")
+        xs = (0.05, 0.225, 0.505, 0.592, 0.69, 0.795, 0.82)
+        for x, h, ha in zip(xs, ("case", "quantity", "TurboLBM", "reference", "difference", "largest in case", "source"), ("left", "left", "right", "right", "right", "right", "left")):
             text(x, 0.862, h, color=T["soft"], fontsize=16, ha=ha, va="baseline")
         self.lines = []
-        for k, (case, quantity, c, q, fmt, source) in enumerate(SCORE):
-            hits = [r for r in rows if r["case"] == c and fnmatch.fnmatchcase(r["quantity"], q)]
-            if not hits:
-                raise KeyError(f"{c}: {q}")
-            r, y = hits[-1], 0.815 - 0.0438 * k
-            scale = 1000 if "× 1000" in quantity else 1
-            e = float(r["difference_percent"])
-            value, reference = (fmt.format(scale * float(r[n])) if r["reference"] else "" for n in ("TurboLBM", "reference"))
-            row = [text(xs[0], y, case, color=T["ink"], fontsize=18.5, weight="semibold", va="baseline"), text(xs[1], y, quantity, color=T["soft"], fontsize=17, va="baseline"), text(xs[2], y, value.replace("-", "−"), color=BLUE, fontsize=18.5, weight="semibold", ha="right", va="baseline"),
-                   text(xs[3], y, reference.replace("-", "−"), color=T["ink"], fontsize=18.5, ha="right", va="baseline"), text(xs[4], y, (f"{e:+.2f} %" if r["reference"] else f"{e:.1f} % rms").replace("-", "−"), color=T["ink"], fontsize=18.5, ha="right", va="baseline"),
-                   text(xs[5], y, source, color=T["soft"], fontsize=15.5, va="baseline"), self.fig.add_artist(plt.Line2D([0.05, 0.965], [y - 0.013] * 2, color=T["grid"], lw=1))]
+        for k, ((case, quantity, _, _, fmt, source), (r, most)) in enumerate(zip(SCORE, best)):
+            y, (value, reference, e) = 0.815 - 0.0438 * k, score_text(r, fmt)
+            row = [text(xs[0], y, case, color=T["ink"], fontsize=18.5, weight="semibold", va="baseline"), text(xs[1], y, quantity, color=T["soft"], fontsize=17, va="baseline"), text(xs[2], y, value, color=BLUE, fontsize=18.5, weight="semibold", ha="right", va="baseline"),
+                   text(xs[3], y, reference, color=T["ink"], fontsize=18.5, ha="right", va="baseline"), text(xs[4], y, e, color=T["ink"], fontsize=18.5, ha="right", va="baseline"), text(xs[5], y, f"{abs(most):.1f} %", color=ORANGE, fontsize=18.5, ha="right", va="baseline"),
+                   text(xs[6], y, source, color=T["soft"], fontsize=15.5, va="baseline"), self.fig.add_artist(plt.Line2D([0.05, 0.975], [y - 0.013] * 2, color=T["grid"], lw=1))]
             self.lines.append(row)
         self.end = text(0.05, 0.045, f"All {len(rows)} comparisons, the scripts and the data:  github.com/sadegh1068/TurboLBM", color=T["ink"], fontsize=19, va="baseline")
 
@@ -1028,11 +1057,11 @@ class Score:
 
 OVERVIEW = dict(cavity2d=("Lid-driven cavity", 0.9, 0.032, 0.105, 0.425), cavity3d=("Cubic cavity", 0.9, 0.032, 0.105, 0.425), step=("Backward-facing step", 0.9, 0.032, 0.395, 0.2588), cylinder_channel=("Cylinder in a channel", 0.7, 0.068, 0.525, 0.188),
                 cylinder_refined=("Refined vortex street", 0.8, 0.095, 0.482, 0.188), cylinder_oscillating=("Oscillating cylinder", 0.72, 0.042, 0.105, 0.425), sphere_drag=("Sphere", 0.8, 0.265, 0.42, 0.25), dipole_wall=("Dipole and wall", 0.6, 0.152, 0.208, 0.305),
-                natural_convection=("Natural convection", 0.2, 0.032, 0.105, 0.425), rayleigh_benard=("Rayleigh–Bénard", 0.35, 0.18, 0.3275, 0.2998), taylor_green3d=("Taylor–Green vortex", 0.5, 0.032, 0.105, 0.425), channel180=("Turbulent channel", 0.8, 0.3, 0.468, 0.1),
-                rising_bubble=("Rising bubble", 0.8, 0.29, 0.34, 0.2475), rayleigh_taylor=("Rayleigh–Taylor", 0.8, 0.032, 0.15, 0.3535), capillary_wave=("Capillary wave", 0.12, 0.13, 0.38, 0.12), dam_break=("Dam break", 0.35, 0.513, 0.522, 0.18))
+                natural_convection=("Natural convection", 0.2, 0.032, 0.105, 0.425), rayleigh_benard=("Rayleigh–Bénard", 0.35, 0.18, 0.3275, 0.2998), taylor_green3d=("Taylor–Green vortex", 0.5, 0.032, 0.105, 0.425), channel180=("Turbulent channel", 0.8, 0.70, 0.55, 0.15),
+                rising_bubble=("Rising bubble", 0.8, 0.29, 0.34, 0.2475), rayleigh_taylor=("Rayleigh–Taylor", 0.8, 0.032, 0.15, 0.347), capillary_wave=("Capillary wave", 0.12, 0.13, 0.38, 0.12), dam_break=("Dam break", 0.35, 0.513, 0.522, 0.18))
 
 WALL = dict(cavity2d=(61, 300, 816), cavity3d=(130, 230, 680), step=(61, 155, 900), cylinder_channel=(61, 155, 640), cylinder_refined=(61, 151, 743), cylinder_oscillating=(61, 330, 816), sphere_drag=(300, 180, 800), dipole_wall=(61, 330, 816, 1.2), natural_convection=(377, 640, 500),
-            rayleigh_benard=(200, 214, 900), taylor_green3d=(61, 330, 816), channel180=(900, 153, 380), rising_bubble=(558, 330, 473), rayleigh_taylor=(61, 330, 678), capillary_wave=(61, 160, 430, 0.4), dam_break=(980, 215, 560, 0.5))
+            rayleigh_benard=(200, 214, 900), taylor_green3d=(61, 330, 816), channel180=(1320, 190, 520), rising_bubble=(558, 330, 473), rayleigh_taylor=(61, 330, 666), capillary_wave=(61, 160, 430, 0.4), dam_break=(980, 215, 560, 0.5))
 
 class Wall:
     """16 of the rendered clips playing side by side behind the title; needs their MP4 files in the output folder."""
@@ -1045,7 +1074,7 @@ class Wall:
             cmd = ["ffmpeg", "-v", "quiet", "-ss", str(begin[0] if begin else 2.6), "-i", str(path), "-vf", f"crop={w}:{w * 9 // 16}:{x}:{y},scale={self.w}:{self.h}:flags=lanczos", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
             self.read.append(subprocess.Popen(cmd, stdout=subprocess.PIPE) if path.exists() else None)
         self.tiles = np.full((H, W, 3), np.array(matplotlib.colors.to_rgb(T["surface"])) * 255, dtype=np.float32)
-        self.title = self.layer([(0.5, 0.52, "TurboLBM", 100, "bold", "center"), (0.5, 0.425, "17 benchmarks against published data", 40, "normal", "center")])
+        self.title = self.layer([(0.5, 0.52, "TurboLBM", 100, "bold", "center"), (0.5, 0.425, "16 benchmarks against published data, and grid refinement", 40, "normal", "center")])
         self.names = self.layer([(0.008 + 0.25 * (k % 4), 0.765 - 0.25 * (k // 4), OVERVIEW[make.__name__][0], 17, "semibold", "left") for k, make in enumerate(TILES)], shade=True)
         self.lines = np.ones((H, W, 1), dtype=np.float32)
         for k in range(1, 4):
@@ -1075,7 +1104,17 @@ class Wall:
             im = im * (1 - a * alpha) + colour * a * alpha
         return im.round().astype(np.uint8)
 
-def reel(folder, path, megabytes, seconds=2.9, speed=1.5):
+def caption(number, path):
+    """Footer of a page of the short film: the line of the closing table for this case, in large type."""
+    (_, quantity, _, _, fmt, source), (row, _) = SCORE[number], score_rows()[1][number]
+    value, reference, e = score_text(row, fmt)
+    fig = plt.figure(figsize=(W / 100, 0.88), dpi=100)
+    fig.text(0.032, 0.36, quantity, color=T["soft"], fontsize=27, va="baseline")
+    fig.text(0.968, 0.36, f"{value}   reference {reference}   {e}" if value else f"{e} from {source}", color=T["ink"], fontsize=30, weight="semibold", ha="right", va="baseline")
+    fig.savefig(path, dpi=100)
+    plt.close(fig)
+
+def reel(folder, path, megabytes, seconds=3.4, speed=1.4):
     """Short film: the wall, the most active seconds of every clip, the closing table."""
     folder, parts = Path(folder), []
     render(Wall(folder), folder / "reel_wall.mp4", hold=0)
@@ -1083,9 +1122,10 @@ def reel(folder, path, megabytes, seconds=2.9, speed=1.5):
     cut.mkdir(exist_ok=True)
     for k, make in enumerate(CLIPS):
         src, dst = folder / f"{k + 1:02d}_{make.__name__}.mp4", cut / f"{k + 1:02d}.mp4"
+        caption(k, cut / f"{k + 1:02d}.png")
         length = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(src)]))
         start = length - 0.4 - seconds * speed
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.3f}", "-t", f"{seconds * speed:.3f}", "-i", str(src), "-an", "-vf", f"setpts=(PTS-STARTPTS)/{speed},fps={FPS},fade=in:0:5:color={T['surface'].replace('#', '0x')},fade=out:{int(seconds * FPS) - 5}:5:color={T['surface'].replace('#', '0x')}",
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.3f}", "-t", f"{seconds * speed:.3f}", "-i", str(src), "-i", str(cut / f"{k + 1:02d}.png"), "-an", "-filter_complex", f"[0:v][1:v]overlay=0:{H - 88},setpts=(PTS-STARTPTS)/{speed},fps={FPS},fade=in:0:5:color={T['surface'].replace('#', '0x')},fade=out:{int(seconds * FPS) - 5}:5:color={T['surface'].replace('#', '0x')}",
                         "-c:v", "libx264", "-preset", "slow", "-crf", "15", "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", str(dst)], check=True)
         parts.append(dst)
     join([folder / "reel_wall.mp4", *parts, folder / f"{len(CLIPS) + 1:02d}_score.mp4"], path, megabytes)

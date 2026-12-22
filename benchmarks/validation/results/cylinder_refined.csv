@@ -1,0 +1,5 @@
+# free cylinder, Re = 100, box 60,50 D, 10 cells per diameter on the coarse grid, U = 0.05
+grid,cells,updates_per_coarse_step,cD_mean,cL_rms,St,seconds
+uniform coarse,300000,300000,1.3096199,0.17765836,0.15976281,6.0429884
+refined,399200,581600,1.3334421,0.21799392,0.16572235,61.981161
+uniform fine,4800000,19200000,1.3417083,0.2279921,0.16615168,515.58902

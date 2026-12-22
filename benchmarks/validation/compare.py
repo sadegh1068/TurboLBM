@@ -80,12 +80,20 @@ def cavity2d(t):
             for q, val in (("u_min_on_x_0.5", u.min()), ("v_max_on_y_0.5", v.max()), ("v_min_on_y_0.5", v.min())):
                 t.add("Lid-driven cavity 2D", f"Re 1000: {q}", val, pick(b, "value", quantity=q), "Botella and Peyret 1998")
 
+def cavity3d_rms():
+    """rms differences of the two centre-line profiles, in lid velocities; the paper moves the wall x = -0.5 along y."""
+    d, ru, rv = res("cavity3d"), ref("albensoeder2005_u_along_y"), ref("albensoeder2005_v_along_x")
+    lines = {"u on the vertical centre line": (-rv["x"], rv["v"], "u_x_on_y_line"), "v on the horizontal centre line": (ru["y"], -ru["u"], "u_y_on_x_line")}
+    return {n: float(np.sqrt(np.mean((np.interp(x, d["s"], d[q]) - y)[np.abs(x) < 0.499] ** 2))) for n, (x, y, q) in lines.items()}
+
 def cavity3d(t):
     d, r = res("cavity3d"), ref("albensoeder2005_extrema")
     if d is None:
         return
     for q, val, name, sign in (("u_min", d["u_x_on_y_line"].min(), "min_v_on_x_axis", 1), ("v_max", d["u_y_on_x_line"].max(), "min_u_on_y_axis", -1), ("v_min", d["u_y_on_x_line"].min(), "max_u_on_y_axis", -1)):
         t.add("Lid-driven cavity 3D", f"Re 1000: {q}", val, sign * pick(r, "value_over_V", quantity=name), "Albensoeder and Kuhlmann 2005")
+    for q, e in cavity3d_rms().items():
+        t.rms("Lid-driven cavity 3D", f"Re 1000: rms of {q}", e, 1.0, "Albensoeder and Kuhlmann 2005")
 
 def step(t):
     d, r = res("step_lengths"), ref("erturk2008_bfs")
@@ -181,6 +189,10 @@ def dipole_wall(t):
         decay = -0.5 * Re * np.gradient(h["E"], h["t"], edge_order=2)
         t.add("Dipole-wall collision", f"Re {Re:g}: Omega1 from the energy decay, -Re/2 dE/dt", decay[(h["t"] > 0.25) & (h["t"] < 0.45)].max(), pick(r, "Omega1", Re=Re, method="SM"), "Clercx and Bruneau 2006")
         t.add("Dipole-wall collision", f"Re {Re:g}: E(0.5)", float(np.interp(0.5, h["t"], h["E"])), pick(g, "E_SM", Re=Re, t=0.5), "Clercx and Bruneau 2006")
+        s = g["Re"] == Re
+        e = np.interp(g["t"][s], h["t"], h["E"])
+        k = int(np.argmax(np.abs(e / g["E_SM"][s] - 1)))
+        t.add("Dipole-wall collision", f"Re {Re:g}: E where it differs most", e[k], g["E_SM"][s][k], "Clercx and Bruneau 2006")
 
 def natural_convection(t):
     d, r = res("natural_convection"), ref("natconv")
@@ -268,9 +280,8 @@ def dam_height(n2):
     return r["H"][ok], np.interp(x[ok], d["tau"], d["H"])
 
 def dam_deviation():
-    """rms relative difference of all arrival times, largest relative difference of the column height."""
-    e = np.concatenate([dam_arrival(n2, t0, c) for n2, t0, cols in DAM for c in cols])
-    return float(np.sqrt(np.mean(e ** 2))), max(float((h / m - 1).max()) for m, h in (dam_height(n2) for n2, _, _ in DAM))
+    """rms relative differences of the arrival times of the four experiments, largest relative difference of the column height."""
+    return [float(np.sqrt(np.mean(dam_arrival(n2, t0, c) ** 2))) for n2, t0, cols in DAM for c in cols], max(float((h / m - 1).max()) for m, h in (dam_height(n2) for n2, _, _ in DAM))
 
 def dam_break(t):
     for n2, t0, cols in DAM:

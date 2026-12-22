@@ -1,0 +1,10 @@
+# backward-facing step, expansion ratio 2, step height 64 cells: lower-wall reattachment X1, upper-wall separation X2 and reattachment X3 from the step, in step heights; lattice velocity 0.05, for Re = 100 and 200 reduced to 0.05 Re / 300
+Re,X1_over_h,X2_over_h,X3_over_h
+100,2.8933991,nan,nan
+200,4.9517712,nan,nan
+300,6.7303587,nan,nan
+400,8.2296178,7.694153,9.9991911
+500,9.4273675,7.9789411,13.162154
+600,10.370345,8.4570823,15.86298
+700,11.165376,8.9585409,18.340264
+800,11.888942,9.4724924,20.690094

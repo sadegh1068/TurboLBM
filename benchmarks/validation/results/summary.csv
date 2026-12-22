@@ -1,0 +1,204 @@
+case,quantity,TurboLBM,reference,difference_percent,source
+Lid-driven cavity 2D,Re 100: rms of u(y),0.0027391,,0.274,Ghia et al. 1982
+Lid-driven cavity 2D,Re 100: rms of v(x),0.00485149,,0.485,Ghia et al. 1982
+Lid-driven cavity 2D,Re 400: rms of u(y),0.00156217,,0.156,Ghia et al. 1982
+Lid-driven cavity 2D,Re 400: rms of v(x),0.0029306,,0.293,Ghia et al. 1982
+Lid-driven cavity 2D,Re 1000: rms of u(y),0.0037705,,0.377,Ghia et al. 1982
+Lid-driven cavity 2D,Re 1000: rms of v(x),0.00945025,,0.945,Ghia et al. 1982
+Lid-driven cavity 2D,Re 1000: rms of u(y),0.000502356,,0.0502,Erturk et al. 2005
+Lid-driven cavity 2D,Re 1000: rms of v(x),0.00039435,,0.0394,Erturk et al. 2005
+Lid-driven cavity 2D,Re 1000: u_min_on_x_0.5,-0.388379,-0.38857,-0.0491,Botella and Peyret 1998
+Lid-driven cavity 2D,Re 1000: v_max_on_y_0.5,0.376809,0.376945,-0.0361,Botella and Peyret 1998
+Lid-driven cavity 2D,Re 1000: v_min_on_y_0.5,-0.526681,-0.527077,-0.0751,Botella and Peyret 1998
+Lid-driven cavity 2D,Re 3200: rms of u(y),0.0147269,,1.47,Ghia et al. 1982
+Lid-driven cavity 2D,Re 3200: rms of v(x),0.0203932,,2.04,Ghia et al. 1982
+Lid-driven cavity 2D,Re 5000: rms of u(y),0.0109067,,1.09,Ghia et al. 1982
+Lid-driven cavity 2D,Re 5000: rms of v(x),0.0125545,,1.26,Ghia et al. 1982
+Lid-driven cavity 2D,Re 5000: rms of u(y),0.00291539,,0.292,Erturk et al. 2005
+Lid-driven cavity 2D,Re 5000: rms of v(x),0.00265093,,0.265,Erturk et al. 2005
+Lid-driven cavity 2D,Re 7500: rms of u(y),0.013121,,1.31,Ghia et al. 1982
+Lid-driven cavity 2D,Re 7500: rms of v(x),0.0145482,,1.45,Ghia et al. 1982
+Lid-driven cavity 2D,Re 7500: rms of u(y),0.00450476,,0.45,Erturk et al. 2005
+Lid-driven cavity 2D,Re 7500: rms of v(x),0.00417716,,0.418,Erturk et al. 2005
+Lid-driven cavity 3D,Re 1000: u_min,-0.278619,-0.280383,-0.629,Albensoeder and Kuhlmann 2005
+Lid-driven cavity 3D,Re 1000: v_max,0.245325,0.246651,-0.537,Albensoeder and Kuhlmann 2005
+Lid-driven cavity 3D,Re 1000: v_min,-0.432994,-0.435019,-0.465,Albensoeder and Kuhlmann 2005
+Lid-driven cavity 3D,Re 1000: rms of u on the vertical centre line,0.000825625,,0.0826,Albensoeder and Kuhlmann 2005
+Lid-driven cavity 3D,Re 1000: rms of v on the horizontal centre line,0.00208354,,0.208,Albensoeder and Kuhlmann 2005
+Backward-facing step,Re 100: X1/h,2.8934,2.922,-0.979,Erturk 2008
+Backward-facing step,Re 200: X1/h,4.95177,4.982,-0.607,Erturk 2008
+Backward-facing step,Re 300: X1/h,6.73036,6.751,-0.306,Erturk 2008
+Backward-facing step,Re 400: X1/h,8.22962,8.237,-0.0896,Erturk 2008
+Backward-facing step,Re 400: X2/h,7.69415,7.731,-0.477,Erturk 2008
+Backward-facing step,Re 400: X3/h,9.99919,10.037,-0.377,Erturk 2008
+Backward-facing step,Re 500: X1/h,9.42737,9.42,0.0782,Erturk 2008
+Backward-facing step,Re 500: X2/h,7.97894,8.013,-0.425,Erturk 2008
+Backward-facing step,Re 500: X3/h,13.1622,13.171,-0.0672,Erturk 2008
+Backward-facing step,Re 600: X1/h,10.3703,10.349,0.206,Erturk 2008
+Backward-facing step,Re 600: X2/h,8.45708,8.486,-0.341,Erturk 2008
+Backward-facing step,Re 600: X3/h,15.863,15.833,0.189,Erturk 2008
+Backward-facing step,Re 700: X1/h,11.1654,11.129,0.327,Erturk 2008
+Backward-facing step,Re 700: X2/h,8.95854,8.977,-0.206,Erturk 2008
+Backward-facing step,Re 700: X3/h,18.3403,18.263,0.423,Erturk 2008
+Backward-facing step,Re 800: X1/h,11.8889,11.834,0.464,Erturk 2008
+Backward-facing step,Re 800: X2/h,9.47249,9.476,-0.037,Erturk 2008
+Backward-facing step,Re 800: X3/h,20.6901,20.553,0.667,Erturk 2008
+Cylinder in a channel,2D-1: cD,5.58482,5.57954,0.0947,Schaefer and Turek 1996; Nabh 1998
+Cylinder in a channel,2D-1: cL,0.0100798,0.0106189,-5.08,Schaefer and Turek 1996; Nabh 1998
+Cylinder in a channel,2D-1: dP,2.93652,2.938,-0.0504,Schaefer and Turek 1996; Nabh 1998
+Cylinder in a channel,2D-2: cD_max,3.23776,3.23,0.24,Schaefer and Turek 1996 (interval 3.22 to 3.24)
+Cylinder in a channel,2D-2: cL_max,0.990923,1,-0.908,Schaefer and Turek 1996 (interval 0.99 to 1.01)
+Cylinder in a channel,2D-2: St,0.301734,0.3,0.578,Schaefer and Turek 1996 (interval 0.295 to 0.305)
+Cylinder in a channel,2D-2: dP,2.47917,2.48,-0.0334,Schaefer and Turek 1996 (interval 2.46 to 2.5)
+Free cylinder,Re 20: cD,2.06562,2.01,2.77,Park et al. 1998
+Free cylinder,Re 40: cD,1.54105,1.51,2.06,Park et al. 1998
+Free cylinder,Re 60: cD,1.41708,1.39,1.95,Park et al. 1998
+Free cylinder,Re 60: cL rms,0.0947423,0.095,-0.271,Park et al. 1998
+Free cylinder,Re 60: St,0.137309,0.135619,1.25,Williamson 1989 (experiment)
+Free cylinder,Re 80: cD,1.37388,1.35,1.77,Park et al. 1998
+Free cylinder,Re 80: cL rms,0.171268,0.1734,-1.23,Park et al. 1998
+Free cylinder,Re 80: St,0.15419,0.15208,1.39,Williamson 1989 (experiment)
+Free cylinder,Re 100: cD,1.35101,1.33,1.58,Park et al. 1998
+Free cylinder,Re 100: cL rms,0.233198,0.2348,-0.682,Park et al. 1998
+Free cylinder,Re 100: St,0.166065,0.164042,1.23,Williamson 1989 (experiment)
+Free cylinder,Re 140: cD,1.33905,1.32,1.44,Park et al. 1998
+Free cylinder,Re 140: cL rms,0.3444,0.341,0.997,Park et al. 1998
+Free cylinder,Re 140: St,0.182086,0.1807,0.767,Williamson 1989 (experiment)
+Free cylinder,Re 180: St,0.192862,0.1906,1.19,Williamson 1989 (experiment)
+Oscillating cylinder,drag coefficient cd,1.99234,2.09,-4.67,Duetsch et al. 1998
+Oscillating cylinder,added-mass coefficient ci,1.46691,1.45,1.17,Duetsch et al. 1998
+Oscillating cylinder,rms of u in 12 profiles,0.0777396,,7.77,Duetsch et al. 1998 (experiment)
+Oscillating cylinder,"rms of u in 12 profiles, computation of the paper",0.0763684,,7.64,Duetsch et al. 1998 (experiment)
+Oscillating cylinder,rms of v in 12 profiles,0.0564731,,5.65,Duetsch et al. 1998 (experiment)
+Oscillating cylinder,"rms of v in 12 profiles, computation of the paper",0.055007,,5.5,Duetsch et al. 1998 (experiment)
+Sphere,Re 50: cD,1.61068,1.582,1.81,Johnson and Patel 1999
+Sphere,Re 50: bubble_length_over_D,0.407626,0.412,-1.06,Johnson and Patel 1999
+Sphere,Re 100: cD,1.11729,1.101,1.48,Johnson and Patel 1999
+Sphere,Re 100: bubble_length_over_D,0.88294,0.886,-0.345,Johnson and Patel 1999
+Sphere,Re 150: cD,0.921254,0.907,1.57,Johnson and Patel 1999
+Sphere,Re 150: bubble_length_over_D,1.22154,1.215,0.538,Johnson and Patel 1999
+Sphere,Re 200: cD,0.812428,0.793,2.45,Johnson and Patel 1999
+Sphere,Re 200: bubble_length_over_D,1.47664,1.46,1.14,Johnson and Patel 1999
+Sphere,Re 300: cD,0.703307,0.656,7.21,Johnson and Patel 1999
+Sphere,Re 300: St,0.129215,0.137,-5.68,Johnson and Patel 1999
+Sphere,Re 300: mean_lift,0.0680958,0.069,-1.31,Johnson and Patel 1999
+Dipole-wall collision,Re 625: Omega1,934.563,933.6,0.103,Clercx and Bruneau 2006
+Dipole-wall collision,Re 625: t1,0.370002,0.3711,-0.296,Clercx and Bruneau 2006
+Dipole-wall collision,Re 625: Omega2,306.26,305.2,0.347,Clercx and Bruneau 2006
+Dipole-wall collision,Re 625: t2,0.645,0.6479,-0.448,Clercx and Bruneau 2006
+Dipole-wall collision,"Re 625: Omega1 from the energy decay, -Re/2 dE/dt",933.332,933.6,-0.0287,Clercx and Bruneau 2006
+Dipole-wall collision,Re 625: E(0.5),1.01294,1.013,-0.00581,Clercx and Bruneau 2006
+Dipole-wall collision,Re 625: E where it differs most,0.766795,0.7673,-0.0658,Clercx and Bruneau 2006
+Dipole-wall collision,Re 1250: Omega1,1891.98,1899,-0.37,Clercx and Bruneau 2006
+Dipole-wall collision,Re 1250: t1,0.340002,0.3414,-0.41,Clercx and Bruneau 2006
+Dipole-wall collision,Re 1250: Omega2,727.124,725.3,0.251,Clercx and Bruneau 2006
+Dipole-wall collision,Re 1250: t2,0.615,0.6162,-0.195,Clercx and Bruneau 2006
+Dipole-wall collision,"Re 1250: Omega1 from the energy decay, -Re/2 dE/dt",1893.22,1899,-0.304,Clercx and Bruneau 2006
+Dipole-wall collision,Re 1250: E(0.5),1.31321,1.3132,0.000891,Clercx and Bruneau 2006
+Dipole-wall collision,Re 1250: E where it differs most,1.72148,1.7209,0.0334,Clercx and Bruneau 2006
+Dipole-wall collision,Re 2500: Omega1,3266.7,3313,-1.4,Clercx and Bruneau 2006
+Dipole-wall collision,Re 2500: t1,0.33,0.3279,0.64,Clercx and Bruneau 2006
+Dipole-wall collision,Re 2500: Omega2,1410.45,1418,-0.533,Clercx and Bruneau 2006
+Dipole-wall collision,Re 2500: t2,0.610002,0.6089,0.181,Clercx and Bruneau 2006
+Dipole-wall collision,"Re 2500: Omega1 from the energy decay, -Re/2 dE/dt",3293.45,3313,-0.59,Clercx and Bruneau 2006
+Dipole-wall collision,Re 2500: E(0.5),1.54154,1.5416,-0.00363,Clercx and Bruneau 2006
+Dipole-wall collision,Re 2500: E where it differs most,1.85138,1.8509,0.0258,Clercx and Bruneau 2006
+Dipole-wall collision,Re 5000: Omega1,5293.52,5536,-4.38,Clercx and Bruneau 2006
+Dipole-wall collision,Re 5000: t1,0.325002,0.3234,0.495,Clercx and Bruneau 2006
+Dipole-wall collision,Re 5000: Omega2,3620.67,3733,-3.01,Clercx and Bruneau 2006
+Dipole-wall collision,Re 5000: t2,0.604998,0.6035,0.248,Clercx and Bruneau 2006
+Dipole-wall collision,"Re 5000: Omega1 from the energy decay, -Re/2 dE/dt",5547.45,5536,0.207,Clercx and Bruneau 2006
+Dipole-wall collision,Re 5000: E(0.5),1.69178,1.6924,-0.0365,Clercx and Bruneau 2006
+Dipole-wall collision,Re 5000: E where it differs most,1.49383,1.498,-0.278,Clercx and Bruneau 2006
+Natural convection,Ra 1e+03: Nu_mean,1.117,1.118,-0.0893,de Vahl Davis 1983
+Natural convection,Ra 1e+03: u_max,3.65052,3.649,0.0415,de Vahl Davis 1983
+Natural convection,Ra 1e+03: v_max,3.69845,3.697,0.0393,de Vahl Davis 1983
+Natural convection,Ra 1e+04: Nu_mean,2.24449,2.243,0.0666,de Vahl Davis 1983
+Natural convection,Ra 1e+04: u_max,16.1804,16.178,0.0147,de Vahl Davis 1983
+Natural convection,Ra 1e+04: v_max,19.6294,19.617,0.0632,de Vahl Davis 1983
+Natural convection,Ra 1e+05: Nu_mean,4.52304,4.519,0.0893,de Vahl Davis 1983
+Natural convection,Ra 1e+05: u_max,34.7078,34.73,-0.064,de Vahl Davis 1983
+Natural convection,Ra 1e+05: v_max,68.6525,68.59,0.0911,de Vahl Davis 1983
+Natural convection,Ra 1e+06: Nu_mean,8.83858,8.825,0.154,Le Quere 1991
+Natural convection,Ra 1e+06: u_max,64.7208,64.83,-0.168,Le Quere 1991
+Natural convection,Ra 1e+06: v_max,220.695,220.6,0.0431,Le Quere 1991
+Natural convection,Ra 1e+07: Nu_mean,16.5778,16.523,0.332,Le Quere 1991
+Natural convection,Ra 1e+07: u_max,146.417,148.6,-1.47,Le Quere 1991
+Natural convection,Ra 1e+07: v_max,699.743,699.2,0.0776,Le Quere 1991
+Natural convection,Ra 1e+08: Nu_mean,30.4749,30.225,0.827,Le Quere 1991
+Natural convection,Ra 1e+08: u_max,289.392,321.9,-10.1,Le Quere 1991
+Natural convection,Ra 1e+08: v_max,2225.05,2222,0.137,Le Quere 1991
+Rayleigh-Benard,critical Rayleigh number,1707.56,1707.76,-0.0116,linear theory (Chandrasekhar 1961)
+Rayleigh-Benard,Ra 1500: growth rate,-1.4325,-1.43278,-0.0197,"linear theory, eigenvalue solver in rayleigh_benard.py"
+Rayleigh-Benard,Ra 1600: growth rate,-0.727485,-0.732014,-0.619,"linear theory, eigenvalue solver in rayleigh_benard.py"
+Rayleigh-Benard,Ra 1800: growth rate,0.6084,0.609104,-0.116,"linear theory, eigenvalue solver in rayleigh_benard.py"
+Rayleigh-Benard,Ra 1900: growth rate,1.25124,1.25273,-0.119,"linear theory, eigenvalue solver in rayleigh_benard.py"
+Rayleigh-Benard,Ra 2000: growth rate,1.87612,1.88023,-0.219,"linear theory, eigenvalue solver in rayleigh_benard.py"
+Rayleigh-Benard,Ra 2000: Nu,1.21107,1.212,-0.0766,Clever and Busse 1974
+Rayleigh-Benard,Ra 2500: Nu,1.47262,1.475,-0.161,Clever and Busse 1974
+Rayleigh-Benard,Ra 3000: Nu,1.66108,1.663,-0.116,Clever and Busse 1974
+Rayleigh-Benard,Ra 5000: Nu,2.11129,2.116,-0.223,Clever and Busse 1974
+Rayleigh-Benard,Ra 10000: Nu,2.65374,2.661,-0.273,Clever and Busse 1974
+Rayleigh-Benard,Ra 20000: Nu,3.23707,3.258,-0.642,Clever and Busse 1974
+Rayleigh-Benard,Ra 30000: Nu,3.62217,3.662,-1.09,Clever and Busse 1974
+Rayleigh-Benard,Ra 50000: Nu,4.16054,4.245,-1.99,Clever and Busse 1974
+Rayleigh-Benard,Ra 1e+07: Nu (turbulent),14.2284,14.03,1.41,"Johnston and Doering 2009 (digitised, interpolated)"
+Rayleigh-Benard,Ra 1e+08: Nu (turbulent),25.1198,25.38,-1.03,"Johnston and Doering 2009 (digitised, interpolated)"
+Taylor-Green vortex 3D,128^3: peak dissipation,0.0119998,0.0128575,-6.67,pseudo-spectral 512^3 (HiOCFD workshop C3.5)
+Taylor-Green vortex 3D,128^3: time of the peak,8.80009,8.97,-1.89,pseudo-spectral 512^3 (HiOCFD workshop C3.5)
+Taylor-Green vortex 3D,128^3: peak enstrophy,5.98502,10.2861,-41.8,pseudo-spectral 512^3 (HiOCFD workshop C3.5)
+Taylor-Green vortex 3D,128^3: rms of the dissipation rate,0.000611177,,4.75,pseudo-spectral 512^3 (HiOCFD workshop C3.5)
+Taylor-Green vortex 3D,256^3: peak dissipation,0.013102,0.0128575,1.9,pseudo-spectral 512^3 (HiOCFD workshop C3.5)
+Taylor-Green vortex 3D,256^3: time of the peak,8.90064,8.97,-0.773,pseudo-spectral 512^3 (HiOCFD workshop C3.5)
+Taylor-Green vortex 3D,256^3: peak enstrophy,8.79677,10.2861,-14.5,pseudo-spectral 512^3 (HiOCFD workshop C3.5)
+Taylor-Green vortex 3D,256^3: rms of the dissipation rate,0.000231428,,1.8,pseudo-spectral 512^3 (HiOCFD workshop C3.5)
+Taylor-Green vortex 3D,384^3: peak dissipation,0.0128553,0.0128575,-0.0176,pseudo-spectral 512^3 (HiOCFD workshop C3.5)
+Taylor-Green vortex 3D,384^3: time of the peak,8.90016,8.97,-0.779,pseudo-spectral 512^3 (HiOCFD workshop C3.5)
+Taylor-Green vortex 3D,384^3: peak enstrophy,9.66277,10.2861,-6.06,pseudo-spectral 512^3 (HiOCFD workshop C3.5)
+Taylor-Green vortex 3D,384^3: rms of the dissipation rate,8.9308e-05,,0.695,pseudo-spectral 512^3 (HiOCFD workshop C3.5)
+Turbulent channel,centre-line velocity U+,18.8294,18.301,2.89,Moser et al. 1999
+Turbulent channel,peak u_rms+,2.83522,2.6581,6.66,Moser et al. 1999
+Turbulent channel,peak v_rms+,0.847939,0.83623,1.4,Moser et al. 1999
+Turbulent channel,peak w_rms+,1.06726,1.08729,-1.84,Moser et al. 1999
+Turbulent channel,peak -uv+,0.745437,0.72308,3.09,Moser et al. 1999
+Turbulent channel,rms of U+(y+),0.573347,,3.13,Moser et al. 1999
+Rising bubble,case 1: v_max,0.242056,0.241833,0.092,Hysing et al. 2009 (codes: 0.2417 to 0.2421)
+Rising bubble,case 1: y_c_at_3,1.08206,1.08097,0.101,Hysing et al. 2009 (codes: 1.0799 to 1.0817)
+Rising bubble,case 1: min_circularity,0.901324,0.901233,0.01,Hysing et al. 2009 (codes: 0.9011 to 0.9013)
+Rising bubble,case 2: v_max,0.248079,0.251333,-1.29,Hysing et al. 2009 (codes: 0.2502 to 0.2524)
+Rising bubble,case 2: y_c_at_3,1.11452,1.1335,-1.67,Hysing et al. 2009 (codes: 1.1249 to 1.138)
+Rising bubble,case 2: min_circularity,0.469951,0.522,-9.97,Hysing et al. 2009 (codes: 0.4647 to 0.5869)
+Rayleigh-Taylor,he256: rms of the bubble front (in W),0.00325178,,0.325,He et al. 1999
+Rayleigh-Taylor,he256: rms of the spike front (in W),0.0168353,,1.68,He et al. 1999
+Rayleigh-Taylor,he2048: rms of the bubble front (in W),0.0128428,,1.28,He et al. 1999
+Rayleigh-Taylor,he2048: rms of the spike front (in W),0.0197178,,1.97,He et al. 1999
+Rayleigh-Taylor,gq1000: rms of the bubble front (in W),0.0257991,,2.58,Guermond and Quartapelle 2000
+Rayleigh-Taylor,gq1000: rms of the spike front (in W),0.0204701,,2.05,Guermond and Quartapelle 2000
+Rayleigh-Taylor,gq1000: rms of the bubble front (in W),0.0158415,,1.58,Ding et al. 2007
+Rayleigh-Taylor,gq1000: rms of the spike front (in W),0.0240785,,2.41,Ding et al. 2007
+Dam break,"n^2 = 1: relative rms of the arrival time T(Z), a = 2.25 in",0.0511823,,5.12,Martin and Moyce 1952 (experiment)
+Dam break,"n^2 = 1: relative rms of the arrival time T(Z), a = 4.5 in",0.0564045,,5.64,Martin and Moyce 1952 (experiment)
+Dam break,"n^2 = 1: rms of the column height H(t), in initial heights",0.0295909,,2.96,Martin and Moyce 1952 (experiment)
+Dam break,n^2 = 1: column height H where it differs most,0.262221,0.22,19.2,Martin and Moyce 1952 (experiment)
+Dam break,"n^2 = 2: relative rms of the arrival time T(Z), a = 1.125 in",0.0463599,,4.64,Martin and Moyce 1952 (experiment)
+Dam break,"n^2 = 2: relative rms of the arrival time T(Z), a = 2.25 in",0.0192974,,1.93,Martin and Moyce 1952 (experiment)
+Dam break,"n^2 = 2: rms of the column height H(t), in initial heights",0.0174767,,1.75,Martin and Moyce 1952 (experiment)
+Dam break,n^2 = 2: column height H where it differs most,0.250784,0.22,14,Martin and Moyce 1952 (experiment)
+Capillary wave,"density ratio 1, 128 cells: rms of the amplitude",0.0274057,,2.74,Prosperetti 1981 (exact)
+Capillary wave,"density ratio 1, 256 cells: rms of the amplitude",0.0135707,,1.36,Prosperetti 1981 (exact)
+Capillary wave,"density ratio 1, 512 cells: rms of the amplitude",0.0116323,,1.16,Prosperetti 1981 (exact)
+Capillary wave,"density ratio 10, 128 cells: rms of the amplitude",0.0530535,,5.31,Prosperetti 1981 (exact)
+Capillary wave,"density ratio 10, 256 cells: rms of the amplitude",0.021025,,2.1,Prosperetti 1981 (exact)
+Capillary wave,"density ratio 10, 512 cells: rms of the amplitude",0.00974701,,0.975,Prosperetti 1981 (exact)
+Capillary wave,"density ratio 1000, 128 cells: rms of the amplitude",0.0905773,,9.06,Prosperetti 1981 (exact)
+Capillary wave,"density ratio 1000, 256 cells: rms of the amplitude",0.0406127,,4.06,Prosperetti 1981 (exact)
+Capillary wave,"density ratio 1000, 512 cells: rms of the amplitude",0.0187457,,1.87,Prosperetti 1981 (exact)
+Grid refinement,refined grid: cD,1.33344,1.33,0.259,Park et al. 1998
+Grid refinement,refined against uniform fine: cD,1.33344,1.34171,-0.616,uniform fine grid
+Grid refinement,uniform coarse against uniform fine: cD,1.30962,1.34171,-2.39,uniform fine grid
+Grid refinement,refined grid: cL rms,0.217994,0.2348,-7.16,Park et al. 1998
+Grid refinement,refined against uniform fine: cL rms,0.217994,0.227992,-4.39,uniform fine grid
+Grid refinement,uniform coarse against uniform fine: cL rms,0.177658,0.227992,-22.1,uniform fine grid
+Grid refinement,refined grid: St,0.165722,0.164042,1.02,Williamson 1989 (experiment)
+Grid refinement,refined against uniform fine: St,0.165722,0.166152,-0.258,uniform fine grid
+Grid refinement,uniform coarse against uniform fine: St,0.159763,0.166152,-3.85,uniform fine grid

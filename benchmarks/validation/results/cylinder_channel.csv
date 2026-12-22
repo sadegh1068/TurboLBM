@@ -1,0 +1,26 @@
+# Schaefer-Turek 2D-1 and 2D-2: coefficients with the mean inflow velocity; dP in units of rho U_mean^2; La in diameters
+case,D_cells,quantity,value
+2D-1,20,cD,5.6606307
+2D-1,20,cL,0.010879346
+2D-1,20,La_over_D,0.84626649
+2D-1,20,dP,2.9264515
+2D-2,20,cD_max,3.2787572
+2D-2,20,cL_max,0.94085239
+2D-2,20,St,0.30147439
+2D-2,20,dP,2.4458996
+2D-1,40,cD,5.5991942
+2D-1,40,cL,0.010583544
+2D-1,40,La_over_D,0.8458122
+2D-1,40,dP,2.9298166
+2D-2,40,cD_max,3.2516247
+2D-2,40,cL_max,0.99537937
+2D-2,40,St,0.30153286
+2D-2,40,dP,2.4813876
+2D-1,80,cD,5.5848193
+2D-1,80,cL,0.010079773
+2D-1,80,La_over_D,0.84573605
+2D-1,80,dP,2.9365222
+2D-2,80,cD_max,3.2377576
+2D-2,80,cL_max,0.99092292
+2D-2,80,St,0.30173367
+2D-2,80,dP,2.4791721

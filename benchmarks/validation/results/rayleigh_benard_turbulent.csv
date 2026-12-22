@@ -1,0 +1,4 @@
+# 2D, Pr = 1, width 2 H, average over the last two thirds of the run
+Ra,Nu_volume,Nu_bottom,Nu_top
+10000000,14.246256,14.210201,14.22877
+1e+08,25.094666,25.071364,25.193473
