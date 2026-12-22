@@ -9,7 +9,7 @@ import numpy as np
 
 import compare
 from compare import RT_SOURCES, pick, ref, res, shifted_time
-from look import SPEED, THERMAL, bar, diverging, field, marks, rim, use
+from look import SPEED, THERMAL, bar, diverging, field, marks, picture_on, rim, use
 
 FRAMES = RENDERS = None
 
@@ -463,7 +463,7 @@ def taylor_green3d(t):
     fig = plt.figure(figsize=(13.2, 9.0 if images else 4.4), layout="constrained")
     top, low = fig.subfigures(2, 1, height_ratios=[1.08, 1]) if images else (None, fig)
     for ax, (k, f) in zip(top.subplots(1, 3) if images else (), images):
-        ax.imshow(plt.imread(f)[..., :3])
+        ax.imshow(picture_on(f, "white"))
         ax.set_axis_off()
         ax.set_title(rf"Q-criterion, 256³, $t\,U\,/\,L$ = {15 * k / 299:.0f}")
     axes = low.subplots(1, 3)
@@ -494,7 +494,7 @@ def sphere_drag(t):
     top, fig = whole.subfigures(2, 1, height_ratios=[0.62, 1]) if wake else (None, whole)
     if wake:
         ax = top.subplots()
-        ax.imshow(plt.imread(wake)[..., :3])
+        ax.imshow(picture_on(wake, "white"))
         ax.set_axis_off()
         ax.set_title("Re = 300: Q-criterion, coloured by the streamwise vorticity")
     g, images = fig.add_gridspec(2, 3, height_ratios=[1, 1.25]), []

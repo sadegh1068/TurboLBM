@@ -167,6 +167,8 @@ Only the front positions are validated here. Without surface tension the thin fi
 
 A small wave on the interface between two fluids of equal kinematic viscosity oscillates under surface tension and decays. Phase-field model, density ratios 1, 10 and 1000, 128 to 512 cells per wavelength. The reference is the exact solution of the initial-value problem for infinite depth.
 
+The difference falls with the grid at density ratios 10 and 1000. With equal densities it stops at 1.2 % of the initial amplitude, because the wave is still 0.6 % slower than the exact one on the finest grid. We have not found the cause.
+
 <!-- table: Capillary wave -->
 <!-- end -->
 

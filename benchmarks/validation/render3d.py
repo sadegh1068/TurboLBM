@@ -1,6 +1,8 @@
 """Images of the 3D cases for video.py: iso-surfaces of the Q-criterion from the streamed snapshots, drawn with PyVista.
 
-python render3d.py taylor_green3d|sphere_drag --frames DIR --out DIR [--count N] [--only K ...]
+python render3d.py taylor_green3d|sphere_drag --frames DIR --out DIR [--count N] [--only K ...] [--mesh]
+
+With --mesh it writes the coloured surfaces as PLY files instead, for blend.py.
 """
 import argparse
 from pathlib import Path
@@ -51,6 +53,11 @@ def grid(f, spacing, origin, **more):
         g[k] = v.ravel(order="F")
     return g
 
+def save(surf, cmap, clim, path):
+    """Surface with the colours of the map as a binary PLY file."""
+    surf["RGB"] = (255 * cmap(np.clip((surf["w"] - clim[0]) / (clim[1] - clim[0]), 0, 1))[:, :3]).round().astype(np.uint8)
+    surf.save(path, texture="RGB")
+
 def tgv_level(t):
     """Q level of the iso-surface: it follows the growth of the gradients."""
     x = min(1.0, max(0.0, (t - 1.0) / 6.5))
@@ -67,8 +74,12 @@ def taylor_green3d(a):
         time = a.end * k / (a.count - 1)
         q, w = (np.pad(s.at(time, c), 1, mode="edge") for c in "qw")
         surf = grid(q, h, (-0.5 * h,) * 3, w=w).contour([tgv_level(time)], scalars="f", method="contour")
-        p = plotter((1000, 1000))
         top = 2.5 + 11.5 * min(1.0, time / 8.0)
+        if a.mesh:
+            if surf.n_points:
+                save(surf, HOT, (2 * tgv_level(time) ** 0.5, top), out / f"{k:04d}.ply")
+            continue
+        p = plotter((1000, 1000))
         if surf.n_points:
             for ex in (1, -1):
                 for ey in (1, -1):
@@ -108,9 +119,13 @@ def sphere_drag(a):
         q *= np.clip((r - 0.54) / 0.12, 0, 1)
         q = gaussian_filter(q, 1.0)
         surf = grid(q, h, (-x0, -c, -c), w=wx).contour([a.level], scalars="f", method="contour")
-        p = plotter((1800, 482))
         if surf.n_points:
             surf = surf.smooth_taubin(n_iter=40, pass_band=0.03)
+        if a.mesh:
+            save(surf, VORT, (-1.0, 1.0), out / f"{k:04d}.ply")
+            continue
+        p = plotter((1800, 482))
+        if surf.n_points:
             p.add_mesh(surf, scalars="w", cmap=VORT, clim=(-1.0, 1.0), **STYLE)
         p.add_mesh(pv.Sphere(radius=0.5, theta_resolution=120, phi_resolution=120), color="#c9d2dc", smooth_shading=True, specular=0.4, ambient=0.25)
         p.camera_position = [(1.2, -11.5, 4.2), (3.35, 0, -0.1), (0, 0, 1)]
@@ -130,6 +145,7 @@ if __name__ == "__main__":
     ap.add_argument("--level", type=float, default=0.01)
     ap.add_argument("--end", type=float, default=15.0)
     ap.add_argument("--back", default=BACK, help="background colour")
+    ap.add_argument("--mesh", action="store_true", help="write PLY surfaces instead of images")
     a = ap.parse_args()
     BACK = a.back
     globals()[a.case](a)

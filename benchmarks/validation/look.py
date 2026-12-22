@@ -3,7 +3,7 @@ import cmocean
 import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.colors import LinearSegmentedColormap, to_rgb
 from scipy.ndimage import map_coordinates
 
 LIGHT = dict(name="light", surface="#ffffff", ink="#191919", soft="#666666", grid="#e4e4e4", ref="#191919", series=["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"],
@@ -67,3 +67,8 @@ def bar(fig, im, ax, label, t, **kw):
 
 def panel(ax, text):
     ax.set_title(text)
+
+def picture_on(path, back):
+    """Image file as RGB; transparent parts show the background colour."""
+    im = plt.imread(path)
+    return im[..., :3] if im.shape[2] == 3 else np.clip(im[..., :3] * im[..., 3:] + np.array(to_rgb(back)) * (1 - im[..., 3:]), 0, 1)

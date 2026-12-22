@@ -21,6 +21,15 @@ def peak(c, v):
     s = -p[1] / (2 * p[0])
     return p[2] + p[1] * s + p[0] * s * s, c[k] + s
 
+def measure(T, u, N):
+    """Velocity peaks on the two centre lines and Nusselt numbers of the walls: u_max, y, v_max, x, Nu, Nu_max, y, Nu_min, y, Nu_hot, Nu_cold."""
+    c, h = (np.arange(N) + 0.5) / N, N // 2
+    Nl, Nr = wall_nusselt(T, N)
+    um, y_um = peak(c, 0.5 * (u[h - 1, :, 0] + u[h, :, 0]))
+    vm, x_vm = peak(c, 0.5 * (u[:, h - 1, 1] + u[:, h, 1]))
+    nmax, y_max = peak(c, Nl)
+    return um, y_um, vm, x_vm, 0.5 * (Nl.mean() + Nr.mean()), nmax, y_max, Nl.min(), c[np.argmin(Nl)], Nl.mean(), Nr.mean()
+
 def run(lb, a, Ra):
     N = a.n if Ra < 5e6 else a.n_high
     Uf = min(a.u, 0.35 * a.u * (Ra / 1e3) ** 0.25)
@@ -46,23 +55,22 @@ def run(lb, a, Ra):
         if sim.time >= check:
             if prev is not None and t > 60 and (np.abs(T - prev).max() < a.tol or t > end):
                 break
+            if a.progress and prev is not None and round(t / 20) % 5 == 0:
+                m = measure(T, host(sim, "u")[1:-1, 1:-1] * N / alpha, N)
+                print(f"  t {t:.0f}: Nu {m[4]:.4f}, u_max {m[0]:.3f} at {m[1]:.4f}, v_max {m[2]:.3f}, last change {np.abs(T - prev).max():.1e}", flush=True)
             prev, check = T, check + int(20 * unit)
         sim.run(min(check, film[0]) - sim.time)
     fr.save()
     u = host(sim, "u")[1:-1, 1:-1] * N / alpha
-    c, h = (np.arange(N) + 0.5) / N, N // 2
-    Nl, Nr = wall_nusselt(T, N)
-    um, y_um = peak(c, 0.5 * (u[h - 1, :, 0] + u[h, :, 0]))
-    vm, x_vm = peak(c, 0.5 * (u[:, h - 1, 1] + u[:, h, 1]))
-    nmax, y_max = peak(c, Nl)
-    r = [Ra, N, um, y_um, vm, x_vm, 0.5 * (Nl.mean() + Nr.mean()), nmax, y_max, Nl.min(), c[np.argmin(Nl)]]
-    print(f"Ra {Ra:.0e}: N {N}, Nu {r[6]:.4f} (hot {Nl.mean():.4f}, cold {Nr.mean():.4f}), u_max {um:.3f} at {y_um:.4f}, v_max {vm:.3f} at {x_vm:.4f}, Nu_max {nmax:.3f} at {y_max:.4f}, t {t:.0f}, last change {np.abs(T - prev).max():.1e}, {clock}", flush=True)
+    um, y_um, vm, x_vm, Nu, nmax, y_max, nmin, y_min, hot, cold = measure(T, u, N)
+    r = [Ra, N, um, y_um, vm, x_vm, Nu, nmax, y_max, nmin, y_min]
+    print(f"Ra {Ra:.0e}: N {N}, Nu {r[6]:.4f} (hot {hot:.4f}, cold {cold:.4f}), u_max {um:.3f} at {y_um:.4f}, v_max {vm:.3f} at {x_vm:.4f}, Nu_max {nmax:.3f} at {y_max:.4f}, t {t:.0f}, last change {np.abs(T - prev).max():.1e}, {clock}", flush=True)
     if a.frames:
         np.savez_compressed(a.frames / f"natconv_steady_ra{Ra:.0e}.npz", T=T.astype(np.float32), u=u.astype(np.float32))
     return r
 
 def main():
-    lb, a = setup(__doc__, ra="1e3,1e4,1e5,1e6,1e7,1e8", n=256, n_high=512, u=0.06, tol=1e-5, max_time=200.0, film="", film_time=500.0)
+    lb, a = setup(__doc__, ra="1e3,1e4,1e5,1e6,1e7,1e8", n=256, n_high=512, u=0.06, tol=1e-5, max_time=200.0, film="", film_time=500.0, progress=0)
     if a.quick:
         a.ra, a.n, a.max_time = "1e4", 32, 60.0
     rows = [run(lb, a, Ra) for Ra in numbers(a.ra)]

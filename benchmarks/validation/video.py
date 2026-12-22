@@ -17,7 +17,7 @@ from scipy.ndimage import map_coordinates
 
 import compare
 from compare import RT_SOURCES, pick, ref, res, shifted_time
-from look import DARK, SPEED, THERMAL, diverging, field, marks, use, rim
+from look import DARK, SPEED, THERMAL, diverging, field, marks, picture_on, use, rim
 
 W, H, FPS = 1920, 1080, 30
 FRAMES = RENDERS = None
@@ -828,8 +828,8 @@ def cavity3d(number):
 def picture(ax, folder):
     """Function that shows image number k of a folder of pre-rendered frames; returns their count too."""
     files = sorted((Path(RENDERS) / folder).glob("*.png"))
-    im = ax.imshow(plt.imread(files[0])[..., :3], extent=(0, 1, 0, 1), aspect="auto", interpolation="antialiased")
-    return lambda s: im.set_data(plt.imread(files[min(len(files) - 1, int(round(s * (len(files) - 1))))])[..., :3])
+    im = ax.imshow(picture_on(files[0], T["surface"]), extent=(0, 1, 0, 1), aspect="auto", interpolation="antialiased")
+    return lambda s: im.set_data(picture_on(files[min(len(files) - 1, int(round(s * (len(files) - 1))))], T["surface"]))
 
 def taylor_green3d(number):
     done = [N for N in (128, 256, 384) if res(f"taylor_green3d_n{N}")]
