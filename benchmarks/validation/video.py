@@ -1027,12 +1027,12 @@ class Score:
         return np.asarray(self.fig.canvas.buffer_rgba())[..., :3]
 
 OVERVIEW = dict(cavity2d=("Lid-driven cavity", 0.9, 0.032, 0.105, 0.425), cavity3d=("Cubic cavity", 0.9, 0.032, 0.105, 0.425), step=("Backward-facing step", 0.9, 0.032, 0.395, 0.2588), cylinder_channel=("Cylinder in a channel", 0.7, 0.068, 0.525, 0.188),
-                cylinder_refined=("Refined vortex street", 0.8, 0.09, 0.46, 0.228), cylinder_oscillating=("Oscillating cylinder", 0.72, 0.042, 0.105, 0.425), sphere_drag=("Sphere", 0.8, 0.265, 0.42, 0.25), dipole_wall=("Dipole and wall", 0.6, 0.152, 0.208, 0.305),
-                natural_convection=("Natural convection", 0.2, 0.032, 0.105, 0.425), rayleigh_benard=("Rayleigh–Bénard", 0.35, 0.18, 0.3275, 0.2998), taylor_green3d=("Taylor–Green vortex", 0.5, 0.032, 0.105, 0.425), channel180=("Turbulent channel", 0.8, 0.2, 0.4, 0.115),
+                cylinder_refined=("Refined vortex street", 0.8, 0.095, 0.482, 0.188), cylinder_oscillating=("Oscillating cylinder", 0.72, 0.042, 0.105, 0.425), sphere_drag=("Sphere", 0.8, 0.265, 0.42, 0.25), dipole_wall=("Dipole and wall", 0.6, 0.152, 0.208, 0.305),
+                natural_convection=("Natural convection", 0.2, 0.032, 0.105, 0.425), rayleigh_benard=("Rayleigh–Bénard", 0.35, 0.18, 0.3275, 0.2998), taylor_green3d=("Taylor–Green vortex", 0.5, 0.032, 0.105, 0.425), channel180=("Turbulent channel", 0.8, 0.3, 0.468, 0.1),
                 rising_bubble=("Rising bubble", 0.8, 0.29, 0.34, 0.2475), rayleigh_taylor=("Rayleigh–Taylor", 0.8, 0.032, 0.15, 0.3535), capillary_wave=("Capillary wave", 0.12, 0.13, 0.38, 0.12), dam_break=("Dam break", 0.35, 0.513, 0.522, 0.18))
 
-WALL = dict(cavity2d=(61, 300, 816), cavity3d=(130, 230, 680), step=(61, 155, 900), cylinder_channel=(61, 155, 640), cylinder_refined=(61, 151, 743), cylinder_oscillating=(61, 330, 816), sphere_drag=(300, 180, 800), dipole_wall=(61, 330, 816), natural_convection=(61, 151, 500),
-            rayleigh_benard=(200, 214, 900), taylor_green3d=(61, 330, 816), channel180=(61, 153, 380), rising_bubble=(558, 330, 473), rayleigh_taylor=(61, 330, 678), capillary_wave=(61, 160, 430, 0.4), dam_break=(980, 215, 560, 0.5))
+WALL = dict(cavity2d=(61, 300, 816), cavity3d=(130, 230, 680), step=(61, 155, 900), cylinder_channel=(61, 155, 640), cylinder_refined=(61, 151, 743), cylinder_oscillating=(61, 330, 816), sphere_drag=(300, 180, 800), dipole_wall=(61, 330, 816, 1.2), natural_convection=(377, 640, 500),
+            rayleigh_benard=(200, 214, 900), taylor_green3d=(61, 330, 816), channel180=(900, 153, 380), rising_bubble=(558, 330, 473), rayleigh_taylor=(61, 330, 678), capillary_wave=(61, 160, 430, 0.4), dam_break=(980, 215, 560, 0.5))
 
 class Wall:
     """16 of the rendered clips playing side by side behind the title; needs their MP4 files in the output folder."""
