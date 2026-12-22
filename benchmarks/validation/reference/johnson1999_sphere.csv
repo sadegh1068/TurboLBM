@@ -1,0 +1,47 @@
+# Johnson, T.A., Patel, V.C. (1999) Flow past a sphere up to a Reynolds number of 300. J. Fluid Mech. 378, 19-70.
+# DOI 10.1017/S0022112098003206
+# Computed values (filled circles Figs. 4-5; open circles Fig. 10). method = text (printed number) or digitised (600 dpi render, tick calibrated; estimated error in column est_error).
+# Re = U D / nu; CD, CL on area pi D^2/4; lengths in D.
+# separation angle from the front stagnation point. xs from the rear of the sphere, xc from the sphere centre: both origins INFERRED (xs = 0 at Re 20).
+# No computed Cd marker at Re = 20 and none found for 200 < Re < 300.
+# CL sign is arbitrary (choice of symmetry plane orientation).
+Re,quantity,value,est_error,method,where
+20,separation_angle_deg,179.99,1.0,digitised,Fig. 4a p. 29
+25,separation_angle_deg,160.55,1.0,digitised,Fig. 4a p. 29
+50,separation_angle_deg,139.25,1.0,digitised,Fig. 4a p. 29
+100,separation_angle_deg,126.69,1.0,digitised,Fig. 4a p. 29
+150,separation_angle_deg,120.97,1.0,digitised,Fig. 4a p. 29
+200,separation_angle_deg,117.13,1.0,digitised,Fig. 4a p. 29
+20,separation_length_xs_over_D,-0.001,0.01,digitised,Fig. 4b p. 29
+25,separation_length_xs_over_D,0.076,0.01,digitised,Fig. 4b p. 29
+50,separation_length_xs_over_D,0.412,0.01,digitised,Fig. 4b p. 29
+100,separation_length_xs_over_D,0.886,0.01,digitised,Fig. 4b p. 29
+150,separation_length_xs_over_D,1.215,0.01,digitised,Fig. 4b p. 29
+200,separation_length_xs_over_D,1.460,0.01,digitised,Fig. 4b p. 29
+25,vortex_centre_xc_over_D,0.531,0.01,digitised,Fig. 4c p. 29
+50,vortex_centre_xc_over_D,0.639,0.01,digitised,Fig. 4c p. 29
+100,vortex_centre_xc_over_D,0.760,0.01,digitised,Fig. 4c p. 29
+150,vortex_centre_xc_over_D,0.830,0.01,digitised,Fig. 4c p. 29
+200,vortex_centre_xc_over_D,0.884,0.01,digitised,Fig. 4c p. 29
+25,vortex_centre_yc_over_D,0.168,0.01,digitised,Fig. 4c p. 29
+50,vortex_centre_yc_over_D,0.212,0.01,digitised,Fig. 4c p. 29
+100,vortex_centre_yc_over_D,0.291,0.01,digitised,Fig. 4c p. 29
+150,vortex_centre_yc_over_D,0.330,0.01,digitised,Fig. 4c p. 29
+200,vortex_centre_yc_over_D,0.359,0.01,digitised,Fig. 4c p. 29
+25,Cd,2.366,0.02,digitised,Fig. 5 p. 30
+50,Cd,1.582,0.02,digitised,Fig. 5 p. 30
+100,Cd,1.101,0.02,digitised,Fig. 5 p. 30
+150,Cd,0.907,0.02,digitised,Fig. 5 p. 30
+200,Cd,0.793,0.02,digitised,Fig. 5 p. 30
+211,CL_steady_nonaxisymmetric,-0.0001,0.001,digitised,Fig. 10 p. 33
+212,CL_steady_nonaxisymmetric,-0.0234,0.001,digitised,Fig. 10 p. 33
+215,CL_steady_nonaxisymmetric,-0.0321,0.001,digitised,Fig. 10 p. 33
+220,CL_steady_nonaxisymmetric,-0.0414,0.001,digitised,Fig. 10 p. 33
+230,CL_steady_nonaxisymmetric,-0.0521,0.001,digitised,Fig. 10 p. 33
+250,CL_steady_nonaxisymmetric,-0.0615,0.001,digitised,Fig. 10 p. 33
+212,CL_steady_nonaxisymmetric,-0.024,,text,p. 34
+300,Cd_mean,0.656,,text,pp. 41-42
+300,Cd_oscillation_amplitude,0.0035,,text,pp. 41-42
+300,CL_mean,-0.069,,text,pp. 41-42
+300,CL_oscillation_amplitude,0.016,,text,pp. 41-42
+300,Strouhal,0.137,,text,pp. 41-42

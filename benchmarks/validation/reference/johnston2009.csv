@@ -1,0 +1,77 @@
+# Johnston H, Doering CR. A comparison of turbulent thermal convection between conditions of constant temperature and constant flux. Phys. Rev. Lett. 102 (2009) 064501. DOI 10.1103/PhysRevLett.102.064501. Read in the arXiv version 0811.0401v1; page numbers are those of the preprint
+# Nu = 0.138*Ra^0.285: abstract p. 1 and text pp. 3-4. Fit to the EIGHT HIGHEST Ra points of the FIXED-FLUX runs; the abstract says "above Ra = 1e7"; top point Ra = 1.05e10
+# 2D Boussinesq, Pr = 1, aspect ratio 2 (width/height), PERIODIC in the horizontal (no side walls), no-slip plates. Two cases: fixed temperature on both plates, fixed heat flux on both plates. Ra uses the (mean) temperature difference and the height h
+# Rows "formula": evaluated here from the fit, not data
+# Rows "marker": Fig. 4, p. 3, aspect ratio 2. digitised from the vector drawing commands (reading error about 0.2 percent in Nu, 0.5 percent in Ra). The paper only says the Nu uncertainty is within the plot symbol (half height about +-10 percent in Nu)
+# Rows "interpolated": log-log interpolation between neighbouring markers, done here. The paper has no table of Nu; there is no marker exactly at 1e7 or 1e8
+# Markers with Ra < 2000 are left out
+type,Ra,Nu
+formula 0.138*Ra^0.285,1e+07,13.64
+formula 0.138*Ra^0.285,1e+08,26.30
+formula 0.138*Ra^0.285,1e+09,50.68
+formula 0.138*Ra^0.285,1e+10,97.70
+fixed_temperature interpolated,1e+07,14.03
+fixed_temperature interpolated,1e+08,25.38
+fixed_flux interpolated,1e+07,14.02
+fixed_flux interpolated,1e+08,26.20
+fixed_temperature marker,2.28e+03,1.37
+fixed_temperature marker,2.78e+03,1.59
+fixed_temperature marker,4.23e+03,1.98
+fixed_temperature marker,6.57e+03,2.33
+fixed_temperature marker,1.03e+04,2.68
+fixed_temperature marker,1.63e+04,3.05
+fixed_temperature marker,2.57e+04,3.46
+fixed_temperature marker,4.08e+04,3.93
+fixed_temperature marker,6.44e+04,4.45
+fixed_temperature marker,1.03e+05,5.03
+fixed_temperature marker,1.64e+05,5.68
+fixed_temperature marker,2.62e+05,6.39
+fixed_temperature marker,4.26e+05,7.23
+fixed_temperature marker,7.43e+05,8.29
+fixed_temperature marker,1.2e+06,9.32
+fixed_temperature marker,1.96e+06,9.02
+fixed_temperature marker,3.21e+06,10.1
+fixed_temperature marker,7.92e+06,13.2
+fixed_temperature marker,2e+07,16.8
+fixed_temperature marker,4.92e+07,21.1
+fixed_temperature marker,1.22e+08,26.7
+fixed_temperature marker,2.99e+08,34
+fixed_temperature marker,7.27e+08,44
+fixed_temperature marker,1.78e+09,56.5
+fixed_temperature marker,4.43e+09,74.9
+fixed_temperature marker,1.05e+10,94.7
+fixed_flux marker,2.28e+03,1.97
+fixed_flux marker,2.77e+03,2.16
+fixed_flux marker,4.23e+03,2.52
+fixed_flux marker,6.58e+03,2.88
+fixed_flux marker,1.03e+04,3.26
+fixed_flux marker,1.63e+04,3.68
+fixed_flux marker,2.57e+04,4.14
+fixed_flux marker,4.08e+04,4.66
+fixed_flux marker,6.46e+04,5.22
+fixed_flux marker,1.03e+05,5.85
+fixed_flux marker,1.64e+05,6.53
+fixed_flux marker,2.62e+05,7.25
+fixed_flux marker,4.25e+05,7.92
+fixed_flux marker,7.43e+05,8.07
+fixed_flux marker,1.2e+06,8.85
+fixed_flux marker,1.96e+06,9.67
+fixed_flux marker,3.21e+06,10.5
+fixed_flux marker,5.07e+06,11.8
+fixed_flux marker,7.92e+06,13.5
+fixed_flux marker,1.3e+07,14.7
+fixed_flux marker,2.01e+07,16.8
+fixed_flux marker,3.23e+07,18.5
+fixed_flux marker,4.91e+07,21.7
+fixed_flux marker,7.77e+07,24.4
+fixed_flux marker,1.22e+08,27.7
+fixed_flux marker,1.92e+08,31.3
+fixed_flux marker,2.99e+08,35.6
+fixed_flux marker,4.61e+08,41.1
+fixed_flux marker,7.27e+08,46.3
+fixed_flux marker,1.13e+09,52.7
+fixed_flux marker,1.78e+09,60.3
+fixed_flux marker,2.8e+09,67.7
+fixed_flux marker,4.43e+09,76.6
+fixed_flux marker,6.95e+09,86.3
+fixed_flux marker,1.05e+10,101

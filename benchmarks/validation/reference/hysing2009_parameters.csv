@@ -1,0 +1,5 @@
+# S. Hysing, S. Turek, D. Kuzmin, N. Parolini, E. Burman, S. Ganesan, L. Tobiska, Quantitative benchmark computations of two-dimensional bubble dynamics, Int. J. Numer. Meth. Fluids 60 (2009) 1259-1288, doi 10.1002/fld.1934
+# table: Table I, p. 1263; fluid 1 = surrounding liquid, fluid 2 = bubble
+case,rho1,rho2,mu1,mu2,g,sigma,Re,Eo,rho1_over_rho2,mu1_over_mu2
+1,1000,100,10,1,0.98,24.5,35,10,10,10
+2,1000,1,10,0.1,0.98,1.96,35,125,1000,100

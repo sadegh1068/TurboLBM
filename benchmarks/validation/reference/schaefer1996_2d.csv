@@ -1,0 +1,24 @@
+# Schaefer M, Turek S (with Durst F, Krause E, Rannacher R). Benchmark computations of laminar flow around a cylinder. Notes on Numerical Fluid Mechanics 52 (1996) 547-566. DOI 10.1007/978-3-322-89849-4_39
+# Tables 3 (p. 558) and 4 (p. 559), rows "lower bound" / "upper bound". table
+# More digits for 2D-1: Nabh G, PhD thesis Univ. Heidelberg 1998 (not opened), quoted in John V, Matthies G, Int. J. Numer. Meth. Fluids 37 (2001) 885-903, DOI 10.1002/fld.195, section 5.1
+# featflow: https://wwwold.mathematik.tu-dortmund.de/~featflow/en/benchmarks/cfdbenchmarking/flow/dfg_benchmark1_re20.html and dfg_benchmark2_re100.html (opened 2026-12-22)
+# cD = 2*Fw/(rho*Ubar^2*D), cL = 2*Fa/(rho*Ubar^2*D); La in m (0.1 m = 1 D); dP in Pa (rho = 1) = P(0.15,0.2) - P(0.25,0.2); 2D-1 Re = 20, 2D-2 Re = 100
+case,quantity,source,lower,upper,value,where
+2D-1,cD,SchaeferTurek1996 bounds,5.57,5.59,,Table 3 p. 558
+2D-1,cL,SchaeferTurek1996 bounds,0.0104,0.011,,Table 3 p. 558
+2D-1,La,SchaeferTurek1996 bounds,0.0842,0.0852,,Table 3 p. 558
+2D-1,dP,SchaeferTurek1996 bounds,0.1172,0.1176,,Table 3 p. 558
+2D-1,cD,Nabh1998,,,5.57953523384,quoted by John & Matthies 2001 sec. 5.1 and featflow page
+2D-1,cL,Nabh1998,,,0.010618948146,quoted by John & Matthies 2001 sec. 5.1 and featflow page
+2D-1,dP,Nabh1998,,,0.11752016697,quoted by John & Matthies 2001 sec. 5.1 and featflow page
+2D-1,cL,JohnMatthies2001,,,0.010618937712,sec. 5.1: extrapolated from isoparametric P3/P2
+2D-2,cDmax,SchaeferTurek1996 bounds,3.22,3.24,,Table 4 p. 559
+2D-2,cLmax,SchaeferTurek1996 bounds,0.99,1.01,,Table 4 p. 559
+2D-2,St,SchaeferTurek1996 bounds,0.295,0.305,,Table 4 p. 559
+2D-2,dP,SchaeferTurek1996 bounds,2.46,2.5,,Table 4 p. 559; at t0 + 1/(2f) where t0 has cL = cLmax
+2D-2,cDmin,featflow Q2/P1disc level 6 dt=1/200,,,3.1569,featflow page; older line-integration results (see notes)
+2D-2,cDmax,featflow Q2/P1disc level 6 dt=1/200,,,3.2200,featflow page; older line-integration results (see notes)
+2D-2,cLmin,featflow Q2/P1disc level 6 dt=1/200,,,-1.0206,featflow page; older line-integration results (see notes)
+2D-2,cLmax,featflow Q2/P1disc level 6 dt=1/200,,,0.9859,featflow page; older line-integration results (see notes)
+2D-2,period_1/f,featflow Q2/P1disc level 6 dt=1/200,,,0.33125,featflow page; older line-integration results (see notes)
+2D-2,St,featflow Q2/P1disc level 6 dt=1/200,,,0.30188,featflow page; older line-integration results (see notes)

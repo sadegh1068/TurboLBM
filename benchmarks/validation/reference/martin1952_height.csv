@@ -1,0 +1,24 @@
+# J.C. Martin, W.J. Moyce, Part IV. An experimental study of the collapse of liquid columns on a rigid horizontal plane, Phil. Trans. R. Soc. Lond. A 244 (1952) 312-324, doi 10.1098/rsta.1952.0006
+# table: Table 6, p. 320, motion of top of column, rectangular section, plane symmetry; n^2 = 1 and n^2 = 2, both a = 2.25 in (0.05715 m), 2 runs each and their mean
+# Z = z/a (front from the plane of symmetry), T = n t (g/a)^(1/2), tau = t (g/a)^(1/2) = T/n, H = eta/(a n^2); column semi-base a, height n^2 a (p. 313)
+# tau = 0 is the time when the heater current was applied; motion began at or before tau = 0.2 (n^2 = 1), 0.16 (n^2 = 2); empty = not measured
+# for n^2 = 2 some printed means differ from the runs on the same row (e.g. H = 0.83, 0.72, 0.39, 0.17, where only one run is listed); kept as printed
+H,tau_n2_1_r1,tau_n2_1_r2,tau_n2_1_mean,tau_n2_2_r1,tau_n2_2_r2,tau_n2_2_mean
+1.00,0,0,0,0,0,0
+0.94,,,,,0.56,0.56
+0.89,0.85,0.75,0.80,0.76,0.79,0.77
+0.83,,,,,0.96,0.93
+0.78,1.31,1.28,1.29,1.05,1.11,1.08
+0.72,,,,,1.33,1.28
+0.67,1.74,1.74,1.74,1.44,1.47,1.46
+0.61,,,,,1.68,1.66
+0.56,2.16,2.14,2.15,1.81,1.86,1.84
+0.50,,,,,2.00,2.00
+0.44,2.58,2.55,2.57,2.18,2.23,2.21
+0.39,,,,,2.49,2.45
+0.33,3.08,3.08,3.08,2.65,2.75,2.70
+0.28,,,,,3.08,3.06
+0.22,4.36,4.17,4.27,3.41,3.47,3.44
+0.17,,,,,4.09,4.20
+0.11,6.09,6.48,6.29,5.20,5.30,5.25
+0.06,,,,,7.40,7.40

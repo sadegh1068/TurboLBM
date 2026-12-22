@@ -1,0 +1,23 @@
+# Botella O, Peyret R. Benchmark spectral results on the lid-driven cavity flow. Computers & Fluids 27 (1998) 421-433. DOI 10.1016/S0045-7930(98)00002-4
+# Table 9, p. 426, N = 160 Chebyshev solution, Re = 1000. table
+# CONVERTED to the Ghia convention (lid y = 1 moving in +x). In the paper the lid moves in -x: V = (-1,0) on y = 1. Mirror image: x -> 1-x, u -> -u, v -> v, p -> p, omega -> -omega (omega = dv/dx - du/dy), psi -> -psi
+# On x = 0.5. p = 0 at the cavity centre, in units of rho*U^2; omega in U/L
+# The paper states N = 128 and N = 160 differ by at most 1e-6 in u, v, p and 6e-5 in omega
+y,u,p,omega
+1.0000,1.0000000,0.052987,-14.7534
+0.9766,0.6644227,0.052009,-12.0670
+0.9688,0.5808359,0.051514,-9.49496
+0.9609,0.5169277,0.050949,-6.95968
+0.9531,0.4723329,0.050329,-4.85754
+0.8516,0.3372212,0.034910,-1.76200
+0.7344,0.1886747,0.012122,-2.09121
+0.6172,0.0570178,-0.000827,-2.06539
+0.5000,-0.0620561,0.000000,-2.06722
+0.4531,-0.1081999,0.004434,-2.06215
+0.2813,-0.2803696,0.040377,-2.26772
+0.1719,-0.3885691,0.081925,-1.05467
+0.1016,-0.3004561,0.104187,1.63436
+0.0703,-0.2228955,0.108566,2.20175
+0.0625,-0.2023300,0.109200,2.31786
+0.0547,-0.1812881,0.109689,2.44960
+0.0000,0.0000000,0.110591,4.16648

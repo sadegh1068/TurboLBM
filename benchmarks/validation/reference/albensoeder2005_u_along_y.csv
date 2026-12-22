@@ -1,0 +1,22 @@
+# S. Albensoeder, H.C. Kuhlmann, Accurate three-dimensional lid-driven cavity flow, J. Comput. Phys. 206 (2005) 536-558, doi 10.1016/j.jcp.2004.12.024
+# table: Table 6, p. 549, columns 'rigid boundary conditions, Lambda = 1'
+# cubic cavity with rigid (no-slip) end walls, Gamma = Lambda = 1, Re = V h/nu = 1000, grid 96x96x64 (Chebyshev collocation)
+# axes: origin at the cavity centre, lengths in h; the LID IS AT x = -1/2 AND MOVES IN +y with speed V; z is the span; values are velocity/V (paper: u/Re) and pressure/(rho V^2) (paper: p/Re^2), p = 0 at the centre
+y,u,p
+0.5000,0.0000000,0.016579
+0.4688,0.1886420,0.017524
+0.4609,0.2409470,0.017543
+0.4531,0.2903172,0.017395
+0.4453,0.3351117,0.017045
+0.4063,0.4342302,0.012298
+0.3594,0.3111715,0.005326
+0.3047,0.1522299,0.001560
+0.0000,-0.0367355,0.000000
+-0.2656,-0.1698661,0.008512
+-0.2734,-0.1758025,0.008976
+-0.3437,-0.2292360,0.014044
+-0.4062,-0.2440743,0.018959
+-0.4219,-0.2350273,0.019929
+-0.4297,-0.2274623,0.020337
+-0.4375,-0.2173841,0.020691
+-0.5000,0.0000000,0.021761

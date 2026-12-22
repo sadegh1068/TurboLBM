@@ -1,0 +1,17 @@
+# Armaly BF, Durst F, Pereira JCF, Schonung B. Experimental and theoretical investigation of backward-facing step flow. J. Fluid Mech. 127 (1983) 473-496. DOI 10.1017/S0022112083002839
+# Fig. 14, p. 490, "Measured" squares. digitised (estimated error +-0.1 in x1/S, +-3 in Re)
+# Re = V*D/nu, V = 2/3 of the measured maximum inlet velocity, D = 2*(inlet channel height); expansion ratio 1:1.94; S = step height; mid-span (centre) of the test section
+# The ordinate of Fig. 14 is labelled x3/S in the paper but it is the primary reattachment length (caption; x1 in Fig. 4, p. 479). Fig. 4 has the same points except Re = 389, which it puts at x1/S of about 7.8 instead of 8.62: treat that point as uncertain by 0.8
+# The flow is three-dimensional for Re above about 400 (paper, section 2.2.2), so 2D simulations fall below the points there
+# Re is the digitised value; the 389 point matches the Re = 389 named in the paper
+Re,x1_over_S
+100,3.02
+151,4.02
+300,6.62
+389,8.62
+450,9.52
+498,10.12
+598,11.35
+639,12.3
+698,12.91
+799,14.29

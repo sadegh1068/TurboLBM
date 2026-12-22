@@ -1,0 +1,14 @@
+# Clercx HJH, Bruneau CH. The normal and oblique collision of a dipole with a no-slip boundary. Computers & Fluids 35 (2006) 245-279. DOI 10.1016/j.compfluid.2004.11.009
+# Table 2, p. 257 (enstrophy Omega) and Table 3, p. 258 (palinstrophy P). table
+# SM = Chebyshev pseudospectral, FD = finite differences; highest resolution of each
+# Normal collision. Domain [-1,1]^2, no-slip walls; time in W/U with W = half width = 1, U = 1; Re = U*W/nu
+# E = 0.5*int(u^2), Omega = 0.5*int(omega^2) over the domain; E(0) = 2, Omega(0) = 800
+Re,method,t1_Omega,Omega1,t2_Omega,Omega2,t1_P,P1,t2_P,P2
+625,SM,0.3711,933.6,0.6479,305.2,0.3624,1.386e7,0.6521,6.777e5
+625,FD,0.371,932.8,0.647,305.2,0.363,1.296e7,0.653,6.561e5
+1250,SM,0.3414,1899,0.6162,725.3,0.3326,8.710e7,0.6234,7.159e6
+1250,FD,0.341,1891,0.616,724.9,0.333,7.744e7,0.623,6.739e6
+2500,SM,0.3279,3313,0.6089,1418,0.3195,3.968e8,0.6046,5.021e7
+2500,FD,0.328,3270,0.608,1408,0.320,3.285e8,0.604,4.431e7
+5000,SM,0.3234,5536,0.6035,3733,0.3219,1.778e9,0.5992,1.04e9
+5000,FD,0.323,5435,0.605,3667,0.322,1.397e9,0.601,8.102e8

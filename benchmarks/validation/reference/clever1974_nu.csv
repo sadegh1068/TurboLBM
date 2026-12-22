@@ -1,0 +1,13 @@
+# Clever RM, Busse FH. Transition to time-dependent convection. J. Fluid Mech. 65 (1974) 625-645. DOI 10.1017/S0022112074001571
+# Table 1, p. 632. table. Steady 2D rolls between rigid isothermal plates
+# Ra = gamma*g*dT*d^3/(nu*kappa); alpha = roll wavenumber in units of 1/d (wavelength of one roll pair = 2*pi/alpha = 2.0158 d for 3.117)
+# Columns: Nu at (alpha, Pr). Main column: a3.117_Pr0.71. Blank = not given. The Pr = 0.025 columns of the table are left out
+Ra,a3.117_Pr0.71,a3.117_Pr7,a2.6_Pr0.71,a2.6_Pr7,a2.2_Pr0.71,a2.2_Pr7
+2000,1.212,1.214,1.152,1.155,,
+2500,1.475,1.478,1.418,1.424,1.289,1.295
+3000,1.663,1.667,1.608,1.615,1.489,1.500
+5000,2.116,2.112,2.056,2.060,1.948,1.969
+10000,2.661,2.618,2.581,2.557,2.468,2.473
+20000,3.258,3.119,3.136,3.030,2.995,2.930
+30000,3.662,3.440,3.511,3.323,3.346,3.203
+50000,4.245,3.894,4.050,3.730,3.848,3.580

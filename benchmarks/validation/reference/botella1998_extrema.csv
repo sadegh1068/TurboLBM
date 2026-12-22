@@ -1,0 +1,10 @@
+# Botella O, Peyret R. Benchmark spectral results on the lid-driven cavity flow. Computers & Fluids 27 (1998) 421-433. DOI 10.1016/S0045-7930(98)00002-4
+# Table 11, p. 428 (velocity extrema on the centre lines) and Table 6, p. 425 (primary vortex), N = 160, Re = 1000. table
+# CONVERTED to the Ghia convention (lid y = 1 moving in +x). In the paper the lid moves in -x: V = (-1,0) on y = 1. Mirror image: x -> 1-x, u -> -u, v -> v, p -> p, omega -> -omega (omega = dv/dx - du/dy), psi -> -psi
+# As printed in the paper: u_max = 0.3885698 at y = 0.1717; v_max = 0.3769447 at x = 0.8422; v_min = -0.5270771 at x = 0.0908; psi = 0.1189366, omega = 2.067753 at (0.4692, 0.5652)
+quantity,value,x,y
+u_min_on_x_0.5,-0.3885698,0.5,0.1717
+v_max_on_y_0.5,0.3769447,0.1578,0.5
+v_min_on_y_0.5,-0.5270771,0.9092,0.5
+psi_primary_vortex,-0.1189366,0.5308,0.5652
+omega_primary_vortex,-2.067753,0.5308,0.5652

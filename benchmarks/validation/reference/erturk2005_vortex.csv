@@ -1,0 +1,14 @@
+# Erturk E, Corke TC, Gokcol C. Numerical solutions of 2-D steady incompressible driven cavity flow at high Reynolds numbers. Int. J. Numer. Meth. Fluids 48 (2005) 747-774. DOI 10.1002/fld.953
+# Table V, p. 764, primary vortex. table
+# psi and omega at the vortex centre, and its location (grid spacing 1/600); omega = dv/dx - du/dy is negative for this convention; Ghia prints the opposite sign for omega
+Re,psi,omega,x,y
+1000,-0.118781,-2.065530,0.5300,0.5650
+2500,-0.121035,-1.969675,0.5200,0.5433
+5000,-0.121289,-1.926601,0.5150,0.5350
+7500,-0.120924,-1.904883,0.5133,0.5317
+10000,-0.120403,-1.888987,0.5117,0.5300
+12500,-0.119831,-1.875618,0.5117,0.5283
+15000,-0.119240,-1.863618,0.5100,0.5283
+17500,-0.118641,-1.852447,0.5100,0.5267
+20000,-0.118039,-1.841814,0.5100,0.5267
+21000,-0.117797,-1.837672,0.5100,0.5267

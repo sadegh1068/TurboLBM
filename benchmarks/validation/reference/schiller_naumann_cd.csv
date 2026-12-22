@@ -1,0 +1,19 @@
+# Schiller-Naumann sphere drag correlation: Cd = 24/Re (1 + 0.15 Re^0.687), valid Re < 800.
+# EVALUATED here from the formula; not measured or tabulated data.
+# Formula read in: Marquardt et al., arXiv:2401.10878, Eq. (21), p. 8; also Kopper et al., arXiv:2211.05458, Eq. (6), p. 5.
+# Original (NOT opened): Schiller, L., Naumann, A. (1933) Z. Ver. Dtsch. Ing. 77, 318-320.
+Re,Cd
+1,27.6000
+5,6.9753
+10,4.1511
+20,2.6095
+25,2.2745
+50,1.5381
+100,1.0917
+150,0.9102
+200,0.8056
+250,0.7354
+300,0.6839
+400,0.6119
+500,0.5627
+800,0.4743

@@ -1,0 +1,169 @@
+# Validation
+
+Sixteen flows with published reference data, from the lid-driven cavity to turbulent channel flow and a dam break. The scripts, the results (CSV) and the reference values with their origin are in [benchmarks/validation](../benchmarks/validation).
+
+How to read the tables: "Difference" is (TurboLBM - reference) / reference. A row without values is an rms difference along a curve, in per cent of the scale of that curve. Published values have errors of their own; where two sources disagree, the text says so. All results here come from the runs in `benchmarks/validation/results/`, made on an NVIDIA GeForce RTX 5050 and a Quadro RTX 4000.
+
+| | Case | What it tests |
+|---|---|---|
+| 1 | [Lid-driven cavity, 2D](#1-lid-driven-cavity-2d) | TRT collision, half-way walls, moving wall |
+| 2 | [Lid-driven cavity, cubic](#2-lid-driven-cavity-cubic) | the same in 3D (D3Q19) |
+| 3 | [Backward-facing step](#3-backward-facing-step) | inflow, outflow, separation |
+| 4 | [Cylinder in a channel](#4-cylinder-in-a-channel) | curved walls, drag and lift |
+| 5 | [Free cylinder](#5-free-cylinder) | vortex shedding, far-field boundaries |
+| 6 | [Oscillating cylinder](#6-oscillating-cylinder) | moving bodies |
+| 7 | [Sphere](#7-sphere) | 3D curved walls, wake instability |
+| 8 | [Dipole and wall](#8-dipole-and-wall) | thin boundary layers, vorticity production |
+| 9 | [Natural convection](#9-natural-convection) | thermal model, side heating |
+| 10 | [Rayleigh-Benard convection](#10-rayleigh-benard-convection) | thermal instability, turbulent heat transfer |
+| 11 | [Taylor-Green vortex](#11-taylor-green-vortex) | cumulant collision, transition to turbulence |
+| 12 | [Turbulent channel](#12-turbulent-channel) | cumulant collision, wall turbulence |
+| 13 | [Rising bubble](#13-rising-bubble) | phase-field model, density ratio 10 and 1000 |
+| 14 | [Rayleigh-Taylor instability](#14-rayleigh-taylor-instability) | phase-field model, breaking interfaces |
+| 15 | [Capillary wave](#15-capillary-wave) | phase-field model, surface tension |
+| 16 | [Dam break](#16-dam-break) | free-surface model |
+
+## 1. Lid-driven cavity, 2D
+
+![Speed and streamlines, velocity on the centre lines](images/validation/cavity2d.png)
+
+Square cavity, D2Q9 with TRT collision, half-way bounce-back walls, 512 x 512 cells. The run ends when the velocity no longer changes. At Re = 1000 and above, the data of Botella and Peyret (spectral) and of Erturk et al. (601 x 601 grid) are more accurate than the classical ones of Ghia et al., whose velocity extrema at Re = 1000 are 1.5 to 2.2 % smaller.
+
+<!-- table: Lid-driven cavity 2D -->
+<!-- end -->
+
+## 2. Lid-driven cavity, cubic
+
+![Velocity in the mid-plane and on the centre lines](images/validation/cavity3d.png)
+
+Cubic cavity at Re = 1000, D3Q19 with TRT collision, 160^3 cells. The reference is a Chebyshev collocation solution.
+
+<!-- table: Lid-driven cavity 3D -->
+<!-- end -->
+
+## 3. Backward-facing step
+
+![Streamlines at three Reynolds numbers, separation and reattachment lengths](images/validation/step.png)
+
+Laminar flow over a step with expansion ratio 2, Re = 100 to 800 based on the mean inlet velocity and twice the inlet height, D2Q9 with TRT collision. X1 is the reattachment on the lower wall; X2 and X3 are the separation and reattachment on the upper wall. The experiment of Armaly et al. becomes three-dimensional above Re = 400, so the 2D computation of Erturk is the reference there.
+
+<!-- table: Backward-facing step -->
+<!-- end -->
+
+## 4. Cylinder in a channel
+
+![Vorticity, lift and drag of the vortex street](images/validation/cylinder_channel.png)
+
+The benchmark of Schäfer and Turek: a cylinder slightly off the centre of a channel, steady at Re = 20 (2D-1) and with a vortex street at Re = 100 (2D-2). D2Q9 with TRT collision and interpolated bounce-back on the cylinder, 20, 40 and 80 cells per diameter. The velocity is lowered in proportion to the cell size, so that the compressibility error falls together with the grid error. The table shows the finest grid.
+
+<!-- table: Cylinder in a channel -->
+<!-- end -->
+
+## 5. Free cylinder
+
+![Vortex street at Re = 100, Strouhal number, drag and lift](images/validation/cylinder_free.png)
+
+Cylinder in a uniform stream, 40 cells per diameter, box of 60 x 50 diameters, D2Q9 with TRT collision and interpolated bounce-back. The Strouhal numbers are compared with the experiment of Williamson (parallel shedding), drag and lift with the computation of Park et al.
+
+<!-- table: Free cylinder -->
+<!-- end -->
+
+## 6. Oscillating cylinder
+
+![Vorticity, in-line force and velocity profiles](images/validation/cylinder_oscillating.png)
+
+A cylinder moves back and forth in fluid at rest, Re = 100 and Keulegan-Carpenter number 5, 80 cells per diameter, closed box of 40 x 30 diameters. The wall cells move with the body. The coefficients come from a fit of the Morison equation to the force. The velocity profiles are compared with laser-Doppler measurements; the paper's own computation differs from them by 5 to 7 % of the peak velocity.
+
+<!-- table: Oscillating cylinder -->
+<!-- end -->
+
+## 7. Sphere
+
+![Drag, wake length and side force](images/validation/sphere_drag.png)
+
+Sphere in a uniform stream, D3Q19 with TRT collision and interpolated bounce-back, box of 14 x 10 x 10 diameters. 24 cells per diameter up to Re = 250 and 32 at Re = 300, where the wake sheds hairpin vortices. The reference values below Re = 300 were read from a plot with an error of 0.02 in the drag coefficient.
+
+<!-- table: Sphere -->
+<!-- end -->
+
+## 8. Dipole and wall
+
+![Vorticity during the collision, energy and enstrophy](images/validation/dipole_wall.png)
+
+A pair of vortices of opposite sign runs into a no-slip wall and tears vorticity off its boundary layer. 2048 x 2048 cells, D2Q9 with TRT collision. The table compares the peaks of the enstrophy and their times with the spectral results of Clercx and Bruneau. At Re = 5000 their two methods differ by up to 9 % after the collision.
+
+<!-- table: Dipole-wall collision -->
+<!-- end -->
+
+## 9. Natural convection
+
+![Temperature and streamlines, Nusselt number](images/validation/natural_convection.png)
+
+Air (Pr = 0.71) in a square cavity with a hot and a cold side wall, Ra = 10^3 to 10^8. D2Q9 for the flow and D2Q5 for the temperature, 256 x 256 cells up to Ra = 10^6 and 512 x 512 above. The two sources differ at Ra = 10^6 (Nu = 8.800 and 8.825); the later one, by Le Quéré, is the more accurate.
+
+<!-- table: Natural convection -->
+<!-- end -->
+
+## 10. Rayleigh-Benard convection
+
+![Temperature, Nusselt number](images/validation/rayleigh_benard.png)
+
+Fluid heated from below between two no-slip plates, periodic to the sides, two-dimensional. The critical Rayleigh number is where the growth rate of small disturbances changes sign. The steady rolls are compared with Clever and Busse, and the turbulent runs with the fixed-temperature simulations of Johnston and Doering (Pr = 1, width 2), whose Nusselt numbers were read from a plot.
+
+<!-- table: Rayleigh-Benard -->
+<!-- end -->
+
+## 11. Taylor-Green vortex
+
+![Kinetic energy, dissipation rate, enstrophy](images/validation/taylor_green3d.png)
+
+A smooth vortex at Re = 1600 breaks down into turbulence and decays. D3Q27 with cumulant collision, no turbulence model, 128^3, 256^3 and 384^3 cells. The dissipation rate is the measured decay of the kinetic energy. The enstrophy needs the smallest scales and therefore converges more slowly than the dissipation.
+
+<!-- table: Taylor-Green vortex 3D -->
+<!-- end -->
+
+## 12. Turbulent channel
+
+![Mean velocity, fluctuations, shear stress](images/validation/channel180.png)
+
+Direct numerical simulation of the flow between two plates at a friction Reynolds number of 178, D3Q27 with cumulant collision, 180 cells between the walls, no turbulence model. The box is 6.28 x 2 x 3.14 half-heights; the reference used a box twice as long and a third wider.
+
+<!-- table: Turbulent channel -->
+<!-- end -->
+
+## 13. Rising bubble
+
+![Bubble shapes, rise velocity and circularity](images/validation/rising_bubble.png)
+
+The two test cases of Hysing et al.: density and viscosity ratio 10 (case 1), density ratio 1000 and viscosity ratio 100 (case 2). Phase-field model, D2Q9, 512 cells per channel width. In case 2 the three reference codes no longer agree with each other after t = 1.75, when thin filaments form; the table compares with their mean.
+
+<!-- table: Rising bubble -->
+<!-- end -->
+
+## 14. Rayleigh-Taylor instability
+
+![Density field, position of the bubble and spike fronts](images/validation/rayleigh_taylor.png)
+
+Heavy fluid above light fluid with density ratio 3, no surface tension, phase-field model, 512 x 2048 cells. Two runs have equal kinematic viscosities (He et al.: Re = 256 and 2048) and one has equal dynamic viscosities (Guermond and Quartapelle: Re = 1000, the same flow as Re = 3000 of Ding et al.). The reference positions were read from plots, with an error of about 1 % of the width.
+
+<!-- table: Rayleigh-Taylor -->
+<!-- end -->
+
+## 15. Capillary wave
+
+![Wave amplitude at three density ratios, grid refinement](images/validation/capillary_wave.png)
+
+A small wave on the interface between two fluids of equal kinematic viscosity oscillates under surface tension and decays. Phase-field model, density ratios 1, 10 and 1000, 128 to 512 cells per wavelength. The reference is the exact solution of the initial-value problem for infinite depth.
+
+<!-- table: Capillary wave -->
+<!-- end -->
+
+## 16. Dam break
+
+![Collapse of the column, front position and column height](images/validation/dam_break.png)
+
+A water column collapses on a dry floor. Free-surface model, D3Q19, 160 cells per column width, thin slab with periodic sides, Smagorinsky viscosity (constant 0.17), surface tension of water. As in the paper, the time axis is shifted so that the curves agree at Z = 1.44. The column height is averaged between 0.05 and 0.15 column widths from the wall, outside the film that the no-slip wall holds back. With a Smagorinsky constant of 0.1 the taller column became unstable.
+
+<!-- table: Dam break -->
+<!-- end -->
+

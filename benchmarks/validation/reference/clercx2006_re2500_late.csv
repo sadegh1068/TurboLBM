@@ -1,0 +1,11 @@
+# Clercx HJH, Bruneau CH. The normal and oblique collision of a dipole with a no-slip boundary. Computers & Fluids 35 (2006) 245-279. DOI 10.1016/j.compfluid.2004.11.009
+# Fig. 2(a,b), p. 255, solid line (pseudospectral, N = 640), normal collision, Re = 2500 only. digitised (estimated error +-0.005 in E, +-15 in Omega)
+# Calibration check: the same procedure at t = 0.25, 0.50, 0.75 gives E within 0.004 and Omega within 4 of Table 5
+# Times t = 1 to 2 are not tabulated in the paper; for Re = 625, 1250, 5000 (normal collision) they are not shown at all
+# Same definitions as clercx2006_global.csv. The t = 2 value is read at t = 1.99 and extended by the local slope
+Re,t,E,Omega
+2500,1.00,1.168,689
+2500,1.25,1.052,500
+2500,1.50,0.967,363
+2500,1.75,0.900,300
+2500,2.00,0.843,265

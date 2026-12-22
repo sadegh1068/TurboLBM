@@ -1,0 +1,8 @@
+# S. Albensoeder, H.C. Kuhlmann, Accurate three-dimensional lid-driven cavity flow, J. Comput. Phys. 206 (2005) 536-558, doi 10.1016/j.jcp.2004.12.024
+# table: Table 2, p. 546, last row (96x96x64, with asymptotic edge solutions); paper lists velocity in nu/h, i.e. 1000 x the values here
+# cubic cavity with rigid (no-slip) end walls, Gamma = Lambda = 1, Re = V h/nu = 1000, grid 96x96x64 (Chebyshev collocation)
+# axes: origin at the cavity centre, lengths in h; the LID IS AT x = -1/2 AND MOVES IN +y with speed V; z is the span; values are velocity/V (paper: u/Re) and pressure/(rho V^2) (paper: p/Re^2), p = 0 at the centre
+quantity,value_over_V,position
+max_u_on_y_axis,0.4350186,0.4096
+min_u_on_y_axis,-0.2466511,-0.3909
+min_v_on_x_axis,-0.2803833,0.3758

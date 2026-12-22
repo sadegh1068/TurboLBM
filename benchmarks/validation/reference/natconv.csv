@@ -1,0 +1,14 @@
+# de Vahl Davis G. Natural convection of air in a square cavity: a bench mark numerical solution. Int. J. Numer. Meth. Fluids 3 (1983) 249-264. DOI 10.1002/fld.1650030305: Table V, p. 256. table
+# Le Quere P. Accurate solutions to the square thermally driven cavity at high Rayleigh number. Computers & Fluids 20 (1991) 29-41. DOI 10.1016/0045-7930(91)90025-D: Table 4, p. 37. table
+# Velocities here are in units of kappa/L for BOTH papers. Le Quere prints u, v in units of (kappa/H)*Ra^0.5 (u_max*1e2 = 6.483, 4.699, 3.219; v_max*10 = 2.206, 2.211, 2.222 at Ra = 1e6, 1e7, 1e8); CONVERTED HERE by multiplying by Ra^0.5
+# Pr = 0.71; Ra = g*beta*dT*L^3/(nu*kappa); hot wall x = 0, cold wall x = 1, adiabatic top and bottom; y is vertical (z in the papers); lengths / L
+# u_max = max horizontal velocity on x = 0.5 (at y_umax); v_max = max vertical velocity on y = 0.5 (at x_vmax)
+# Nu_avg = mean over the cavity; Nu_half = mean on x = 0.5; Nu_0 = mean on x = 0; Nu_max, Nu_min = local extremes on x = 0
+source,Ra,u_max,y_umax,v_max,x_vmax,Nu_avg,Nu_half,Nu_0,Nu_max,y_Numax,Nu_min,y_Numin
+deVahlDavis1983,1e3,3.649,0.813,3.697,0.178,1.118,1.118,1.117,1.505,0.092,0.692,1
+deVahlDavis1983,1e4,16.178,0.823,19.617,0.119,2.243,2.243,2.238,3.528,0.143,0.586,1
+deVahlDavis1983,1e5,34.73,0.855,68.59,0.066,4.519,4.519,4.509,7.717,0.081,0.729,1
+deVahlDavis1983,1e6,64.63,0.850,219.36,0.0379,8.800,8.799,8.817,17.925,0.0378,0.989,1
+LeQuere1991,1e6,64.83,0.850,220.6,0.038,,8.825,8.825,17.536,0.039,0.9795,1
+LeQuere1991,1e7,148.6,0.879,699.2,0.021,,16.523,16.523,39.39,0.018,1.366,1
+LeQuere1991,1e8,321.9,0.928,2222,0.012,,30.225,30.225,87.24,0.008,1.919,1
