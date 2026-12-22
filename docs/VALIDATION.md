@@ -57,6 +57,8 @@ Laminar flow over a step with expansion ratio 2, Re = 100 to 800 based on the me
 
 The benchmark of Schäfer and Turek: a cylinder slightly off the centre of a channel, steady at Re = 20 (2D-1) and with a vortex street at Re = 100 (2D-2). D2Q9 with TRT collision and interpolated bounce-back on the cylinder, 20, 40 and 80 cells per diameter. The velocity is lowered in proportion to the cell size, so that the compressibility error falls together with the grid error. The table shows the finest grid.
 
+All values of case 2D-2 lie inside the reference intervals. In case 2D-1 the drag converges at second order, to 0.1 % on the finest grid. The lift does not: it is within 0.4 % at 40 cells and 5 % too low at 80. It is 500 times smaller than the drag, and at half the velocity it was 13 % too low, which points to the rounding of 32-bit numbers.
+
 <!-- table: Cylinder in a channel -->
 <!-- end -->
 
@@ -150,7 +152,7 @@ The mean velocity is up to 3 % too high in the outer layer and the peak of the s
 
 The two test cases of Hysing et al.: density and viscosity ratio 10 (case 1), density ratio 1000 and viscosity ratio 100 (case 2). Phase-field model, D2Q9, 512 cells per channel width. In case 2 the three reference codes no longer agree with each other after t = 1.75, when thin filaments form; the table compares with their mean.
 
-Case 2 is not yet independent of the grid. The rise velocity falls below all three codes from t = 1.5 on, and at t = 3 it is 7 to 11 % lower; it was 0.176, 0.184 and 0.192 with 128, 256 and 512 cells per width. The shape agrees better: the circularity stays within the spread of the codes.
+Case 2 is not yet independent of the grid. The rise velocity falls below all three codes from t = 1.5 on, and at t = 3 it is 7 to 11 % lower; it was 0.176, 0.184 and 0.192 with 128, 256 and 512 cells per width. A run with 1024 cells stops in the first steps, because the velocity jumps in single gas cells next to the interface. The cause is open. The shape agrees better: the circularity stays within the spread of the codes.
 
 Gravity is raised smoothly at the start to avoid sound waves. The curves therefore begin shortly after zero, and time zero is the mean of the ramp. It is not adjusted to the references.
 
