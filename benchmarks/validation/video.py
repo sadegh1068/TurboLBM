@@ -864,36 +864,38 @@ def taylor_green3d(number):
     return c
 
 def sphere_drag(number):
-    c = Clip(number, "Flow past a sphere", "Re = 300 (film: iso-surfaces of the Q-criterion, coloured by streamwise vorticity) and Re = 20 to 300 (curves),  D3Q19", "Johnson & Patel, J. Fluid Mech. 378 (1999);  Schiller & Naumann (1933)", "")
+    c = Clip(number, "Flow past a sphere", "Re = 300 (film: Q-criterion, colour: streamwise vorticity) and Re = 20 to 300 (curves),  24 and 32 cells per diameter,  D3Q19", "Johnson & Patel, J. Fluid Mech. 378 (1999);  Schiller & Naumann (1933)", "")
     d, r, h = res("sphere_drag"), ref("johnson1999_sphere"), res("sphere_re300_history")
     points = lambda name: np.array([(x, v) for x, q, v in zip(r["Re"], r["quantity"], r["value"]) if q == name]).T
-    c.result.set_text(f"Re = 300: drag {pick(d, 'cD', Re=300):.3f} (0.656),  St {pick(d, 'St', Re=300):.3f} (0.137)")
+    e = [100 * (pick(d, "cD", Re=R) / pick(r, "value", quantity="Cd" if R < 300 else "Cd_mean", Re=R) - 1) for R in (50, 100, 150, 200, 300)]
+    c.result.set_text(f"drag {min(e[:4]):.1f} to {max(e[:4]):.1f} % high up to Re = 200 and {e[4]:.0f} % at Re = 300;  mean side force {pick(d, 'mean_lift', Re=300):.3f} (0.069),  St {pick(d, 'St', Re=300):.3f} (0.137)")
     ax = c.image(0.032, 0.42, 0.936, 0.445)
     show = picture(ax, "sphere_drag")
     a = c.axes(0.065, 0.15, 0.263, 0.215, xlim=(10, 310), ylim=(0.5, 2.9), xlabel="Re", title="Drag coefficient")
     b = c.axes(0.385, 0.15, 0.263, 0.215, xlim=(10, 210), ylim=(0, 1.7), xlabel="Re", title="Length of the recirculation / D")
-    g = c.axes(0.705, 0.15, 0.263, 0.215, xlim=(0, h["t_U_over_D"][-1]), ylim=(0, 0.13), xlabel=r"$t\,U\,/\,D$", title="Side force coefficient, Re = 300")
+    g = c.axes(0.705, 0.15, 0.263, 0.215, xlim=(25, h["t_U_over_D"][-1]), ylim=(0, 0.13), xlabel=r"$t\,U\,/\,D$", title="Side force coefficient, Re = 300")
     x = np.linspace(15, 300, 200)
     a.plot(x, 24 / x * (1 + 0.15 * x ** 0.687), color=T["soft"], lw=1.6, ls="--", label="Schiller & Naumann")
     a.plot(*points("Cd"), **marks(T, 1, 8.5), label="Johnson & Patel")
     a.plot(*points("Cd_mean"), **marks(T, 1, 8.5))
     b.plot(*points("separation_length_xs_over_D"), **marks(T, 1, 8.5))
-    g.axhline(-pick(r, "value", quantity="CL_mean", Re=300), color="#ffffff", lw=1.6, ls="--", label="Johnson & Patel, mean")
+    m, w = -pick(r, "value", quantity="CL_mean", Re=300), pick(r, "value", quantity="CL_oscillation_amplitude", Re=300)
+    g.axhspan(m - w, m + w, color="#ffffff", alpha=0.3, lw=0, label="Johnson & Patel, range")
     rows = []
     for ax_, q in ((a, "cD"), (b, "bubble_length_over_D")):
         ok = np.isfinite(d[q])
         xi = np.geomspace(d["Re"][ok][0], d["Re"][ok][-1], 200)
         l, = ax_.plot([], [], color=BLUE, lw=3.2, zorder=3, label="TurboLBM")
         p, = ax_.plot([], [], "o", color=BLUE, ms=6, zorder=4)
-        rows += [(reveal(l, xi, np.interp(np.log(xi), np.log(d["Re"][ok]), d[q][ok])), 310), (reveal(p, d["Re"][ok], d[q][ok]), 310)]
+        rows += [(reveal(l, xi, PchipInterpolator(np.log(d["Re"][ok]), d[q][ok])(np.log(xi))), 310), (reveal(p, d["Re"][ok], d[q][ok]), 310)]
     l, = g.plot([], [], color=BLUE, lw=2.8, label="TurboLBM")
-    rows.append((reveal(l, h["t_U_over_D"], np.hypot(h["cy"], h["cz"])), h["t_U_over_D"][-1]))
+    rows.append((reveal(l, h["t_U_over_D"], np.convolve(np.hypot(h["cy"], h["cz"]), np.ones(10) / 10, "same")), h["t_U_over_D"][-1] - 0.6))
     a.legend(loc="upper right")
     g.legend(loc="lower right")
     def f(s):
         show(s)
         for l, hi in rows:
-            l(hi * ease(s, 0.05, 0.8))
+            l((25 + (hi - 25) * ease(s, 0.05, 0.8)) if hi < 200 and hi > 100 else hi * ease(s, 0.05, 0.8))
     c.draw.append(f)
     return c
 

@@ -7,6 +7,15 @@ import numpy as np
 
 from vcommon import Clock, Frames, numbers, setup, write
 
+def shedding(q):
+    """Strouhal number and mean lift from the rows t, cD, cy, cz. The side force is averaged over 2 D/U, which removes the rounding noise of 16-bit populations."""
+    side = q[:, 2:4] - q[:, 2:4].mean(0)
+    m = int(round(2 / np.diff(q[:, 0]).mean()))
+    s, t = (np.convolve(x, np.ones(m) / m, "valid") for x in (side @ np.linalg.svd(side, full_matrices=False)[2][0], q[:, 0]))
+    up = np.where((s[:-1] < 0) & (s[1:] >= 0))[0]
+    tc = t[up] - s[up] * np.diff(t)[up] / (s[up + 1] - s[up])
+    return (len(tc) - 1) / (tc[-1] - tc[0]), float(np.hypot(*q[:, 2:4].mean(0)))
+
 def run(lb, a, Re):
     D, U = a.d, a.u
     bl, bw = numbers(a.box)
@@ -45,12 +54,7 @@ def run(lb, a, Re):
         i = next((i for i in range(int(cx + D / 2) + 1, nx - 1) if ux[i] < 0 <= ux[i + 1]), None)
         r[2] = 0.0 if i is None else (i - ux[i] / (ux[i + 1] - ux[i]) - cx - D / 2) / D
     else:
-        side = late[:, 2:4] - late[:, 2:4].mean(0)
-        axis = np.linalg.svd(side, full_matrices=False)[2][0]
-        s = side @ axis
-        up = np.where((s[:-1] < 0) & (s[1:] >= 0))[0]
-        tc = late[up, 0] - s[up] * np.diff(late[:, 0])[up] / (s[up + 1] - s[up])
-        r[3], r[4] = (len(tc) - 1) / (tc[-1] - tc[0]), float(np.hypot(*late[:, 2:4].mean(0)))
+        r[3], r[4] = shedding(late)
         write(a.out / f"sphere_re{Re:g}_history.csv", ["t_U_over_D", "cD", "cy", "cz"], q)
     print(f"Re {Re:g}: {nx}x{ny}x{ny}, D {D}, cD {r[1]:.4f}, bubble length {r[2]:.3f} D, St {r[3]:.4f}, mean lift {r[4]:.4f}, t {q[-1, 0]:.0f}, {clock}", flush=True)
     if a.frames:
@@ -64,7 +68,7 @@ def main():
     rows = []
     for Re in numbers(a.re):
         rows.append(run(lb, a, Re))
-        write(a.out / "sphere_drag.csv", ["Re", "cD", "bubble_length_over_D", "St", "mean_lift"], rows, f"sphere, D = {a.d} cells, box {a.box} D, U = {a.u}")
+        write(a.out / "sphere_drag.csv", ["Re", "D_cells", "cD", "bubble_length_over_D", "St", "mean_lift"], [[x[0], a.d, *x[1:]] for x in rows], f"sphere, box {a.box} D, U = {a.u}")
 
 if __name__ == "__main__":
     main()

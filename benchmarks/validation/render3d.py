@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 import pyvista as pv
 from matplotlib.colors import LinearSegmentedColormap
+from scipy.ndimage import gaussian_filter, zoom
 
 BACK = "#0d1117"
 HOT = LinearSegmentedColormap.from_list("hot_side", ["#96342a", "#bf482c", "#e8683a", "#ff9a5c", "#ffc99a", "#fff0dc"])
@@ -89,7 +90,7 @@ def gradients(u, h):
 def sphere_drag(a):
     s = Snapshots(Path(a.frames) / f"sphere_re{a.re}")
     D = s.meta["D"]
-    h, out = 2 / D, Path(a.out) / "sphere_drag"
+    h, out = 1 / D, Path(a.out) / "sphere_drag"
     out.mkdir(parents=True, exist_ok=True)
     x0, c = s.meta["cx"] / D, s.meta["c"] / D
     span = s.t[-1] - s.t[0]
@@ -98,15 +99,18 @@ def sphere_drag(a):
             continue
         time = s.t[0] + span * k / (a.count - 1)
         u = s.at(time, "u")
+        u = np.stack([zoom(gaussian_filter(u[..., c], 0.7), 2, order=3, mode="nearest", grid_mode=True) for c in range(3)], -1)
         g = gradients(u, h)
         q = -0.5 * sum(g[i][j] * g[j][i] for i in range(3) for j in range(3))
         wx = g[2][1] - g[1][2]
         X, Y, Z = np.ogrid[tuple(slice(0, m) for m in q.shape)]
         r = np.sqrt((X * h - x0) ** 2 + (Y * h - c) ** 2 + (Z * h - c) ** 2)
-        q[r < 0.56] = -1
+        q *= np.clip((r - 0.54) / 0.12, 0, 1)
+        q = gaussian_filter(q, 1.0)
         surf = grid(q, h, (-x0, -c, -c), w=wx).contour([a.level], scalars="f", method="contour")
         p = plotter((1800, 482))
         if surf.n_points:
+            surf = surf.smooth_taubin(n_iter=40, pass_band=0.03)
             p.add_mesh(surf, scalars="w", cmap=VORT, clim=(-1.0, 1.0), **STYLE)
         p.add_mesh(pv.Sphere(radius=0.5, theta_resolution=120, phi_resolution=120), color="#c9d2dc", smooth_shading=True, specular=0.4, ambient=0.25)
         p.camera_position = [(1.2, -11.5, 4.2), (3.35, 0, -0.1), (0, 0, 1)]
@@ -123,7 +127,7 @@ if __name__ == "__main__":
     ap.add_argument("--only", type=int, nargs="*", default=None)
     ap.add_argument("--n", type=int, default=256)
     ap.add_argument("--re", type=int, default=300)
-    ap.add_argument("--level", type=float, default=0.02)
+    ap.add_argument("--level", type=float, default=0.01)
     ap.add_argument("--end", type=float, default=15.0)
     ap.add_argument("--back", default=BACK, help="background colour")
     a = ap.parse_args()

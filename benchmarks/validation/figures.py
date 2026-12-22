@@ -489,29 +489,33 @@ def taylor_green3d(t):
 
 def sphere_drag(t):
     fig = plt.figure(figsize=(13.2, 5.4), layout="constrained")
-    g = fig.add_gridspec(2, 3, height_ratios=[1, 1.25])
+    g, images = fig.add_gridspec(2, 3, height_ratios=[1, 1.25]), []
     for k, Re in enumerate((50, 200, 300)):
         ax, z = fig.add_subplot(g[0, k]), snap(f"sphere_plane_re{Re}")
         if z is None:
             continue
         D, cx, c, u = float(z["D"]), float(z["cx"]), float(z["c"]), z["u"]
         ext = (-cx / D, (u.shape[0] - cx) / D, -c / D, (u.shape[1] - c) / D)
-        field(ax, np.sqrt((u ** 2).sum(-1)), ext, SPEED.reversed() if t["name"] == "light" else SPEED, 0, 1.15)
+        im = field(ax, np.sqrt((u ** 2).sum(-1)), ext, SPEED.reversed() if t["name"] == "light" else SPEED, 0, 1.15)
         ax.set(xlim=(-1.5, 7.5), ylim=(-1.6, 1.6))
         x, y = (np.arange(u.shape[0]) - cx) / D, (np.arange(u.shape[1]) - c) / D
         ax.contour(x, y, u[..., 0].T, levels=[0], colors=t["series"][1], linewidths=1.4)
         ax.add_patch(plt.Circle((0, 0), 0.5, color=t["body"], lw=0))
         ax.set_title(f"Re = {Re}", fontsize=10.5)
+        images.append(ax)
+    if images:
+        bar(fig, im, images, r"speed $/\,U$", t, shrink=0.8)
     d, r = res("sphere_drag"), ref("johnson1999_sphere")
     points = lambda name: np.array([(a, v) for a, q, v in zip(r["Re"], r["quantity"], r["value"]) if q == name]).T
-    for k, (q, yl, ti) in enumerate((("cD", r"$c_D$", "Drag"), ("bubble_length_over_D", r"$L\,/\,D$", "Length of the recirculation"), ("cy", r"$c_L$", "Lift at Re = 300"))):
+    for k, (q, yl, ti) in enumerate((("cD", r"$c_D$", "Drag"), ("bubble_length_over_D", r"$L\,/\,D$", "Length of the recirculation"), ("cy", r"$c_L$", "Side force at Re = 300"))):
         ax = fig.add_subplot(g[1, k])
         if k == 2:
             h = res("sphere_re300_history")
-            ax.plot(h["t_U_over_D"], np.hypot(h["cy"], h["cz"]), color=t["series"][0], label="TurboLBM")
+            ax.plot(h["t_U_over_D"][5:-5], np.convolve(np.hypot(h["cy"], h["cz"]), np.ones(11) / 11, "valid"), color=t["series"][0], label="TurboLBM, averaged over 1 D/U")
             if r:
-                ax.axhline(-pick(r, "value", quantity="CL_mean", Re=300), color=t["ink"], ls="--", lw=1.2, label="Johnson and Patel 1999, mean")
-            ax.set(xlabel=r"$t\,U\,/\,D$", ylabel=yl, title=ti, xlim=(0, h["t_U_over_D"][-1]), ylim=(0, 0.14))
+                m, w = -pick(r, "value", quantity="CL_mean", Re=300), pick(r, "value", quantity="CL_oscillation_amplitude", Re=300)
+                ax.axhspan(m - w, m + w, color=t["soft"], alpha=0.3, lw=0, label="Johnson and Patel 1999, range of the oscillation")
+            ax.set(xlabel=r"$t\,U\,/\,D$", ylabel=yl, title=ti, xlim=(25, h["t_U_over_D"][-1]), ylim=(0, 0.14))
         else:
             ax.plot(d["Re"], d[q], "o-", ms=5, color=t["series"][0], label="TurboLBM")
             for name in (("Cd", "Cd_mean") if k == 0 else ("separation_length_xs_over_D",)):
