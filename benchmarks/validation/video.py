@@ -983,6 +983,65 @@ OVERVIEW = dict(cavity2d=("Lid-driven cavity", 0.9, 0.032, 0.105, 0.425), cavity
                 natural_convection=("Natural convection", 0.2, 0.032, 0.105, 0.425), rayleigh_benard=("Rayleigh–Bénard", 0.35, 0.18, 0.3275, 0.2998), taylor_green3d=("Taylor–Green vortex", 0.5, 0.032, 0.105, 0.425), channel180=("Turbulent channel", 0.8, 0.2, 0.4, 0.115),
                 rising_bubble=("Rising bubble", 0.8, 0.29, 0.34, 0.2475), rayleigh_taylor=("Rayleigh–Taylor", 0.8, 0.032, 0.15, 0.3535), capillary_wave=("Capillary wave", 0.12, 0.13, 0.38, 0.12), dam_break=("Dam break", 0.35, 0.513, 0.522, 0.18))
 
+WALL = dict(cavity2d=(61, 300, 816), cavity3d=(130, 230, 680), step=(61, 155, 900), cylinder_channel=(61, 155, 640), cylinder_free=(100, 160, 760), cylinder_oscillating=(61, 330, 816), sphere_drag=(300, 180, 800), dipole_wall=(61, 330, 816), natural_convection=(61, 151, 500),
+            rayleigh_benard=(200, 214, 900), taylor_green3d=(61, 330, 816), channel180=(61, 153, 380), rising_bubble=(558, 330, 473), rayleigh_taylor=(61, 330, 678), capillary_wave=(61, 160, 430, 0.4), dam_break=(980, 215, 560, 0.5))
+
+class Wall:
+    """All rendered clips playing side by side behind the title; needs the MP4 files of every case in the output folder."""
+    seconds = 8.0
+
+    def __init__(self, folder):
+        self.w, self.h, self.read = W // 4, H // 4, []
+        for k, make in enumerate(CLIPS):
+            path, (x, y, w, *begin) = Path(folder) / f"{k + 1:02d}_{make.__name__}.mp4", WALL[make.__name__]
+            cmd = ["ffmpeg", "-v", "quiet", "-ss", str(begin[0] if begin else 2.6), "-i", str(path), "-vf", f"crop={w}:{w * 9 // 16}:{x}:{y},scale={self.w}:{self.h}:flags=lanczos", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+            self.read.append(subprocess.Popen(cmd, stdout=subprocess.PIPE) if path.exists() else None)
+        self.tiles = np.full((H, W, 3), np.array(matplotlib.colors.to_rgb(T["surface"])) * 255, dtype=np.float32)
+        self.title = self.layer([(0.5, 0.52, "TurboLBM", 100, "bold", "center"), (0.5, 0.425, "16 benchmarks against published data", 40, "normal", "center")])
+        self.names = self.layer([(0.008 + 0.25 * (k % 4), 0.765 - 0.25 * (k // 4), OVERVIEW[make.__name__][0], 17, "semibold", "left") for k, make in enumerate(CLIPS)], shade=True)
+        self.lines = np.ones((H, W, 1), dtype=np.float32)
+        for k in range(1, 4):
+            self.lines[k * self.h - 2:k * self.h + 2] = self.lines[:, k * self.w - 2:k * self.w + 2] = 0
+
+    def layer(self, texts, shade=False):
+        """Colour and opacity of some lines of text."""
+        fig = plt.figure(figsize=(W / 100, H / 100), dpi=100)
+        fig.patch.set_alpha(0)
+        for x, y, t, size, weight, ha in texts:
+            fig.text(x, y, t, color="#ffffff", fontsize=size, weight=weight, ha=ha, va="baseline", bbox=dict(boxstyle="round,pad=0.3", fc=T["surface"], ec="none", alpha=0.62) if shade else None)
+        fig.canvas.draw()
+        a = np.asarray(fig.canvas.buffer_rgba()).astype(np.float32)
+        plt.close(fig)
+        return a[..., :3], a[..., 3:] / 255
+
+    def frame(self, s):
+        for k, p in enumerate(self.read):
+            b = p.stdout.read(self.w * self.h * 3) if p else b""
+            if len(b) == self.w * self.h * 3:
+                y, x = k // 4 * self.h, k % 4 * self.w
+                self.tiles[y:y + self.h, x:x + self.w] = np.frombuffer(b, np.uint8).reshape(self.h, self.w, 3)
+        back, dim, names = np.array(matplotlib.colors.to_rgb(T["surface"])) * 255, 0.78 * (1 - ease(s, 0.42, 0.55)), ease(s, 0.5, 0.6)
+        im = self.tiles * self.lines + back * (1 - self.lines)
+        im = im * (1 - dim) + back * dim
+        for (colour, alpha), a in ((self.title, ease(s, 0.03, 0.12) * (1 - ease(s, 0.40, 0.50))), (self.names, names)):
+            im = im * (1 - a * alpha) + colour * a * alpha
+        return im.round().astype(np.uint8)
+
+def reel(folder, path, megabytes, seconds=2.9, speed=1.5):
+    """Short film: the wall, the most active seconds of every clip, the closing table."""
+    folder, parts = Path(folder), []
+    render(Wall(folder), folder / "reel_wall.mp4", hold=0)
+    cut = folder / "reel_parts"
+    cut.mkdir(exist_ok=True)
+    for k, make in enumerate(CLIPS):
+        src, dst = folder / f"{k + 1:02d}_{make.__name__}.mp4", cut / f"{k + 1:02d}.mp4"
+        length = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(src)]))
+        start = length - 0.4 - seconds * speed
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{start:.3f}", "-t", f"{seconds * speed:.3f}", "-i", str(src), "-an", "-vf", f"setpts=(PTS-STARTPTS)/{speed},fps={FPS},fade=in:0:5:color={T['surface'].replace('#', '0x')},fade=out:{int(seconds * FPS) - 5}:5:color={T['surface'].replace('#', '0x')}",
+                        "-c:v", "libx264", "-preset", "slow", "-crf", "15", "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", str(dst)], check=True)
+        parts.append(dst)
+    join([folder / "reel_wall.mp4", *parts, folder / f"{len(CLIPS) + 1:02d}_score.mp4"], path, megabytes)
+
 def overview(path):
     """One image with a square detail of every page."""
     fig, axes = plt.subplots(2, 8, figsize=(20, 5.9), dpi=100, gridspec_kw=dict(left=0.004, right=0.996, top=0.935, bottom=0.01, wspace=0.03, hspace=0.17))
@@ -1008,6 +1067,7 @@ def main():
     ap.add_argument("--only", default="")
     ap.add_argument("--still", type=float, default=None, help="write one PNG at this point of the clip (0 to 1) instead of the video")
     ap.add_argument("--join", default="", help="join the rendered clips in --out (all, or those of --only in that order) to this film")
+    ap.add_argument("--reel", default="", help="write a one-minute film of all rendered clips in --out to this file instead")
     ap.add_argument("--size", type=float, default=28.0, help="size of the joined film in MiB")
     ap.add_argument("--overview", default="", help="write one image with a detail of every case to this file instead")
     a = ap.parse_args()
@@ -1018,6 +1078,8 @@ def main():
     if a.overview:
         return overview(a.overview)
     pages = [(0, "title", lambda _: Title())] + [(i + 1, f.__name__, f) for i, f in enumerate(CLIPS)] + [(len(CLIPS) + 1, "score", lambda _: Score())]
+    if a.reel:
+        return reel(a.out, a.reel, a.size)
     if a.join:
         order = a.only.split(",") if a.only else [name for _, name, _ in pages]
         number = {name: i for i, name, _ in pages}
