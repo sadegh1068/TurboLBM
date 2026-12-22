@@ -588,13 +588,13 @@ def cylinder_refined(t):
     lo, hi = axes[0].get_ylim()
     axes[0].set_ylim(lo, hi + 0.42 * (hi - lo))
     axes[0].legend(loc="upper left")
-    ax, n = axes[2], [pick(d, "updates_per_coarse_step", grid=g) / 1e6 for g, _ in grids]
-    ax.barh(range(3), n, color=[t["series"][1], t["soft"], t["series"][0]], height=0.55)
+    ax, n = axes[2], [pick(d, "updates_per_coarse_step", grid=g) / 1e6 for g in ("uniform coarse", "refined", "uniform fine")]
+    ax.barh(range(3), n, color=[t["series"][1], t["series"][0], t["soft"]], height=0.55)
     ax.invert_yaxis()
     for k, v in enumerate(n):
-        ax.text(v * 1.12, k, f"{v:.2g} million" if v < 10 else f"{v:.0f} million", va="center", color=t["ink"])
-    ax.set_yticks(range(3), ["uniform\ncoarse", "uniform\nfine", "refined"])
-    ax.set(xscale="log", xlim=(0.1, 250), title="Cell updates per time step of the coarse grid")
+        ax.text(v + 0.4, k, f"{v:.2g} million" if v < 10 else f"{v:.0f} million", va="center", color=t["ink"])
+    ax.set_yticks(range(3), ["uniform\ncoarse", "refined", "uniform\nfine"])
+    ax.set(xlim=(0, 25), xticks=(0, 5, 10, 15, 20), xlabel="million", title="Cell updates per time step of the coarse grid")
     ax.grid(axis="y", visible=False)
     return fig
 

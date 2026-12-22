@@ -906,7 +906,7 @@ def cylinder_refined(number):
     e = [100 * (q["refined"][n] / q["uniform fine"][n] - 1) for n in ("cD_mean", "cL_rms", "St")]
     c.result.set_text(f"refined against uniform fine grid:  drag {e[0]:+.1f} %,  lift {e[1]:+.1f} %,  frequency {e[2]:+.1f} %,  with {q['uniform fine']['updates_per_coarse_step'] / q['refined']['updates_per_coarse_step']:.0f} times fewer cell updates".replace(" -", " −"))
     views = []
-    for x, w, every, xl, yl, label, a, lw in ((0.032, 0.606, 10, (-4.2, 17.8), (-3.95, 3.95), "every tenth grid line", 0.30, 0.8), (0.648, 0.32, 1, (-3.42, 0.98), None, "every cell", 0.26, 0.6)):
+    for x, w, every, xl, label, a, lw in ((0.032, 0.606, 10, (-4.3, 19.1), "every tenth grid line", 0.30, 0.8), (0.648, 0.32, 1, (-3.42, 0.98), "every cell", 0.26, 0.6)):
         ax = c.image(x, 0.478, w, 0.387)
         g = Levels(ax, z, VORT, -2.2, 2.2, every, "#ffffff", alpha=a, lw=lw)
         half = (xl[1] - xl[0]) * 0.387 * H / (w * W) / 2
