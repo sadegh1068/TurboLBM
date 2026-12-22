@@ -63,7 +63,7 @@ def run(lb, a, Re, D, U, name, periods):
     return r, q
 
 def main():
-    lb, a = setup(__doc__, d="20,40,80", u1=0.02, u2=0.04, time1=400.0, time2=160.0)
+    lb, a = setup(__doc__, d="20,40,80", u1=0.04, u2=0.04, time1=400.0, time2=160.0)
     Ds = [int(v) for v in str(a.d).split(",")]
     if a.quick:
         Ds, a.time1, a.time2 = [20], 20.0, 60.0

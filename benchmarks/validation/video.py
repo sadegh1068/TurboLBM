@@ -17,7 +17,7 @@ from scipy.ndimage import map_coordinates
 
 import compare
 from compare import RT_SOURCES, pick, ref, res, shifted_time
-from look import DARK, SPEED, THERMAL, diverging, field, marks, picture_on, use, rim
+from look import DARK, SPEED, THERMAL, Levels, diverging, field, marks, picture_on, use, rim
 
 W, H, FPS = 1920, 1080, 30
 FRAMES = RENDERS = None
@@ -689,14 +689,13 @@ def channel180(number):
     z, d, r = load("channel180"), res("channel180"), ref("channel180_dns")
     h, t = float(z["h"]), z["t"]
     c.fig.texts[2].set_text(f"friction Reynolds number 180,  {z['side'].shape[1]} × {z['side'].shape[2]} × {z['wall'].shape[2]} cells,  D3Q27 cumulant,  no turbulence model")
-    ok = r["yplus"] > 5
-    e = 100 * np.sqrt(np.mean((np.interp(r["yplus"][ok], d["y_plus"], d["U_plus"]) / r["Uplus"][ok] - 1) ** 2))
-    c.result.set_text(f"mean velocity within {e:.1f} % rms of the reference")
+    e = [100 * (d[q].max() / r[p].max() - 1) for q, p in (("U_plus", "Uplus"), ("u_rms", "u_rms"), ("v_rms", "v_rms"), ("w_rms", "w_rms"))]
+    c.result.set_text(f"centre-line velocity {e[0]:+.1f} %;  peak fluctuations of u {e[1]:+.1f} %, v {e[2]:+.1f} %, w {e[3]:+.1f} %".replace(" -", " −"))
     parts = []
-    for y0, q, ext, lab, hi in ((0.655, "side", 2.0, "side view: flow from left to right between two walls", 20), (0.465, "wall", np.pi, r"plane parallel to the wall at $y^+$ = 15: streaks", 17)):
+    for y0, q, ext, lab, hi in ((0.655, "side", 2.0, "side view: flow from left to right between two walls", 21), (0.465, "wall", np.pi, r"plane parallel to the wall at $y^+$ = 15: streaks", 17)):
         ax = c.image(0.032, y0, 0.936, 0.18 if q == "wall" else 0.205)
         F = z[q]
-        im = field(ax, F[0].astype(np.float32), (0, F.shape[1] / h, 0, ext), SPEED, 0 if q == "side" else 3, hi)
+        im = field(ax, F[0].astype(np.float32), (0, F.shape[1] / h, 0, ext), SPEED, 5 if q == "side" else 4, hi)
         ax.set_aspect("auto")
         ax.text(0.008, 0.95, lab, transform=ax.transAxes, color="#ffffff", fontsize=15, va="top", bbox=dict(boxstyle="round,pad=0.3", fc="#0d1117", ec="none", alpha=0.62))
         parts.append((im, F))
@@ -900,8 +899,54 @@ def sphere_drag(number):
     c.draw.append(f)
     return c
 
+def cylinder_refined(number):
+    z, d, r = load("cylinder_refined"), res("cylinder_refined"), ref("cylinder_free")
+    c = Clip(number, "Grid refinement: vortex street on nested patches", "Re = 100,  10, 20 and 40 cells per diameter on three levels,  D2Q9", "uniform grid with 40 cells per diameter;  Williamson, J. Fluid Mech. 206 (1989);  Park, Kwon & Choi, KSME Int. J. 12 (1998)", "")
+    q = {g: {n: pick(d, n, grid=g) for n in ("cD_mean", "cL_rms", "St", "updates_per_coarse_step")} for g in ("uniform coarse", "refined", "uniform fine")}
+    e = [100 * (q["refined"][n] / q["uniform fine"][n] - 1) for n in ("cD_mean", "cL_rms", "St")]
+    c.result.set_text(f"refined against uniform fine grid:  drag {e[0]:+.1f} %,  lift {e[1]:+.1f} %,  frequency {e[2]:+.1f} %,  with {q['uniform fine']['updates_per_coarse_step'] / q['refined']['updates_per_coarse_step']:.0f} times fewer cell updates".replace(" -", " −"))
+    views = []
+    for x, w, every, xl, yl, label, a, lw in ((0.032, 0.606, 10, (-4.2, 17.8), (-3.95, 3.95), "every tenth grid line", 0.30, 0.8), (0.648, 0.32, 1, (-3.42, 0.98), None, "every cell", 0.26, 0.6)):
+        ax = c.image(x, 0.478, w, 0.387)
+        g = Levels(ax, z, VORT, -2.2, 2.2, every, "#ffffff", alpha=a, lw=lw)
+        half = (xl[1] - xl[0]) * 0.387 * H / (w * W) / 2
+        ax.set_aspect("auto")
+        ax.set(xlim=xl, ylim=(-half, half))
+        ax.add_patch(plt.Circle((0, 0), 0.505, color=T["body"], lw=0, zorder=9))
+        ax.text(0.015 if every > 1 else 0.028, 0.965, label, transform=ax.transAxes, color="#ffffff", fontsize=17, va="top", zorder=20, bbox=dict(boxstyle="round,pad=0.35", fc=T["surface"], ec="none", alpha=0.75))
+        views.append(g)
+    c.key(VORT, r"vorticity $\omega D / U$", "−2.2", "2.2")
+    a = c.axes(0.065, 0.15, 0.50, 0.235, xlim=(0, 24), xlabel=r"time $t\,U / D$", title="Lift coefficient")
+    rows = []
+    for g, n, s in (("uniform coarse", "uniform, 10 cells", dict(color=ORANGE, lw=2.2)), ("uniform fine", "uniform, 40 cells", dict(color="#ffffff", lw=1.8, ls=(0, (5, 3)), zorder=5)), ("refined", "refined, 10 to 40 cells", dict(color=BLUE, lw=3.6))):
+        h = res(f"cylinder_refined_{g.replace(' ', '_')}_history")
+        l, = a.plot([], [], label=n, **s)
+        k = h["t_U_over_D"] <= 24
+        rows.append(reveal(l, h["t_U_over_D"][k], h["cL"][k]))
+        top = 1.12 * np.abs(h["cL"]).max()
+    a.set_ylim(-top, 1.75 * top)
+    a.legend(loc="upper left", ncols=3)
+    text = c.fig.text
+    xs, park = (0.632, 0.775, 0.868, 0.968), {n: pick(r, m, source="Park1998", Re=100.0) for n, m in (("cD_mean", "Cd_mean"), ("cL_rms", "Cl_rms_derived"))}
+    for x, h in zip(xs[1:], ("drag", "lift, rms", "St")):
+        text(x, 0.375, h, color=T["soft"], fontsize=16, ha="right", va="baseline")
+    table = [("uniform, 10 cells", q["uniform coarse"], ORANGE), ("refined", q["refined"], BLUE), ("uniform, 40 cells", q["uniform fine"], "#ffffff"), ("published", dict(park, St=float(np.interp(100.0, *compare.williamson(r)))), T["soft"])]
+    for k, (n, v, colour) in enumerate(table):
+        y = 0.325 - 0.053 * k
+        for x, s in zip(xs, (n, f"{v['cD_mean']:.3f}", f"{v['cL_rms']:.3f}", f"{v['St']:.4f}")):
+            text(x, y, s, color=colour if x == xs[0] else T["ink"], fontsize=18.5, weight="semibold" if k == 1 else "normal", ha="left" if x == xs[0] else "right", va="baseline")
+        c.fig.add_artist(plt.Line2D([xs[0], xs[-1]], [y - 0.0165] * 2, color=T["grid"], lw=1))
+    def f(s):
+        for g in views:
+            g.show(z, int(s * (len(z["t"]) - 1)))
+        for l in rows:
+            l(24 * ease(s, 0.05, 0.75))
+    c.draw.append(f)
+    return c
+
 CLIPS = [cavity2d, cavity3d, step, cylinder_channel, cylinder_free, cylinder_oscillating, sphere_drag, dipole_wall, natural_convection, rayleigh_benard, taylor_green3d, channel180,
-         rising_bubble, rayleigh_taylor, capillary_wave, dam_break]
+         rising_bubble, rayleigh_taylor, capillary_wave, dam_break, cylinder_refined]
+TILES = [f for f in CLIPS if f is not cylinder_free]
 
 class Title:
     """Opening page over the vortex street of the free cylinder."""
@@ -922,7 +967,7 @@ class Title:
         ax.imshow(shade, extent=(-2.3, 20.7, -4.03, 8.91), aspect="auto", zorder=7)
         ax.set(xlim=(-2.3, 20.7), ylim=(-4.03, 8.91))
         text = self.fig.text
-        self.t = [text(0.08, 0.755, "TurboLBM", color=T["ink"], fontsize=84, weight="bold", va="baseline"), text(0.083, 0.66, "16 benchmarks against published data", color=T["ink"], fontsize=36, va="baseline"),
+        self.t = [text(0.08, 0.755, "TurboLBM", color=T["ink"], fontsize=84, weight="bold", va="baseline"), text(0.083, 0.66, "17 benchmarks against published data", color=T["ink"], fontsize=36, va="baseline"),
                   text(0.083, 0.595, "Coloured lines: TurboLBM.   Symbols, white lines and bands: published data.", color=T["soft"], fontsize=21, va="baseline")]
 
     def frame(self, s):
@@ -939,7 +984,8 @@ SCORE = (("Lid-driven cavity, 2D", "minimum velocity, Re = 1000", "Lid-driven ca
          ("Natural convection", "Nusselt number, Ra = 10⁸", "Natural convection", "Ra 1e+08: Nu_mean", "{:.2f}", "Le Quéré 1991"), ("Rayleigh–Bénard", "critical Rayleigh number", "Rayleigh-Benard", "critical Rayleigh number", "{:.1f}", "linear theory"),
          ("Taylor–Green vortex", "peak dissipation × 1000", "Taylor-Green vortex 3D", "*: peak dissipation", "{:.2f}", "spectral, 512³"), ("Turbulent channel", "peak streamwise fluctuation", "Turbulent channel", "peak u_rms+", "{:.3f}", "Moser et al. 1999"),
          ("Rising bubble", "minimum circularity, case 1", "Rising bubble", "case 1: min_circularity", "{:.4f}", "Hysing et al. 2009"), ("Rayleigh–Taylor", "spike position, Re = 256", "Rayleigh-Taylor", "he256: rms of the spike front (in W)", "", "He et al. 1999"),
-         ("Capillary wave", "amplitude, density ratio 1000", "Capillary wave", "density ratio 1000, *: rms of the amplitude", "", "Prosperetti 1981, exact"), ("Dam break", "front arrival time, height = width", "Dam break", "n^2 = 1: *a = 2.25 in", "", "Martin & Moyce 1952, experiment"))
+         ("Capillary wave", "amplitude, density ratio 1000", "Capillary wave", "density ratio 1000, *: rms of the amplitude", "", "Prosperetti 1981, exact"), ("Dam break", "front arrival time, height = width", "Dam break", "n^2 = 1: *a = 2.25 in", "", "Martin & Moyce 1952, experiment"),
+         ("Grid refinement", "drag, Re = 100", "Grid refinement", "refined against uniform fine: cD", "{:.4f}", "uniform fine grid"))
 
 class Score:
     """Closing table with one number per case, read from summary.csv."""
@@ -961,45 +1007,45 @@ class Score:
             hits = [r for r in rows if r["case"] == c and fnmatch.fnmatchcase(r["quantity"], q)]
             if not hits:
                 raise KeyError(f"{c}: {q}")
-            r, y = hits[-1], 0.815 - 0.0455 * k
+            r, y = hits[-1], 0.815 - 0.0438 * k
             scale = 1000 if "× 1000" in quantity else 1
             e = float(r["difference_percent"])
             value, reference = (fmt.format(scale * float(r[n])) if r["reference"] else "" for n in ("TurboLBM", "reference"))
             row = [text(xs[0], y, case, color=T["ink"], fontsize=18.5, weight="semibold", va="baseline"), text(xs[1], y, quantity, color=T["soft"], fontsize=17, va="baseline"), text(xs[2], y, value.replace("-", "−"), color=BLUE, fontsize=18.5, weight="semibold", ha="right", va="baseline"),
                    text(xs[3], y, reference.replace("-", "−"), color=T["ink"], fontsize=18.5, ha="right", va="baseline"), text(xs[4], y, (f"{e:+.2f} %" if r["reference"] else f"{e:.1f} % rms").replace("-", "−"), color=T["ink"], fontsize=18.5, ha="right", va="baseline"),
-                   text(xs[5], y, source, color=T["soft"], fontsize=15.5, va="baseline"), self.fig.add_artist(plt.Line2D([0.05, 0.965], [y - 0.0135] * 2, color=T["grid"], lw=1))]
+                   text(xs[5], y, source, color=T["soft"], fontsize=15.5, va="baseline"), self.fig.add_artist(plt.Line2D([0.05, 0.965], [y - 0.013] * 2, color=T["grid"], lw=1))]
             self.lines.append(row)
         self.end = text(0.05, 0.045, f"All {len(rows)} comparisons, the scripts and the data:  github.com/sadegh1068/TurboLBM", color=T["ink"], fontsize=19, va="baseline")
 
     def frame(self, s):
         for k, row in enumerate(self.lines):
             for t in row:
-                t.set_alpha(ease(s, 0.03 + 0.03 * k, 0.10 + 0.03 * k))
+                t.set_alpha(ease(s, 0.03 + 0.029 * k, 0.10 + 0.029 * k))
         self.end.set_alpha(ease(s, 0.6, 0.7))
         self.fig.canvas.draw()
         return np.asarray(self.fig.canvas.buffer_rgba())[..., :3]
 
 OVERVIEW = dict(cavity2d=("Lid-driven cavity", 0.9, 0.032, 0.105, 0.425), cavity3d=("Cubic cavity", 0.9, 0.032, 0.105, 0.425), step=("Backward-facing step", 0.9, 0.032, 0.395, 0.2588), cylinder_channel=("Cylinder in a channel", 0.7, 0.068, 0.525, 0.188),
-                cylinder_free=("Vortex street", 0.8, 0.08, 0.46, 0.228), cylinder_oscillating=("Oscillating cylinder", 0.72, 0.042, 0.105, 0.425), sphere_drag=("Sphere", 0.8, 0.265, 0.42, 0.25), dipole_wall=("Dipole and wall", 0.6, 0.152, 0.208, 0.305),
+                cylinder_refined=("Refined vortex street", 0.8, 0.09, 0.46, 0.228), cylinder_oscillating=("Oscillating cylinder", 0.72, 0.042, 0.105, 0.425), sphere_drag=("Sphere", 0.8, 0.265, 0.42, 0.25), dipole_wall=("Dipole and wall", 0.6, 0.152, 0.208, 0.305),
                 natural_convection=("Natural convection", 0.2, 0.032, 0.105, 0.425), rayleigh_benard=("Rayleigh–Bénard", 0.35, 0.18, 0.3275, 0.2998), taylor_green3d=("Taylor–Green vortex", 0.5, 0.032, 0.105, 0.425), channel180=("Turbulent channel", 0.8, 0.2, 0.4, 0.115),
                 rising_bubble=("Rising bubble", 0.8, 0.29, 0.34, 0.2475), rayleigh_taylor=("Rayleigh–Taylor", 0.8, 0.032, 0.15, 0.3535), capillary_wave=("Capillary wave", 0.12, 0.13, 0.38, 0.12), dam_break=("Dam break", 0.35, 0.513, 0.522, 0.18))
 
-WALL = dict(cavity2d=(61, 300, 816), cavity3d=(130, 230, 680), step=(61, 155, 900), cylinder_channel=(61, 155, 640), cylinder_free=(100, 160, 760), cylinder_oscillating=(61, 330, 816), sphere_drag=(300, 180, 800), dipole_wall=(61, 330, 816), natural_convection=(61, 151, 500),
+WALL = dict(cavity2d=(61, 300, 816), cavity3d=(130, 230, 680), step=(61, 155, 900), cylinder_channel=(61, 155, 640), cylinder_refined=(61, 151, 743), cylinder_oscillating=(61, 330, 816), sphere_drag=(300, 180, 800), dipole_wall=(61, 330, 816), natural_convection=(61, 151, 500),
             rayleigh_benard=(200, 214, 900), taylor_green3d=(61, 330, 816), channel180=(61, 153, 380), rising_bubble=(558, 330, 473), rayleigh_taylor=(61, 330, 678), capillary_wave=(61, 160, 430, 0.4), dam_break=(980, 215, 560, 0.5))
 
 class Wall:
-    """All rendered clips playing side by side behind the title; needs the MP4 files of every case in the output folder."""
+    """16 of the rendered clips playing side by side behind the title; needs their MP4 files in the output folder."""
     seconds = 8.0
 
     def __init__(self, folder):
         self.w, self.h, self.read = W // 4, H // 4, []
-        for k, make in enumerate(CLIPS):
-            path, (x, y, w, *begin) = Path(folder) / f"{k + 1:02d}_{make.__name__}.mp4", WALL[make.__name__]
+        for make in TILES:
+            path, (x, y, w, *begin) = Path(folder) / f"{CLIPS.index(make) + 1:02d}_{make.__name__}.mp4", WALL[make.__name__]
             cmd = ["ffmpeg", "-v", "quiet", "-ss", str(begin[0] if begin else 2.6), "-i", str(path), "-vf", f"crop={w}:{w * 9 // 16}:{x}:{y},scale={self.w}:{self.h}:flags=lanczos", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
             self.read.append(subprocess.Popen(cmd, stdout=subprocess.PIPE) if path.exists() else None)
         self.tiles = np.full((H, W, 3), np.array(matplotlib.colors.to_rgb(T["surface"])) * 255, dtype=np.float32)
-        self.title = self.layer([(0.5, 0.52, "TurboLBM", 100, "bold", "center"), (0.5, 0.425, "16 benchmarks against published data", 40, "normal", "center")])
-        self.names = self.layer([(0.008 + 0.25 * (k % 4), 0.765 - 0.25 * (k // 4), OVERVIEW[make.__name__][0], 17, "semibold", "left") for k, make in enumerate(CLIPS)], shade=True)
+        self.title = self.layer([(0.5, 0.52, "TurboLBM", 100, "bold", "center"), (0.5, 0.425, "17 benchmarks against published data", 40, "normal", "center")])
+        self.names = self.layer([(0.008 + 0.25 * (k % 4), 0.765 - 0.25 * (k // 4), OVERVIEW[make.__name__][0], 17, "semibold", "left") for k, make in enumerate(TILES)], shade=True)
         self.lines = np.ones((H, W, 1), dtype=np.float32)
         for k in range(1, 4):
             self.lines[k * self.h - 2:k * self.h + 2] = self.lines[:, k * self.w - 2:k * self.w + 2] = 0
@@ -1044,9 +1090,9 @@ def reel(folder, path, megabytes, seconds=2.9, speed=1.5):
     join([folder / "reel_wall.mp4", *parts, folder / f"{len(CLIPS) + 1:02d}_score.mp4"], path, megabytes)
 
 def overview(path):
-    """One image with a square detail of every page."""
+    """One image with a square detail of 16 pages."""
     fig, axes = plt.subplots(2, 8, figsize=(20, 5.9), dpi=100, gridspec_kw=dict(left=0.004, right=0.996, top=0.935, bottom=0.01, wspace=0.03, hspace=0.17))
-    for ax, make in zip(axes.flat, CLIPS):
+    for ax, make in zip(axes.flat, TILES):
         name, s, x, y, w = OVERVIEW[make.__name__]
         clip = make(1)
         im = clip.frame(s)
@@ -1070,7 +1116,7 @@ def main():
     ap.add_argument("--join", default="", help="join the rendered clips in --out (all, or those of --only in that order) to this film")
     ap.add_argument("--reel", default="", help="write a one-minute film of all rendered clips in --out to this file instead")
     ap.add_argument("--size", type=float, default=28.0, help="size of the joined film in MiB")
-    ap.add_argument("--overview", default="", help="write one image with a detail of every case to this file instead")
+    ap.add_argument("--overview", default="", help="write one image with details of 16 cases to this file instead")
     a = ap.parse_args()
     compare.RESULTS, compare.REFERENCE, FRAMES, RENDERS = Path(a.results), Path(a.reference), a.frames, a.renders
     Path(a.out).mkdir(parents=True, exist_ok=True)

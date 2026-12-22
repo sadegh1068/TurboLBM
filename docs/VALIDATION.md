@@ -1,6 +1,6 @@
 # Validation
 
-Sixteen flows with published reference data, from the lid-driven cavity to turbulent channel flow and a dam break. The scripts, the results (CSV) and the reference values with their origin are in [benchmarks/validation](../benchmarks/validation).
+Sixteen flows with published reference data, from the lid-driven cavity to turbulent channel flow and a dam break, and a test of grid refinement. The scripts, the results (CSV) and the reference values with their origin are in [benchmarks/validation](../benchmarks/validation).
 
 How to read the tables: "Difference" is (TurboLBM - reference) / reference. A row without values is an rms difference along a curve, in per cent of the scale of that curve. Published values have errors of their own; where two sources disagree, the text says so. All results here come from the runs in `benchmarks/validation/results/`, made on an NVIDIA GeForce RTX 5050 and a Quadro RTX 4000.
 
@@ -22,6 +22,7 @@ How to read the tables: "Difference" is (TurboLBM - reference) / reference. A ro
 | 14 | [Rayleigh-Taylor instability](#14-rayleigh-taylor-instability) | phase-field model, growth of an interface instability |
 | 15 | [Capillary wave](#15-capillary-wave) | phase-field model, surface tension |
 | 16 | [Dam break](#16-dam-break) | free-surface model |
+| 17 | [Grid refinement](#17-grid-refinement) | nested refined patches with a curved wall inside |
 
 ## 1. Lid-driven cavity, 2D
 
@@ -134,7 +135,9 @@ The reference is the file `spectral_Re1600_512.gdiag`, a 512^3 pseudo-spectral c
 
 ![Mean velocity, fluctuations, shear stress](images/validation/channel180.png)
 
-Direct numerical simulation of the flow between two plates at a friction Reynolds number of 178, D3Q27 with cumulant collision, 180 cells between the walls, no turbulence model. The box is 6.28 x 2 x 3.14 half-heights; the reference used a box twice as long and a third wider.
+Direct numerical simulation of the flow between two plates at a friction Reynolds number of 178, D3Q27 with cumulant collision, 180 cells between the walls, no turbulence model. The box is 6.28 x 2 x 3.14 half-heights; the reference used a box twice as long and a third wider. The statistics cover 14 h / u_tau after a start-up of 8.
+
+The mean velocity is up to 3 % too high in the outer layer and the peak of the streamwise fluctuation 7 % too high. The other fluctuations and the shear stress lie within 3 %. We did not test whether the shorter box, the grid or the collision operator causes this.
 
 <!-- table: Turbulent channel -->
 <!-- end -->
@@ -183,5 +186,14 @@ A water column collapses on a dry floor. Free-surface model, D3Q19, 160 cells pe
 Two deviations are visible. The water near the back wall drains too slowly at late times, so the column is up to 19 % too high at the last measured points. The surface also develops small steps after about two time units, which are numerical.
 
 <!-- table: Dam break -->
+<!-- end -->
+
+## 17. Grid refinement
+
+![Vorticity with the grid of three levels, lift and drag on three grids, cell updates](images/validation/cylinder_refined.png)
+
+The vortex street of case 5 at Re = 100 on three grids: a uniform coarse grid with 10 cells per diameter, the same grid with two nested 2:1 patches (20 and 40 cells per diameter, the cylinder inside the inner one), and a uniform grid with 40 cells per diameter. D2Q9 with regularised collision and interpolated bounce-back, box of 60 x 50 diameters. The free stream is prescribed on all four sides, because velocity inlets and pressure outlets cannot be combined with refinement yet.
+
+<!-- table: Grid refinement -->
 <!-- end -->
 

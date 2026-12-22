@@ -3,6 +3,7 @@ import cmocean
 import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.collections import LineCollection
 from matplotlib.colors import LinearSegmentedColormap, to_rgb
 from scipy.ndimage import map_coordinates
 
@@ -56,6 +57,29 @@ def rim(f, extent, centre=(0.0, 0.0), r=0.60):
     k = (d < r) & (d > 1e-9)
     f[i[k], j[k]] = map_coordinates(f, (ci + x[k] / d[k] * r / dx, cj + y[k] / d[k] * r / dy), order=1)
     return f
+
+class Levels:
+    """Field on nested refined patches with the grid of every level on top: `every` = 1 draws all cells, 10 every tenth line. Lengths in cylinder diameters from the cylinder centre."""
+
+    def __init__(self, ax, z, cmap, lo, hi, every, ink, alpha=0.4, lw=0.5, frame=1.8):
+        self.box, self.im = [], []
+        D, c = float(z["D"]), (float(z["cx"]), float(z["cy"]))
+        for k, (dx, o) in enumerate(zip(z["dx"], z["origin"])):
+            n, x = z[f"w{k}"].shape[1:], [(o[i] - 0.5 * dx - c[i]) / D for i in (0, 1)]
+            h = float(dx) / D
+            e = (x[0], x[0] + n[0] * h, x[1], x[1] + n[1] * h)
+            self.box.append(e)
+            self.im.append(field(ax, np.zeros(n), e, cmap, lo, hi, zorder=1 + k))
+            v, w = (x[i] + h * np.arange(0, n[i] + 1, every) for i in (0, 1))
+            lines = [((a, e[2]), (a, e[3])) for a in v] + [((e[0], b), (e[1], b)) for b in w]
+            ax.add_collection(LineCollection(lines, colors=ink, linewidths=lw, alpha=alpha, zorder=1.3 + k))
+            if k:
+                ax.add_patch(plt.Rectangle((e[0], e[2]), e[1] - e[0], e[3] - e[2], fill=False, ec=ink, lw=frame, zorder=1.6 + k))
+
+    def show(self, z, j):
+        for k, im in enumerate(self.im):
+            w = z[f"w{k}"][j].astype(np.float32) if k + 1 < len(self.im) else rim(z[f"w{k}"][j], self.box[k])
+            im.set_data(w.T)
 
 def bar(fig, im, ax, label, t, **kw):
     kw = {**dict(shrink=0.62, aspect=28, pad=0.02), **kw}

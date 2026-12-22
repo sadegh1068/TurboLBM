@@ -9,7 +9,7 @@ import numpy as np
 
 import compare
 from compare import RT_SOURCES, pick, ref, res, shifted_time
-from look import SPEED, THERMAL, bar, diverging, field, marks, picture_on, rim, use
+from look import SPEED, THERMAL, Levels, bar, diverging, field, marks, picture_on, rim, use
 
 FRAMES = RENDERS = None
 
@@ -536,17 +536,18 @@ def sphere_drag(t):
     return whole
 
 def channel180(t):
-    fig = plt.figure(figsize=(13.2, 7.2), layout="constrained")
-    g = fig.add_gridspec(2, 3, height_ratios=[1, 1.25])
     z = snap("channel180")
-    ax = fig.add_subplot(g[0, :])
+    fig = plt.figure(figsize=(13.2, 7.6 if z is not None else 4.2), layout="constrained")
+    top, low = fig.subfigures(2, 1, height_ratios=[1, 1.12]) if z is not None else (None, fig)
     if z is not None:
-        s, h = z["side"][-1].astype(np.float32), float(z["h"])
-        im = field(ax, s, (0, s.shape[0] / h, 0, 2), SPEED if t["name"] == "dark" else SPEED.reversed(), 0, 20)
-        ax.set_title("Streamwise velocity in a plane normal to the walls")
-        bar(fig, im, ax, r"$u\,/\,u_\tau$", t, shrink=0.9)
+        h, axes = float(z["h"]), top.subplots(1, 2)
+        for ax, q, height, title in ((axes[0], "side", 2.0, "Streamwise velocity between the walls"), (axes[1], "wall", np.pi, r"Streamwise velocity in the plane $y^+$ = 15")):
+            s = z[q][-1].astype(np.float32)
+            im = field(ax, s, (0, s.shape[0] / h, 0, height), SPEED if t["name"] == "dark" else SPEED.reversed(), 0, 21)
+            ax.set_title(title)
+        bar(top, im, list(axes), r"$u\,/\,u_\tau$", t, shrink=0.8)
     d, r = res("channel180"), ref("channel180_dns")
-    a, b, c = (fig.add_subplot(g[1, k]) for k in range(3))
+    a, b, c = low.subplots(1, 3)
     s = np.unique(np.searchsorted(r["yplus"], np.geomspace(0.8, 178, 26)).clip(0, len(r["yplus"]) - 1))
     a.semilogx(d["y_plus"], d["U_plus"], color=t["series"][0], label="TurboLBM")
     a.plot(r["yplus"][s], r["Uplus"][s], **marks(t, 0, 4.4), label="Moser, Kim and Mansour 1999")
@@ -563,8 +564,42 @@ def channel180(t):
     b.legend(loc="upper right")
     return fig
 
+def cylinder_refined(t):
+    fig = plt.figure(figsize=(13.2, 8.6), layout="constrained")
+    top, low = fig.subfigures(2, 1, height_ratios=[1, 0.62])
+    z, d = snap("cylinder_refined"), res("cylinder_refined")
+    a, b = top.subplots(1, 2, gridspec_kw=dict(width_ratios=[1.62, 1]))
+    if z is not None:
+        for ax, every, x, y, title in ((a, 10, (-4.5, 17.5), (-6.8, 6.8), "Vorticity and grid, every tenth line drawn"), (b, 1, (-3.6, 0.8), (-2.2, 2.2), "The three levels at the cylinder, every cell drawn")):
+            g = Levels(ax, z, diverging(t), -2.2, 2.2, every, t["ink"], alpha=0.28, lw=0.4, frame=1.4)
+            g.show(z, -1)
+            ax.add_patch(plt.Circle((0, 0), 0.5, color=t["body"], lw=0, zorder=9))
+            ax.set(xlim=x, ylim=y, title=title)
+        bar(top, g.im[0], [a, b], r"$\omega D\,/\,U$", t, shrink=0.8)
+    axes = low.subplots(1, 3)
+    grids = (("uniform coarse", "uniform, 10 cells per diameter"), ("uniform fine", "uniform, 40 cells"), ("refined", "refined, 10 to 40 cells"))
+    style = (dict(color=t["series"][1], lw=1.6), dict(color=t["ink"], lw=1.2, ls="--", zorder=5), dict(color=t["series"][0], lw=2.6))
+    for q, ax, title in (("cL", axes[0], "Lift coefficient"), ("cD", axes[1], "Drag coefficient")):
+        for (g, n), s in zip(grids, style):
+            h = res(f"cylinder_refined_{g.replace(' ', '_')}_history")
+            k = h["t_U_over_D"] < 20
+            ax.plot(h["t_U_over_D"][k], h[q][k], label=n, **s)
+        ax.set(xlabel=r"$t\,U\,/\,D$", title=title, xlim=(0, 20))
+    lo, hi = axes[0].get_ylim()
+    axes[0].set_ylim(lo, hi + 0.42 * (hi - lo))
+    axes[0].legend(loc="upper left")
+    ax, n = axes[2], [pick(d, "updates_per_coarse_step", grid=g) / 1e6 for g, _ in grids]
+    ax.barh(range(3), n, color=[t["series"][1], t["soft"], t["series"][0]], height=0.55)
+    ax.invert_yaxis()
+    for k, v in enumerate(n):
+        ax.text(v * 1.12, k, f"{v:.2g} million" if v < 10 else f"{v:.0f} million", va="center", color=t["ink"])
+    ax.set_yticks(range(3), ["uniform\ncoarse", "uniform\nfine", "refined"])
+    ax.set(xscale="log", xlim=(0.1, 250), title="Cell updates per time step of the coarse grid")
+    ax.grid(axis="y", visible=False)
+    return fig
+
 CASES = (cavity2d, step, cylinder_channel, cylinder_free, cylinder_oscillating, dipole_wall, natural_convection, rayleigh_benard, cavity3d, sphere_drag, taylor_green3d, channel180,
-         rising_bubble, rayleigh_taylor, dam_break, capillary_wave)
+         rising_bubble, rayleigh_taylor, dam_break, capillary_wave, cylinder_refined)
 
 def main():
     global FRAMES, RENDERS

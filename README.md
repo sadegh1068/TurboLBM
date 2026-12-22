@@ -175,7 +175,7 @@ python benchmarks\speed.py --device gpu --lattices D3Q19,D3Q27 --sizes3d 256 --s
 
 The cavity fields at Re = 100 and 1000 show the primary vortex and the two corner eddies; the vorticity is clipped at 16 lid velocities per cavity width.
 
-**Validation.** 16 standard cases are compared with published data: cavities, a backward-facing step, cylinders and a sphere, vortices at a wall, natural and Rayleigh-Benard convection, the Taylor-Green vortex, turbulent channel flow, bubbles, waves, a Rayleigh-Taylor instability and a dam break. [docs/VALIDATION.md](docs/VALIDATION.md) has the figures, the deviations, the sources and the commands; the scripts and reference data are in `benchmarks/validation/`.
+**Validation.** 16 standard cases are compared with published data: cavities, a backward-facing step, cylinders and a sphere, vortices at a wall, natural and Rayleigh-Benard convection, the Taylor-Green vortex, turbulent channel flow, bubbles, waves, a Rayleigh-Taylor instability and a dam break. A 17th case compares nested refined patches with a uniform fine grid. [docs/VALIDATION.md](docs/VALIDATION.md) has the figures, the deviations, the sources and the commands; the scripts and reference data are in `benchmarks/validation/`.
 
 **Fields.** Flow past a sphere at Re = 300 (diameter 32 cells, TRT collision, box of 12 x 7.5 x 7.5 diameters), Q-criterion surface coloured by velocity magnitude at one instant of the periodic wake. The wake sheds with a Strouhal number of 0.136 and a mean drag coefficient of 0.709; the lateral force has a steady one-sided part and an oscillation of 0.04 peak to peak (`docs/images/sphere_force.png`).
 

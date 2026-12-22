@@ -126,6 +126,18 @@ def cylinder_free(t):
         if np.isfinite(d["St"][i]):
             t.add("Free cylinder", f"Re {Re:g}: St", d["St"][i], float(np.interp(Re, *w)), "Williamson 1989 (experiment)")
 
+def cylinder_refined(t):
+    d, r = res("cylinder_refined"), ref("cylinder_free")
+    if d is None:
+        return
+    p = {q: pick(r, c, source="Park1998", Re=100.0) for q, c in (("cD_mean", "Cd_mean"), ("cL_rms", "Cl_rms_derived"))}
+    p["St"] = float(np.interp(100.0, *williamson(r)))
+    for q, n in (("cD_mean", "cD"), ("cL_rms", "cL rms"), ("St", "St")):
+        v = pick(d, q, grid="refined")
+        t.add("Grid refinement", f"refined grid: {n}", v, p[q], "Williamson 1989 (experiment)" if q == "St" else "Park et al. 1998")
+        t.add("Grid refinement", f"refined against uniform fine: {n}", v, pick(d, q, grid="uniform fine"), "uniform fine grid")
+        t.add("Grid refinement", f"uniform coarse against uniform fine: {n}", pick(d, q, grid="uniform coarse"), pick(d, q, grid="uniform fine"), "uniform fine grid")
+
 def oscillating_profiles():
     """Velocity profiles of the oscillating cylinder without the cells inside the body."""
     p = res("cylinder_oscillating_profiles")
@@ -290,7 +302,7 @@ def rayleigh_taylor(t):
                 t.rms("Rayleigh-Taylor", f"{case}: rms of the {front} front (in W)", rms(d["t_sqrt_At_g_over_W"], d[col] - 2, r["t_sqrt_At_g_over_d"][k], r["position"][k]), 1.0, name)
 
 CASES = (cavity2d, cavity3d, step, cylinder_channel, cylinder_free, cylinder_oscillating, sphere_drag, dipole_wall, natural_convection, rayleigh_benard,
-         taylor_green3d, channel180, rising_bubble, rayleigh_taylor, dam_break, capillary_wave)
+         taylor_green3d, channel180, rising_bubble, rayleigh_taylor, dam_break, capillary_wave, cylinder_refined)
 
 def fill_page(path, rows):
     """Writes the comparison tables into a Markdown page."""
