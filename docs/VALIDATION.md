@@ -125,6 +125,8 @@ The weak roll starts at 1 % of the temperature difference. With 0.1 % and 128 ce
 
 A smooth vortex at Re = 1600 breaks down into turbulence and decays. D3Q27 with cumulant collision, no turbulence model, 128^3, 256^3 and 384^3 cells. The dissipation rate is the measured decay of the kinetic energy. The enstrophy needs the smallest scales and therefore converges more slowly than the dissipation.
 
+The reference is the file `spectral_Re1600_512.gdiag`, a 512^3 pseudo-spectral computation that is passed on as data of the International Workshop on High-Order CFD Methods (case C3.5). We found no workshop document that names its authors. Van Rees et al. (2011) describe a computation with the same method and resolution.
+
 <!-- table: Taylor-Green vortex 3D -->
 <!-- end -->
 

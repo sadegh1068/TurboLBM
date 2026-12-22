@@ -834,10 +834,11 @@ def picture(ax, folder):
 def taylor_green3d(number):
     done = [N for N in (128, 256, 384) if res(f"taylor_green3d_n{N}")]
     r = ref("tgv1600_dissipation")
-    c = Clip(number, "Taylor–Green vortex", "Re = 1600,  D3Q27 cumulant,  film: Q-criterion at 256³,  brighter = stronger vorticity", "pseudo-spectral data, 512³ (Int. Workshop on High-Order CFD Methods, case C3.5);  van Rees et al., J. Comput. Phys. 230 (2011)", "")
+    c = Clip(number, "Taylor–Green vortex", "Re = 1600,  D3Q27 cumulant,  film: Q-criterion at 256³,  brighter = stronger vorticity", "pseudo-spectral data, 512³ (Int. Workshop on High-Order CFD Methods, case C3.5);  see also van Rees et al., J. Comput. Phys. 230 (2011)", "")
     d = res(f"taylor_green3d_n{done[-1]}")
     peak = d["dissipation"].max(), r["dissipation_minus_dEdt"].max()
-    c.result.set_text(f"at {done[-1]}³ cells: peak dissipation {100 * (peak[0] / peak[1] - 1):+.1f} %,  peak enstrophy {100 * (np.nanmax(d['enstrophy']) / r['enstrophy'].max() - 1):+.1f} %".replace("-", "−"))
+    rms = np.sqrt(np.mean((np.interp(r["t"], d["t"], d["dissipation"]) - r["dissipation_minus_dEdt"])[r["t"] <= d["t"][-1]] ** 2)) / peak[1]
+    c.result.set_text(f"at {done[-1]}³ cells: peak dissipation {100 * (peak[0] / peak[1] - 1):+.2f} %,  whole curve {100 * rms:.1f} % rms,  peak enstrophy {100 * (np.nanmax(d['enstrophy']) / r['enstrophy'].max() - 1):+.1f} %".replace("-", "−"))
     ax = c.image(0.032, 0.105, 0.425, 0.7556)
     show, end = picture(ax, "taylor_green3d"), 15.0
     ax.set(xlim=(0, 1), ylim=(0, 1))
