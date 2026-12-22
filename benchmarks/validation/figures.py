@@ -488,7 +488,15 @@ def taylor_green3d(t):
     return fig
 
 def sphere_drag(t):
-    fig = plt.figure(figsize=(13.2, 5.4), layout="constrained")
+    wake = Path(RENDERS or ".") / "sphere_drag" / "0240.png"
+    wake = wake if RENDERS and wake.exists() else None
+    whole = plt.figure(figsize=(13.2, 9.0 if wake else 5.4), layout="constrained")
+    top, fig = whole.subfigures(2, 1, height_ratios=[0.62, 1]) if wake else (None, whole)
+    if wake:
+        ax = top.subplots()
+        ax.imshow(plt.imread(wake)[..., :3])
+        ax.set_axis_off()
+        ax.set_title("Re = 300: Q-criterion, coloured by the streamwise vorticity")
     g, images = fig.add_gridspec(2, 3, height_ratios=[1, 1.25]), []
     for k, Re in enumerate((50, 200, 300)):
         ax, z = fig.add_subplot(g[0, k]), snap(f"sphere_plane_re{Re}")
@@ -525,7 +533,7 @@ def sphere_drag(t):
                 ax.plot(x, 24 / x * (1 + 0.15 * x ** 0.687), color=t["soft"], ls="--", lw=1.2, label="Schiller and Naumann 1933")
             ax.set(xlabel="Re", ylabel=yl, title=ti)
         ax.legend(loc="upper right" if k == 0 else "lower right")
-    return fig
+    return whole
 
 def channel180(t):
     fig = plt.figure(figsize=(13.2, 7.2), layout="constrained")

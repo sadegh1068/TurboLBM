@@ -978,6 +978,25 @@ class Score:
         self.fig.canvas.draw()
         return np.asarray(self.fig.canvas.buffer_rgba())[..., :3]
 
+OVERVIEW = dict(cavity2d=("Lid-driven cavity", 0.9, 0.032, 0.105, 0.425), cavity3d=("Cubic cavity", 0.9, 0.032, 0.105, 0.425), step=("Backward-facing step", 0.9, 0.032, 0.395, 0.2588), cylinder_channel=("Cylinder in a channel", 0.7, 0.068, 0.525, 0.188),
+                cylinder_free=("Vortex street", 0.8, 0.08, 0.46, 0.228), cylinder_oscillating=("Oscillating cylinder", 0.72, 0.042, 0.105, 0.425), sphere_drag=("Sphere", 0.8, 0.265, 0.42, 0.25), dipole_wall=("Dipole and wall", 0.6, 0.152, 0.208, 0.305),
+                natural_convection=("Natural convection", 0.2, 0.032, 0.105, 0.425), rayleigh_benard=("Rayleigh–Bénard", 0.35, 0.18, 0.3275, 0.2998), taylor_green3d=("Taylor–Green vortex", 0.5, 0.032, 0.105, 0.425), channel180=("Turbulent channel", 0.8, 0.2, 0.4, 0.115),
+                rising_bubble=("Rising bubble", 0.8, 0.29, 0.34, 0.2475), rayleigh_taylor=("Rayleigh–Taylor", 0.8, 0.032, 0.15, 0.3535), capillary_wave=("Capillary wave", 0.12, 0.13, 0.38, 0.12), dam_break=("Dam break", 0.35, 0.513, 0.522, 0.18))
+
+def overview(path):
+    """One image with a square detail of every page."""
+    fig, axes = plt.subplots(2, 8, figsize=(20, 5.9), dpi=100, gridspec_kw=dict(left=0.004, right=0.996, top=0.935, bottom=0.01, wspace=0.03, hspace=0.17))
+    for ax, make in zip(axes.flat, CLIPS):
+        name, s, x, y, w = OVERVIEW[make.__name__]
+        clip = make(1)
+        im = clip.frame(s)
+        x0, x1, y0, y1 = int(x * W), int((x + w) * W), int(H - (y * H + w * W)), int(H - y * H)
+        ax.imshow(im[max(0, y0):y1, x0:x1], interpolation="antialiased")
+        ax.set_axis_off()
+        ax.set_title(name, fontsize=17, loc="left", pad=7)
+        plt.close(clip.fig)
+    fig.savefig(path, dpi=100)
+
 def main():
     global FRAMES, RENDERS
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -990,11 +1009,14 @@ def main():
     ap.add_argument("--still", type=float, default=None, help="write one PNG at this point of the clip (0 to 1) instead of the video")
     ap.add_argument("--join", default="", help="join the rendered clips in --out (all, or those of --only in that order) to this film")
     ap.add_argument("--size", type=float, default=28.0, help="size of the joined film in MiB")
+    ap.add_argument("--overview", default="", help="write one image with a detail of every case to this file instead")
     a = ap.parse_args()
     compare.RESULTS, compare.REFERENCE, FRAMES, RENDERS = Path(a.results), Path(a.reference), a.frames, a.renders
     Path(a.out).mkdir(parents=True, exist_ok=True)
     use(DARK, 16)
     matplotlib.rcParams.update({"axes.titlesize": 18, "axes.titlepad": 11, "legend.fontsize": 16, "xtick.labelsize": 15.5, "ytick.labelsize": 15.5, "axes.labelsize": 17, "axes.linewidth": 1.1, "grid.linewidth": 1.0})
+    if a.overview:
+        return overview(a.overview)
     pages = [(0, "title", lambda _: Title())] + [(i + 1, f.__name__, f) for i, f in enumerate(CLIPS)] + [(len(CLIPS) + 1, "score", lambda _: Score())]
     if a.join:
         order = a.only.split(",") if a.only else [name for _, name, _ in pages]
