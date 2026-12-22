@@ -55,7 +55,7 @@ class Table:
 
     def add(self, case, quantity, value, reference, source, scale=None):
         if np.isfinite(value) and np.isfinite(reference):
-            self.rows.append([case, quantity, value, reference, 100 * (value - reference) / abs(scale or reference), source])
+            self.rows.append([case, quantity, value, reference, 100 * (value - reference) / (scale or reference), source])
 
     def rms(self, case, quantity, error, scale, source):
         """An rms difference, given as a percentage of a scale; there is no reference value."""
