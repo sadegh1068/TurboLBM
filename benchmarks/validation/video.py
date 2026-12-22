@@ -1106,11 +1106,12 @@ class Wall:
 
 def caption(number, path):
     """Footer of a page of the short film: the line of the closing table for this case, in large type."""
-    (_, quantity, _, _, fmt, source), (row, _) = SCORE[number], score_rows()[1][number]
+    (_, quantity, _, _, fmt, source), (row, most) = SCORE[number], score_rows()[1][number]
     value, reference, e = score_text(row, fmt)
     fig = plt.figure(figsize=(W / 100, 0.88), dpi=100)
-    fig.text(0.032, 0.36, quantity, color=T["soft"], fontsize=27, va="baseline")
-    fig.text(0.968, 0.36, f"{value}   reference {reference}   {e}" if value else f"{e} from {source}", color=T["ink"], fontsize=30, weight="semibold", ha="right", va="baseline")
+    fig.text(0.032, 0.50, quantity, color=T["soft"], fontsize=27, va="baseline")
+    fig.text(0.968, 0.10, f"largest deviation in this case: {abs(most):.1f} %", color=ORANGE, fontsize=18, ha="right", va="baseline")
+    fig.text(0.968, 0.50, f"{value}   reference {reference}   {e}" if value else f"{e} from {source}", color=T["ink"], fontsize=30, weight="semibold", ha="right", va="baseline")
     fig.savefig(path, dpi=100)
     plt.close(fig)
 

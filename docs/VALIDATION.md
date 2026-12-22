@@ -339,7 +339,7 @@ The mean velocity is 3 % too high at the centre line and up to 5 % too high betw
 
 The two test cases of Hysing et al.: density and viscosity ratio 10 (case 1), density ratio 1000 and viscosity ratio 100 (case 2). Phase-field model, D2Q9, 512 cells per channel width. In case 2 the three reference codes no longer agree with each other after t = 1.75, when thin filaments form; the table compares with their mean.
 
-Case 2 is not yet independent of the grid. The rise velocity is below all three codes throughout, by 1 to 2 % at the first peak and by 7 to 11 % at t = 3; it was 0.176, 0.184 and 0.192 with 128, 256 and 512 cells per width. A run with 1024 cells stops in the first steps, because the velocity jumps in single gas cells next to the interface. The cause is open. The shape agrees better: the circularity is within 0.01 of the range of the codes.
+Case 2 is not yet independent of the grid. The rise velocity is below all three codes throughout, by 1 to 2 % at the first peak and by 7 to 11 % at t = 3; it was 0.176, 0.184 and 0.192 with 128, 256 and 512 cells per width. A run with 1024 cells stops in the first steps, because the velocity jumps in single gas cells next to the interface. The cause is open; in a short test on 768 cells the same happened with an interface 4 cells wide and not with 6. The shape agrees better: the circularity is within 0.01 of the range of the codes.
 
 Gravity is raised smoothly at the start to avoid sound waves. The curves therefore begin shortly after zero, and time zero is the mean of the ramp. It is not adjusted to the references.
 
