@@ -58,7 +58,7 @@ def run(lb, a, Re):
     return r
 
 def main():
-    lb, a = setup(__doc__, re="20,50,100,150,200,250,300", d=32, u=0.05, box="14,10", sphere_x=4.0, time=60.0, time_unsteady=220.0, storage="f32", film="")
+    lb, a = setup(__doc__, re="20,50,100,150,200,300", d=32, u=0.05, box="14,10", sphere_x=4.0, time=60.0, time_unsteady=220.0, storage="f32", film="")
     if a.quick:
         a.re, a.d, a.box, a.time, a.sphere_x = "50", 8, "8,6", 20.0, 2.5
     rows = []

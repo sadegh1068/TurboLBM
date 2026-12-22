@@ -183,9 +183,11 @@ def natural_convection(t):
 def rayleigh_benard(t):
     d, r = res("rayleigh_benard"), ref("clever1974_nu")
     if d is not None:
-        c = res("rayleigh_benard_onset")
+        c, o = res("rayleigh_benard_critical"), res("rayleigh_benard_onset")
         if c:
             t.add("Rayleigh-Benard", "critical Rayleigh number", float(c["value"][0]), 1707.762, "linear theory (Chandrasekhar 1961)")
+            for Ra in (1500, 1600, 1800, 1900, 2000):
+                t.add("Rayleigh-Benard", f"Ra {Ra}: growth rate", pick(o, "growth_rate", Ra=Ra), pick(o, "linear_theory", Ra=Ra), "linear theory, eigenvalue solver in rayleigh_benard.py")
         for i, Ra in enumerate(d["Ra"]):
             t.add("Rayleigh-Benard", f"Ra {Ra:g}: Nu", d["Nu"][i], pick(r, "a3.117_Pr0.71", Ra=Ra), "Clever and Busse 1974")
     d = res("rayleigh_benard_turbulent")
@@ -214,6 +216,8 @@ def sphere_drag(t):
         for q, name in (("cD", "Cd" if Re < 300 else "Cd_mean"), ("bubble_length_over_D", "separation_length_xs_over_D"), ("St", "Strouhal")):
             if name != "separation_length_xs_over_D" or Re > 20:
                 t.add("Sphere", f"Re {Re:g}: {q}", d[q][i], pick(r, "value", quantity=name, Re=Re), "Johnson and Patel 1999")
+        if Re == 300:
+            t.add("Sphere", "Re 300: mean_lift", d["mean_lift"][i], -pick(r, "value", quantity="CL_mean", Re=Re), "Johnson and Patel 1999")
 
 def channel180(t):
     d, r = res("channel180"), ref("channel180_dns")

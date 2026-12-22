@@ -81,7 +81,7 @@ A cylinder moves back and forth in fluid at rest, Re = 100 and Keulegan-Carpente
 
 ![Drag, wake length and side force](images/validation/sphere_drag.png)
 
-Sphere in a uniform stream, D3Q19 with TRT collision and interpolated bounce-back, box of 14 x 10 x 10 diameters. 24 cells per diameter up to Re = 250 and 32 at Re = 300, where the wake sheds hairpin vortices. The reference values below Re = 300 were read from a plot with an error of 0.02 in the drag coefficient.
+Sphere in a uniform stream, D3Q19 with TRT collision and interpolated bounce-back, box of 14 x 10 x 10 diameters. 24 cells per diameter up to Re = 200 and 32 at Re = 300, where the wake sheds hairpin vortices. The reference values below Re = 300 were read from a plot with an error of 0.02 in the drag coefficient, which is 1 to 2.5 % of its value.
 
 <!-- table: Sphere -->
 <!-- end -->
@@ -110,7 +110,11 @@ Air (Pr = 0.71) in a square cavity with a hot and a cold side wall, Ra = 10^3 to
 
 ![Temperature, Nusselt number](images/validation/rayleigh_benard.png)
 
-Fluid heated from below between two no-slip plates, periodic to the sides, two-dimensional. The critical Rayleigh number is where the growth rate of small disturbances changes sign. The steady rolls are compared with Clever and Busse, and the turbulent runs with the fixed-temperature simulations of Johnston and Doering (Pr = 1, width 2), whose Nusselt numbers were read from a plot.
+Fluid heated from below between two no-slip plates, periodic to the sides, two-dimensional. The growth rate of a weak roll is compared with linear theory, and its change of sign gives the critical Rayleigh number. The steady rolls are compared with Clever and Busse, and the turbulent runs with the fixed-temperature simulations of Johnston and Doering (Pr = 1, width 2), whose Nusselt numbers were read from a plot.
+
+The Nusselt number of the rolls falls behind the reference at high Rayleigh numbers, by 2 % at Ra = 50000. It is 4.17 with 64 cells and 4.16 with 128 cells between the plates, so the grid does not explain the difference.
+
+The weak roll starts at 1 % of the temperature difference. With 0.1 % and 128 cells the change per step is smaller than the rounding of 32-bit numbers near the critical point, and the roll neither grows nor decays.
 
 <!-- table: Rayleigh-Benard -->
 <!-- end -->

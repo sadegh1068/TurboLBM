@@ -504,8 +504,9 @@ def natural_convection(number):
 
 def rayleigh_benard(number):
     c = Clip(number, "Rayleigh–Bénard convection", "onset, steady rolls and 2D turbulence at Ra = 10⁸ (film, 1536 × 768 cells),  D2Q9 + D2Q5", "linear theory;  Clever & Busse, J. Fluid Mech. 65 (1974);  Johnston & Doering, Phys. Rev. Lett. 102 (2009)", "")
-    o, d, r, h, j = res("rayleigh_benard_onset"), res("rayleigh_benard"), ref("clever1974_nu"), res("rayleigh_benard_ra1e+08_history"), ref("johnston2009")
-    c.result.set_text(f"critical Rayleigh number {float(o['value'][0]):.1f},  theory 1707.8")
+    o, d, r, h, j = res("rayleigh_benard_critical"), res("rayleigh_benard"), ref("clever1974_nu"), res("rayleigh_benard_ra1e+08_history"), ref("johnston2009")
+    e = max(abs(d["Nu"][i] / pick(r, "a3.117_Pr0.71", Ra=x) - 1) for i, x in enumerate(d["Ra"]) if x in r["Ra"])
+    c.result.set_text(f"critical Rayleigh number {float(o['value'][0]):.1f} (theory: 1707.8);  Nusselt number of the rolls within {100 * e:.1f} %")
     z = load("rb_turb_ra1e+08")
     c.key(THERMAL, r"temperature $(T - T_0)/\Delta T$", "−0.38", "0.38")
     t, F = z["t"], z["T"]
@@ -522,15 +523,17 @@ def rayleigh_benard(number):
     nu.axhline(v, color="#ffffff", lw=1.6, ls="--", label=f"Johnston & Doering, long-time mean {v:.1f}")
     nu.legend(loc="upper right", ncol=2)
     a = c.axes(0.705, 0.545, 0.26, 0.28, xlabel="Ra", title=r"Onset: growth rate $\sigma H^2/\alpha$", xlim=(1450, 2050))
-    k = (d["Ra"] > 1400) & (d["Ra"] < 2100)
-    x, y = d["Ra"][k], d["growth_rate_alpha_over_H2"][k]
+    g = res("rayleigh_benard_onset")
+    x, y = g["Ra"], g["growth_rate"]
     a.axhline(0, color=T["soft"], lw=1)
-    a.axvline(1707.762, color="#ffffff", lw=1.6, ls="--", label="theory, 1707.8")
-    a.set_ylim(min(y) * 1.15, max(y) * 1.15)
-    l1, = a.plot([], [], color=BLUE, lw=3, marker="o", ms=8, label="TurboLBM")
-    a.legend(loc="upper left")
-    b = c.axes(0.705, 0.145, 0.26, 0.29, xlabel="Ra", title="Nusselt number of steady rolls", xlim=(1300, 6e4), ylim=(0.8, 4.8))
+    a.plot(x, g["linear_theory"], color="#ffffff", lw=1.6, ls="--", label="linear theory")
+    a.set_ylim(-1.8, 2.2)
+    l1, = a.plot([], [], color=BLUE, lw=0, marker="o", ms=10, label="TurboLBM")
+    a.legend(loc="lower right")
+    b = c.axes(0.705, 0.145, 0.26, 0.29, xlabel="Ra", title="Nusselt number of steady rolls", xlim=(1700, 6e4), ylim=(0.8, 4.8))
     b.set_xscale("log")
+    b.set_xticks([2e3, 5e3, 1e4, 2e4, 5e4], ["2000", "5000", "10⁴", "2 × 10⁴", "5 × 10⁴"])
+    b.xaxis.minorticks_off()
     b.plot(r["Ra"], r["a3.117_Pr0.71"], **marks(T, 0, 9), label="Clever & Busse 1974")
     l2, = b.plot([], [], color=BLUE, lw=3.2, label="TurboLBM")
     b.legend(loc="upper left")
@@ -542,7 +545,7 @@ def rayleigh_benard(number):
         tick(t[i])
         run(t[i])
         p1(1450 + 650 * ease(s, 0.05, 0.45))
-        p2(1300 * 50 ** ease(s, 0.3, 0.8))
+        p2(1700 * 40 ** ease(s, 0.3, 0.8))
     c.draw.append(f)
     return c
 
