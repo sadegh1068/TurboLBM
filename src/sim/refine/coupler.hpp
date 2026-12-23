@@ -60,6 +60,11 @@ struct CouplerSpec {
     double tauT_f = 1.0;
     double T_ref = 0.0;
     bool g_neq_unscaled = false;
+
+    bool moving_wall = false;
+    model::Elem u_elem_c = model::Elem::f32;
+    std::uint32_t kind_moving_wall_c = 0;
+    std::uint32_t moving_adj_mask_c = 0, moving_adj_set_c = 0;
 };
 
 std::string generate_coupler_source(const CouplerSpec& sp, std::size_t snap_count);
@@ -86,7 +91,8 @@ public:
         backend::Deps deps = {},
         backend::Buffer* nut_c = nullptr,
         backend::Buffer* g_c = nullptr,
-        std::uint32_t parity_g_c = 0);
+        std::uint32_t parity_g_c = 0,
+        backend::Buffer* u_c = nullptr);
 
     [[nodiscard]] backend::Event coarse_to_fine(
         backend::Queue& fine_q,

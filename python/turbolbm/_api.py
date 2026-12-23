@@ -1295,7 +1295,10 @@ class Simulation:
         self._declare(lambda c: c.init(str(field), str(expression), consts, bool(si)))
 
     def add_refinement(self, lo, hi, parent=0):
-        """Add a static 2:1 cell-centered refined box [lo, hi) in parent interior coordinates. Returns patch index (1, 2, ...)."""
+        """Add a static 2:1 cell-centered refined box [lo, hi) in parent interior coordinates. Returns patch index (1, 2, ...).
+
+        Leave at least one parent cell between the box and a moving wall or velocity inlet, and three between the box and a pressure outlet or an inlet with synthetic turbulence. Moving walls and pressure cells inside a box must be at least four fine cells away from its edge. Set-ups that break these rules are refused.
+        """
         lo3 = [int(x) for x in lo]
         hi3 = [int(x) for x in hi]
         if len(lo3) == 2:

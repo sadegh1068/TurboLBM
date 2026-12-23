@@ -361,6 +361,18 @@ MultiLevelEngine::MultiLevelEngine(
             cs.force_c = par.body_force;
             cs.force_f = node.body_force;
 
+            const std::vector<std::string>& pmods = par.built->config.modules;
+            if (std::find(pmods.begin(), pmods.end(), "boundary.moving_wall") != pmods.end()) {
+                const model::BitGroup* adj = reg_c.celltypes.find("moving_adjacent");
+                const model::FieldSpec* u_c = reg_c.fields.find("u");
+                if (adj == nullptr || u_c == nullptr) bad_cfg("the moving-wall model of patch " + std::to_string(pidx) + " has no cell-type bit `moving_adjacent` or no field u");
+                cs.moving_wall = true;
+                cs.u_elem_c = u_c->elem;
+                cs.kind_moving_wall_c = kg_c->code("moving_wall");
+                cs.moving_adj_mask_c = adj->mask();
+                cs.moving_adj_set_c = adj->code("set");
+            }
+
             const model::FieldSpec* g_c = reg_c.fields.find("g");
             const model::FieldSpec* g_f = reg_f.fields.find("g");
             if (g_c != nullptr && g_f != nullptr) {
@@ -479,11 +491,12 @@ void MultiLevelEngine::advance_one(std::size_t idx) {
     const std::uint32_t parity_g0 = par_has_g ? par.drv->next_parity("g") : 0u;
     const bool par_has_wale = (par.built->registry.fields.find("wale_nu_t") != nullptr);
     backend::Buffer* nut_c_buf = par_has_wale ? &par.drv->buffer("wale_nu_t") : nullptr;
+    const auto u_c_of = [&](const PatchNode& ch) { return ch.coupler->spec().moving_wall ? &par.drv->buffer("u") : nullptr; };
     for (std::size_t k = 0; k < nc; ++k) {
         PatchNode& ch = patches_[par.children[k]];
         const backend::Event deps[1] = {ch.last_f2c};
         snap0_ev[k] = ch.coupler->snap_coarse(
-            par.drv->queue(), 0, par.drv->buffer("f"), par.drv->buffer("celltype"), parity_c0, deps, nut_c_buf, g_c_buf, parity_g0);
+            par.drv->queue(), 0, par.drv->buffer("f"), par.drv->buffer("celltype"), parity_c0, deps, nut_c_buf, g_c_buf, parity_g0, u_c_of(ch));
     }
 
     par.drv->run(1);
@@ -493,7 +506,7 @@ void MultiLevelEngine::advance_one(std::size_t idx) {
     for (std::size_t k = 0; k < nc; ++k) {
         PatchNode& ch = patches_[par.children[k]];
         snap1_ev[k] = ch.coupler->snap_coarse(
-            par.drv->queue(), 1, par.drv->buffer("f"), par.drv->buffer("celltype"), parity_c1, {}, nut_c_buf, g_c_buf, parity_g1);
+            par.drv->queue(), 1, par.drv->buffer("f"), par.drv->buffer("celltype"), parity_c1, {}, nut_c_buf, g_c_buf, parity_g1, u_c_of(ch));
     }
     par.drv->queue().flush();
 

@@ -93,7 +93,13 @@ std::string generate_coupler_source(const CouplerSpec& sp, std::size_t snap_coun
       << "#define KIND_MASK_C " << sp.kind_mask_c << "u\n"
       << "#define KIND_FLUID_C " << sp.kind_fluid_c << "u\n"
       << "#define KIND_MASK_F " << sp.kind_mask_f << "u\n"
-      << "#define KIND_FLUID_F " << sp.kind_fluid_f << "u\n\n";
+      << "#define KIND_FLUID_F " << sp.kind_fluid_f << "u\n";
+    if (sp.moving_wall) {
+        o << "#define KIND_MOVING_WALL_C " << sp.kind_moving_wall_c << "u\n"
+          << "#define MW_ADJ_MASK_C " << sp.moving_adj_mask_c << "u\n"
+          << "#define MW_ADJ_SET_C " << sp.moving_adj_set_c << "u\n";
+    }
+    o << "\n";
 
     std::vector<model::StorageBuffer> bufs = {
         {"pop_c", sp.storage_c, sp.stochastic_rounding},
@@ -101,6 +107,7 @@ std::string generate_coupler_source(const CouplerSpec& sp, std::size_t snap_coun
         {"ct_c", sp.celltype_elem_c},
         {"ct_f", sp.celltype_elem_f},
     };
+    if (sp.moving_wall) bufs.push_back({"u_c", sp.u_elem_c});
     if (lat_g != nullptr) {
         bufs.push_back({"g_c", sp.storage_g_c, sp.stochastic_rounding});
         bufs.push_back({"g_f", sp.storage_g_f, sp.stochastic_rounding});
@@ -262,7 +269,7 @@ KERNEL void refine_snap_coarse(
     GLOBAL float* restrict snap_pop,
     GLOBAL uchar* restrict snap_valid,
     GLOBAL float* restrict snap_nut,
-    const uint parity_c@G_SNAP_ARGS@)
+    const uint parity_c@G_SNAP_ARGS@@MW_SNAP_ARGS@)
 {
     const uint gid = (uint)get_global_id(0);
     if (gid >= snap_count) return;
@@ -278,6 +285,7 @@ KERNEL void refine_snap_coarse(
             const ulong a = slot_addr(cx, cy, cz, NX_C, NY_C, NZ_C, N_C, k, parity_c);
             snap_pop[(ulong)k * N_SNAP + (ulong)gid] = pop_c_ld(pop_c, a);
         }
+@MW_SNAP_APPLY@
 @G_SNAP_LOAD@
 #if LES_MODE == 2
         snap_nut[gid] = fmax(0.0f, nut_c[nc]);
@@ -774,6 +782,24 @@ KERNEL void refine_f2c(
     splice_line(src, "@CUM_F2C_TRACE@", trace("(2.0f * tau2_c) / tau2_f"));
     splice_inline(src, "@CUM_TERM@", sp.cumulant ? " + cum_iso * W[k] * (float)(CX[k] * CX[k] + CY[k] * CY[k] + CZ[k] * CZ[k] - 1)" : "");
     splice_inline(src, "@CUM_ARGS@", sp.cumulant ? ",\n    const float tau2_c, const float tau2_f" : "");
+
+    splice_inline(src, "@MW_SNAP_ARGS@", sp.moving_wall ? ",\n    const GLOBAL u_c_t* restrict u_c" : "");
+    std::string mw_apply;
+    if (sp.moving_wall) {
+        mw_apply = "        if ((cword & MW_ADJ_MASK_C) == MW_ADJ_SET_C) {\n"
+                   "            for (int k = 1; k < REF_Q; ++k) {\n"
+                   "                const ulong ny = (ulong)wrap_u((int)cx - CX[k], NX_C) + (ulong)NX_C * ((ulong)wrap_u((int)cy - CY[k], NY_C) + (ulong)NY_C * (ulong)wrap_u((int)cz - CZ[k], NZ_C));\n"
+                   "                if (((uint)ct_c_ld(ct_c, ny) & KIND_MASK_C) != KIND_MOVING_WALL_C) continue;\n"
+                   "                const float uwx = u_c_ld(u_c, ny);\n"
+                   "                const float uwy = u_c_ld(u_c, N_C + ny);\n";
+        mw_apply += lat.dim == 3 ? "                const float uwz = u_c_ld(u_c, 2ul * N_C + ny);\n" : "                const float uwz = 0.0f;\n";
+        mw_apply += "                const float cu = (float)CX[OPP[k]] * uwx + (float)CY[OPP[k]] * uwy + (float)CZ[OPP[k]] * uwz;\n"
+                    "                const ulong s = (ulong)k * N_SNAP + (ulong)gid;\n"
+                    "                snap_pop[s] = snap_pop[s] - 6.0f * W[k] * cu;\n"
+                    "            }\n"
+                    "        }\n";
+    }
+    splice_line(src, "@MW_SNAP_APPLY@", mw_apply);
     const auto at = [&](const char* marker, const char* text) { splice_line(src, marker, sc ? text : ""); };
     splice_inline(src, "@G_SNAP_ARGS@", sc ? ",\n    GLOBAL float* restrict snap_g,\n    const GLOBAL g_c_t* restrict g_c,\n    const uint parity_g_c" : "");
     splice_inline(src, "@G_C2F_ARGS@", sc ? ",\n    const GLOBAL float* restrict gsnap0,\n    const GLOBAL float* restrict gsnap1,\n    GLOBAL g_f_t* restrict g_f,\n    const uint parity_g_f,\n    const float tauT_c,\n    const float tauT_f" : "");
@@ -1115,6 +1141,7 @@ RefinementCoupler::RefinementCoupler(backend::Device& dev, CouplerSpec spec) : s
         sigs[1].args.insert(sigs[1].args.end(), {{"gsnap0", A::buffer_const}, {"gsnap1", A::buffer_const}, {"g_f", A::buffer}, {"parity_g_f", A::u32}, {"tauT_c", A::f32}, {"tauT_f", A::f32}});
         sigs[2].args.insert(sigs[2].args.end(), {{"g_c", A::buffer}, {"parity_g_c", A::u32}, {"g_f", A::buffer_const}, {"parity_g_f", A::u32}, {"tauT_c", A::f32}, {"tauT_f", A::f32}});
     }
+    if (spec_.moving_wall) sigs[0].args.push_back({"u_c", A::buffer_const});
     backend::BuildOptions bo;
     bo.deterministic = true;
     bo.f16s_variant = std::string(model::variant_name(spec_.f16s_variant));
@@ -1156,9 +1183,11 @@ backend::Event RefinementCoupler::snap_coarse(
     backend::Deps deps,
     backend::Buffer* nut_c,
     backend::Buffer* g_c,
-    std::uint32_t parity_g_c) {
+    std::uint32_t parity_g_c,
+    backend::Buffer* u_c) {
     if (snap_count_ == 0) return {};
     if ((spec_.lat_g != nullptr) != (g_c != nullptr)) throw Error(ErrorKind::Internal, "refinement coupler: the scalar set is given to the snapshot if and only if the coupler has one");
+    if (spec_.moving_wall != (u_c != nullptr)) throw Error(ErrorKind::Internal, "refinement coupler: the field u is given to the snapshot if and only if the parent level has moving walls");
     backend::Kernel& k = prog_->kernel("refine_snap_coarse");
     k.set("snap_cells", *snap_cells_buf_);
     k.set("snap_count", static_cast<std::uint32_t>(snap_count_));
@@ -1174,6 +1203,7 @@ backend::Event RefinementCoupler::snap_coarse(
         k.set("g_c", *g_c);
         k.set("parity_g_c", parity_g_c);
     }
+    if (u_c != nullptr) k.set("u_c", *u_c);
     return launch_list(coarse_q, k, snap_count_, deps);
 }
 

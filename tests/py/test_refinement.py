@@ -417,3 +417,47 @@ def test_les_interface_local_tau_eff_high_shear_channel(subgrid):
     assert np.all(np.isfinite(u0)) and np.all(np.isfinite(u1))
     assert float(np.mean(u1[:, :, :, 0])) > 0.0
     assert abs(float(np.mean(u1[0, :, :, 0])) - float(np.mean(u0[3, 3:Ny - 3, :, 0]))) / max(1e-6, float(np.mean(u1[:, :, :, 0]))) < 0.08
+
+def _plug_flow(lattice, patch, inlet="face", u=0.02):
+    d = 2 if lattice == "D2Q9" else 3
+    sim = lb.Simulation(shape=(48, 8, 8)[:d], lattice=lattice, collision=lb.SRT(viscosity=0.05), devices=_dev())
+    sim.init("u", f"{u}, 0" + ", 0" * (d - 2))
+    if inlet == "face":
+        sim.boundary("x-", lb.VelocityInlet((u, 0, 0)))
+    else:
+        sim.boundary("x-", lb.Wall())
+        sim.geometry.add(lb.Box((0.5, -1, -1), (1.5, 9, 9)), kind="moving_wall", velocity=(u, 0, 0))
+    sim.boundary("x+", lb.PressureOutlet(density=1.0))
+    sim.add_refinement((patch[0], 0, 0)[:d], (patch[1], 8, 8)[:d])
+    return sim
+
+def _check_plug_flow(sim, u=0.02):
+    sim.run(600)
+    coarse, fine = sim.field("u")[40:45, ..., 0], sim.field("u", patch=1)[..., 0]
+    assert np.abs(coarse / u - 1).max() < 1e-3
+    assert np.abs(fine / u - 1).max() < 1e-3
+
+@pytest.mark.parametrize("lattice", ["D2Q9", "D3Q19"])
+@pytest.mark.parametrize("start", [2, 3, 4])
+def test_patch_near_velocity_inlet_keeps_the_flow_rate(lattice, start):
+    _check_plug_flow(_plug_flow(lattice, (start, 36)))
+
+def test_patch_near_moving_wall_shape_keeps_the_flow_rate():
+    _check_plug_flow(_plug_flow("D3Q19", (3, 36), inlet="shape"))
+
+def test_distance_between_patch_and_inlet_or_pressure_outlet():
+    _plug_flow("D2Q9", (2, 44)).finalize()
+    for patch in ((1, 44), (2, 45)):
+        with pytest.raises(lb.ConfigurationError, match="clear cells"):
+            _plug_flow("D2Q9", patch).finalize()
+
+def test_distance_between_patch_edge_and_moving_wall_inside():
+    for lo, accepted in ((9.6, True), (9.1, False)):
+        sim = lb.Simulation(shape=(32, 32), lattice="D2Q9", collision=lb.SRT(viscosity=0.05), devices=_dev())
+        sim.geometry.add(lb.Box((lo, 14, -1), (12, 18, 1)), kind="moving_wall", velocity=(0, 0.02, 0))
+        sim.add_refinement((8, 8), (24, 24))
+        if accepted:
+            sim.finalize()
+        else:
+            with pytest.raises(lb.ConfigurationError, match="clear cells"):
+                sim.finalize()

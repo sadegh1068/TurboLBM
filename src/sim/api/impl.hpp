@@ -258,6 +258,7 @@ struct Simulation::Impl {
     std::uint64_t patch_time(std::size_t patch) const;
     void finalize_refined();
     void check_ibb_interfaces(std::size_t patch, const turbolbm::sim::geo::Grid& grid, const std::vector<std::int32_t>& src, const std::vector<std::uint8_t>* thermal_rule = nullptr) const;
+    void check_rule_interfaces(std::size_t patch, const turbolbm::sim::geo::Grid& grid) const;
     bool buoyancy_active(const std::string& name = {}, const std::vector<double>& value = {}) const;
     void run_refined(std::uint64_t steps);
     void restart_refined(const turbolbm::sim::ckpt::Loaded&);

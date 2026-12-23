@@ -137,6 +137,44 @@ RefinementPatch to_public_patch(const rf::PatchGeometry& g, int dim) {
     return p;
 }
 
+std::vector<std::uint32_t> coupled_shell(const std::vector<rf::PatchGeometry>& geoms, std::size_t patch, int dim, const std::array<bool, 3>& per) {
+    const std::array<std::uint32_t, 3>& S = geoms[patch].shape;
+    const std::int64_t ext[3] = {S[0], S[1], S[2]};
+    std::vector<std::uint32_t> shell;
+    for (const rf::PatchGeometry& ch : geoms) {
+        if (ch.index == 0 || ch.parent != patch) continue;
+        if (shell.empty()) shell.assign(static_cast<std::size_t>(S[0]) * S[1] * S[2], 0);
+        for (std::uint32_t z = 0; z < ch.shape[2]; ++z)
+            for (std::uint32_t y = 0; y < ch.shape[1]; ++y)
+                for (std::uint32_t x = 0; x < ch.shape[0]; ++x) {
+                    const std::uint32_t f[3] = {x, y, z};
+                    bool ghost = false;
+                    for (std::size_t a = 0; a < 3; ++a) ghost = ghost || f[a] < ch.pad_lo[a] || f[a] >= ch.shape[a] - ch.pad_hi[a];
+                    if (!ghost) continue;
+                    std::int64_t ic[3] = {0, 0, 0};
+                    for (std::size_t a = 0; a < static_cast<std::size_t>(dim); ++a) {
+                        const std::int64_t r = static_cast<std::int64_t>(f[a]) - ch.pad_lo[a];
+                        ic[a] = static_cast<std::int64_t>(ch.lo_padded[a]) + (r >= 0 ? r / 2 : (r - 1) / 2);
+                    }
+                    const int zr = dim == 3 ? 1 : 0;
+                    for (int dz = -zr; dz <= zr; ++dz)
+                        for (int dy = -1; dy <= 1; ++dy)
+                            for (int dx = -1; dx <= 1; ++dx) {
+                                const std::int64_t d[3] = {dx, dy, dz};
+                                std::array<std::int64_t, 3> v{};
+                                bool in = true;
+                                for (std::size_t a = 0; a < 3; ++a) {
+                                    v[a] = ic[a] + d[a];
+                                    if (per[a]) v[a] = ((v[a] % ext[a]) + ext[a]) % ext[a];
+                                    else if (v[a] < 0 || v[a] >= ext[a]) in = false;
+                                }
+                                if (in) shell[static_cast<std::size_t>(v[0]) + static_cast<std::size_t>(S[0]) * (static_cast<std::size_t>(v[1]) + static_cast<std::size_t>(S[1]) * static_cast<std::size_t>(v[2]))] = ch.index;
+                            }
+                }
+    }
+    return shell;
+}
+
 }
 
 std::uint32_t Simulation::Impl::add_refinement(std::array<std::uint32_t, 3> lo, std::array<std::uint32_t, 3> hi, std::uint32_t parent) {
@@ -196,38 +234,7 @@ void Simulation::Impl::check_ibb_interfaces(std::size_t patch, const geo::Grid& 
 
     std::array<bool, 3> per{};
     for (std::size_t a = 0; a < 3; ++a) per[a] = pg.periodic[a] && pg.pad_lo[a] == 0 && pg.pad_hi[a] == 0;
-    std::vector<std::uint32_t> shell;
-    for (const rf::PatchGeometry& ch : refine_geoms) {
-        if (ch.index == 0 || ch.parent != patch) continue;
-        if (shell.empty()) shell.assign(N, 0);
-        for (std::uint32_t z = 0; z < ch.shape[2]; ++z)
-            for (std::uint32_t y = 0; y < ch.shape[1]; ++y)
-                for (std::uint32_t x = 0; x < ch.shape[0]; ++x) {
-                    const std::uint32_t f[3] = {x, y, z};
-                    bool ghost = false;
-                    for (std::size_t a = 0; a < 3; ++a) ghost = ghost || f[a] < ch.pad_lo[a] || f[a] >= ch.shape[a] - ch.pad_hi[a];
-                    if (!ghost) continue;
-                    std::int64_t ic[3] = {0, 0, 0};
-                    for (std::size_t a = 0; a < static_cast<std::size_t>(dim); ++a) {
-                        const std::int64_t r = static_cast<std::int64_t>(f[a]) - ch.pad_lo[a];
-                        ic[a] = static_cast<std::int64_t>(ch.lo_padded[a]) + (r >= 0 ? r / 2 : (r - 1) / 2);
-                    }
-                    const int zr = dim == 3 ? 1 : 0;
-                    for (int dz = -zr; dz <= zr; ++dz)
-                        for (int dy = -1; dy <= 1; ++dy)
-                            for (int dx = -1; dx <= 1; ++dx) {
-                                const std::int64_t d[3] = {dx, dy, dz};
-                                std::array<std::int64_t, 3> v{};
-                                bool in = true;
-                                for (std::size_t a = 0; a < 3; ++a) {
-                                    v[a] = ic[a] + d[a];
-                                    if (per[a]) v[a] = ((v[a] % ext[a]) + ext[a]) % ext[a];
-                                    else if (v[a] < 0 || v[a] >= ext[a]) in = false;
-                                }
-                                if (in) shell[idx(v)] = ch.index;
-                            }
-                }
-    }
+    const std::vector<std::uint32_t> shell = coupled_shell(refine_geoms, patch, dim, per);
 
     for (std::size_t c = 0; c < N; ++c) {
         if (th ? (*thermal_rule)[c] == 0 : (grid.kind[c] != 1 || src[c] < 0 || !geoms[static_cast<std::size_t>(src[c])].shape.interpolated)) continue;
@@ -275,6 +282,57 @@ void Simulation::Impl::check_ibb_interfaces(std::size_t patch, const geo::Grid& 
                         throw Error(ErrorKind::Configuration, "BND-16: the " + what + " " + cell(p, patch) + " lies within 2 cells of the coarse cells through which refined patch " + std::to_string(ch) +
                                                                   " is coupled; keep " + (th ? "such a cell" : "an interpolated body") + " at least 3 clear cells of level " + std::to_string(pg.level) + " inside or 4 outside the box of patch " + std::to_string(ch) +
                                                                   " (a body crossing a level interface is not supported; " + (th ? "EXT-51, " : "") + "spec 09 NEW-11, spec 15 section 6.4)");
+    }
+}
+
+void Simulation::Impl::check_rule_interfaces(std::size_t patch, const geo::Grid& grid) const {
+    constexpr std::int64_t kFineRows = 3;
+    static const char* const kSide[6] = {"x-", "x+", "y-", "y+", "z-", "z+"};
+    const rf::PatchGeometry& pg = refine_geoms[patch];
+    const std::array<std::uint32_t, 3>& S = grid.shape;
+    const std::int64_t ext[3] = {S[0], S[1], S[2]};
+    const std::size_t N = static_cast<std::size_t>(S[0]) * S[1] * S[2];
+    const auto idx = [&](std::array<std::int64_t, 3> p) {
+        for (std::size_t a = 0; a < 3; ++a) p[a] = ((p[a] % ext[a]) + ext[a]) % ext[a];
+        return static_cast<std::size_t>(p[0]) + static_cast<std::size_t>(S[0]) * (static_cast<std::size_t>(p[1]) + static_cast<std::size_t>(S[1]) * static_cast<std::size_t>(p[2]));
+    };
+    std::array<bool, 3> per{};
+    for (std::size_t a = 0; a < 3; ++a) per[a] = pg.periodic[a] && pg.pad_lo[a] == 0 && pg.pad_hi[a] == 0;
+    const std::vector<std::uint32_t> shell = coupled_shell(refine_geoms, patch, dim, per);
+    const bool stg_mw = stg_velocity.has_value();
+    for (std::size_t c = 0; c < N; ++c) {
+        const std::uint8_t kd = grid.kind[c];
+        if (kd != 2 && kd != 4) continue;
+        const std::array<std::int64_t, 3> p = {static_cast<std::int64_t>(c % S[0]), static_cast<std::int64_t>((c / S[0]) % S[1]), static_cast<std::int64_t>(c / (static_cast<std::size_t>(S[0]) * S[1]))};
+        const std::string what = std::string(kd == 2 ? "moving-wall" : "pressure") + " cell (" + std::to_string(p[0]) + ", " + std::to_string(p[1]) + ", " + std::to_string(p[2]) + ") of patch " +
+                                 std::to_string(patch) + " (level " + std::to_string(pg.level) + ")";
+        for (int k = 1; k < lat->q; ++k) {
+            const auto& ck = lat->c[static_cast<std::size_t>(k)];
+            const std::array<std::int64_t, 3> q = {p[0] + ck[0], p[1] + ck[1], p[2] + ck[2]};
+            if (grid.kind[idx(q)] != 0) continue;
+            if (patch > 0)
+                for (std::size_t a = 0; a < static_cast<std::size_t>(dim); ++a) {
+                    if ((q[a] < 0 && pg.pad_hi[a] > 0) || (q[a] >= ext[a] && pg.pad_lo[a] > 0))
+                        throw Error(ErrorKind::Configuration, "BND-16: the " + what + " has a fluid neighbour across the periodic wrap of the patch grid (face " + kSide[2 * a + (q[a] < 0 ? 1u : 0u)] +
+                                                                  " is a ghost row of the coupler, not a neighbour); its rule would act there; keep moving walls and pressure cells " +
+                                                                  std::to_string(kFineRows + 1) + " clear cells of level " + std::to_string(pg.level) + " inside the interface of the patch or out of the patch (spec 09 NEW-11)");
+                    for (int hi = 0; hi < 2; ++hi) {
+                        if ((hi ? pg.pad_hi[a] : pg.pad_lo[a]) == 0) continue;
+                        const std::int64_t depth = hi ? static_cast<std::int64_t>(S[a] - pg.pad_hi[a]) - 1 - q[a] : q[a] - static_cast<std::int64_t>(pg.pad_lo[a]);
+                        if (depth < kFineRows)
+                            throw Error(ErrorKind::Configuration, "BND-16: the " + what + " has a fluid neighbour " + (depth < 0 ? std::string("in a ghost row") : "within " + std::to_string(kFineRows) + " rows") +
+                                                                      " of the coarse-fine interface of that patch (face " + kSide[2 * a + static_cast<std::size_t>(hi)] + "), which the coupler fills or restricts without the rule; keep moving walls and pressure cells " +
+                                                                      std::to_string(kFineRows + 1) + " clear cells of level " + std::to_string(pg.level) + " inside the interface of the patch or out of the patch (spec 09 NEW-11)");
+                    }
+                }
+            if (shell.empty() || (kd == 2 && !stg_mw)) continue;
+            bool in = true;
+            for (std::size_t a = 0; a < 3; ++a) in = in && (per[a] || (q[a] >= 0 && q[a] < ext[a]));
+            if (const std::uint32_t ch = in ? shell[idx(q)] : 0u; ch != 0)
+                throw Error(ErrorKind::Configuration, "BND-16: the " + what + " has a fluid neighbour among the coarse cells through which refined patch " + std::to_string(ch) + " is coupled; the coupler reads them without " +
+                                                          (kd == 2 ? std::string("the STG velocity fluctuation of the wall") : std::string("the anti-bounce-back of the pressure cell")) + "; keep such a cell 3 clear cells of level " +
+                                                          std::to_string(pg.level) + " outside the box of patch " + std::to_string(ch) + " (spec 09 NEW-11)");
+        }
     }
 }
 
@@ -438,7 +496,9 @@ void Simulation::Impl::finalize_refined() {
     }
 
     std::vector<IbbRows> ibb_of(refine_geoms.size());
-    if (need.ibb || thermal) {
+    const auto has_module = [&](const char* m) { return std::find(root_cfg.modules.begin(), root_cfg.modules.end(), m) != root_cfg.modules.end(); };
+    const bool rule_cells = has_module("boundary.moving_wall") || has_module("boundary.pressure");
+    if (need.ibb || thermal || rule_cells) {
         for (std::size_t p = 0; p < refine_geoms.size(); ++p) {
             const rf::PatchGeometry& pg = refine_geoms[p];
             const std::array<std::uint32_t, 3> S = pg.shape;
@@ -496,6 +556,7 @@ void Simulation::Impl::finalize_refined() {
                 for (std::size_t n = 0; n < N; ++n) rule[n] = (grid.kind[n] == 1 && tfixed[n] != 0) || grid.kind[n] == 2 || grid.kind[n] == 4;
                 check_ibb_interfaces(p, grid, src, &rule);
             }
+            if (rule_cells) check_rule_interfaces(p, grid);
         }
     }
     std::vector<std::array<std::uint64_t, 2>> ibb_per_patch(need.ibb ? refine_geoms.size() : 0);
