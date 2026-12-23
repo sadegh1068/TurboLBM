@@ -38,6 +38,7 @@ ctest --test-dir build\dev -L "^(l1|l2|py)$" --output-on-failure
 2. Fork the repository and work on a branch.
 3. Add or update tests with every change. A bug fix comes with a test that fails without the fix.
 4. Keep the pull request to one topic. Describe what changed and how you tested it (which presets, which tiers, which device).
+5. If you changed collision, boundary, coupling or multiphysics code and have a GPU, run a benchmark that uses it, for example `python benchmarks/validation/validate.py cavity2d`. It compares the flow with published data and says FAIL if the result has moved. Without arguments it lists the cases.
 
 ## Code rules
 

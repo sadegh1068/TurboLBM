@@ -4,6 +4,10 @@ TurboLBM is a lattice Boltzmann solver for GPUs. The core is C++20, the compute 
 
 Status: early and under active development. It is developed and tested on Windows with NVIDIA GPUs. Linux support is experimental: the solver builds without the graphics component and passes the host tests, but it has not been run on a GPU there yet. The Python API may still change.
 
+<img src="docs/images/flows.webp" width="960" alt="Six validation cases computed with TurboLBM: vortex street on a refined grid, wake of a sphere, Taylor-Green vortex, Rayleigh-Benard convection, vortex dipole at a wall, rising bubble">
+
+Six of the 17 [validation cases](docs/VALIDATION.md), all computed with TurboLBM. The sphere wake and the Taylor-Green vortex were drawn with Blender.
+
 ## Features
 
 - **Lattices:** D2Q9, D3Q15, D3Q19, D3Q27.
@@ -175,9 +179,37 @@ python benchmarks\speed.py --device gpu --lattices D3Q19,D3Q27 --sizes3d 256 --s
 
 The cavity fields at Re = 100 and 1000 show the primary vortex and the two corner eddies; the vorticity is clipped at 16 lid velocities per cavity width.
 
-**Validation.** 16 standard cases are compared with published data: cavities, a backward-facing step, cylinders and a sphere, vortices at a wall, natural and Rayleigh-Benard convection, the Taylor-Green vortex, turbulent channel flow, bubbles, waves, a Rayleigh-Taylor instability and a dam break. A 17th case compares nested refined patches with a uniform fine grid. [docs/VALIDATION.md](docs/VALIDATION.md) has the figures, the deviations, the sources and the commands; the scripts and reference data are in `benchmarks/validation/`.
+**Validation.** 16 standard cases are compared with published data: cavities, a backward-facing step, cylinders and a sphere, vortices at a wall, natural and Rayleigh-Benard convection, the Taylor-Green vortex, turbulent channel flow, bubbles, waves, a Rayleigh-Taylor instability and a dam break. A 17th case compares nested refined patches with a uniform fine grid. [docs/VALIDATION.md](docs/VALIDATION.md) has an animation, the figures, all deviations and the sources for each case; the scripts and reference data are in `benchmarks/validation/`.
 
-![Details of 16 validation cases](docs/images/validation/overview.png)
+<!-- table: all cases -->
+| Case | Comparisons | Median difference | Largest difference | Quantity with the largest difference | Its reference |
+|---|---|---|---|---|---|
+| Lid-driven cavity 2D | 21 | 0.4 % | 2.0 % | vertical velocity at Re = 3200, rms | Ghia et al. 1982 |
+| Lid-driven cavity 3D | 5 | 0.5 % | -0.6 % | lowest velocity on the centre line | Albensoeder and Kuhlmann 2005 |
+| Backward-facing step | 18 | 0.3 % | -1.0 % | reattachment length at Re = 100 | Erturk 2008 |
+| Cylinder in a channel | 7 | 0.2 % | -5.1 % | lift at Re = 20 | Schaefer and Turek 1996; Nabh 1998 |
+| Free cylinder | 15 | 1.2 % | +2.8 % | drag at Re = 20 | Park et al. 1998 |
+| Oscillating cylinder | 4 | 5.2 % | 7.8 % | velocity profiles, rms | Duetsch et al. 1998 (experiment) |
+| Sphere | 11 | 1.5 % | +7.2 % | drag at Re = 300 | Johnson and Patel 1999 |
+| Dipole-wall collision | 28 | 0.3 % | -4.4 % | first enstrophy peak at Re = 5000 | Clercx and Bruneau 2006 |
+| Natural convection | 18 | 0.1 % | -10.1 % | peak horizontal velocity at Ra = 10^8 | Le Quere 1991 |
+| Rayleigh-Benard | 16 | 0.2 % | -2.0 % | Nusselt number at Ra = 50000 | Clever and Busse 1974 |
+| Taylor-Green vortex 3D | 4 | 0.7 % | -6.1 % | peak enstrophy | pseudo-spectral 512^3 (HiOCFD workshop C3.5) |
+| Turbulent channel | 6 | 3.0 % | +6.7 % | peak streamwise fluctuation | Moser et al. 1999 |
+| Rising bubble | 6 | 0.7 % | -10.0 % | lowest circularity at density ratio 1000 | Hysing et al. 2009 (codes: 0.4647 to 0.5869) |
+| Rayleigh-Taylor | 8 | 1.8 % | 2.6 % | bubble front at Re = 1000, rms | Guermond and Quartapelle 2000 |
+| Dam break | 8 | 4.9 % | +19.2 % | height of the column at late times | Martin and Moyce 1952 (experiment) |
+| Capillary wave | 3 | 1.2 % | 1.9 % | amplitude at density ratio 1000, rms | Prosperetti 1981 (exact) |
+| Grid refinement | 6 | 0.8 % | -7.2 % | lift fluctuation | Park et al. 1998 |
+<!-- end -->
+
+Finest grid of every case. A difference without a sign is an rms difference along a curve. The largest ones, such as the water column of the dam break and the velocity at Ra = 10^8, are discussed on the validation page.
+
+To check one case on your own machine (table, plot, and whether the result has changed since the stored run):
+
+```powershell
+python benchmarks/validation/validate.py cavity2d
+```
 
 **Fields.** Flow past a sphere at Re = 300 (diameter 32 cells, TRT collision, box of 12 x 7.5 x 7.5 diameters), Q-criterion surface coloured by velocity magnitude at one instant of the periodic wake. The wake sheds with a Strouhal number of 0.136 and a mean drag coefficient of 0.709; the lateral force has a steady one-sided part and an oscillation of 0.04 peak to peak (`docs/images/sphere_force.png`).
 

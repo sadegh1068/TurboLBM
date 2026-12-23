@@ -1,0 +1,94 @@
+script,quantity,source,difference_percent
+cavity2d,Re 100: rms of u(y),Ghia et al. 1982,0.2739
+cavity2d,Re 100: rms of v(x),Ghia et al. 1982,0.4851
+cavity2d,Re 1000: rms of u(y),Ghia et al. 1982,0.3771
+cavity2d,Re 1000: rms of v(x),Ghia et al. 1982,0.9450
+cavity2d,Re 1000: rms of u(y),Erturk et al. 2005,0.0502
+cavity2d,Re 1000: rms of v(x),Erturk et al. 2005,0.0394
+cavity2d,Re 1000: u_min_on_x_0.5,Botella and Peyret 1998,-0.0491
+cavity2d,Re 1000: v_max_on_y_0.5,Botella and Peyret 1998,-0.0361
+cavity2d,Re 1000: v_min_on_y_0.5,Botella and Peyret 1998,-0.0751
+cavity3d,Re 1000: u_min,Albensoeder and Kuhlmann 2005,-1.8630
+cavity3d,Re 1000: v_max,Albensoeder and Kuhlmann 2005,-1.6092
+cavity3d,Re 1000: v_min,Albensoeder and Kuhlmann 2005,-1.6399
+cavity3d,Re 1000: rms of u on the vertical centre line,Albensoeder and Kuhlmann 2005,0.2537
+cavity3d,Re 1000: rms of v on the horizontal centre line,Albensoeder and Kuhlmann 2005,0.5861
+step,Re 200: X1/h,Erturk 2008,-0.6068
+step,Re 400: X1/h,Erturk 2008,-0.0896
+step,Re 400: X2/h,Erturk 2008,-0.4766
+step,Re 400: X3/h,Erturk 2008,-0.3767
+cylinder_channel,2D-1: cD,Schaefer and Turek 1996; Nabh 1998,0.3523
+cylinder_channel,2D-1: cL,Schaefer and Turek 1996; Nabh 1998,-0.3334
+cylinder_channel,2D-1: dP,Schaefer and Turek 1996; Nabh 1998,-0.2787
+cylinder_channel,2D-2: cD_max,Schaefer and Turek 1996 (interval 3.22 to 3.24),0.6695
+cylinder_channel,2D-2: cL_max,Schaefer and Turek 1996 (interval 0.99 to 1.01),-0.4621
+cylinder_channel,2D-2: St,Schaefer and Turek 1996 (interval 0.295 to 0.305),0.5110
+cylinder_channel,2D-2: dP,Schaefer and Turek 1996 (interval 2.46 to 2.5),0.0560
+cylinder_free,Re 100: cD,Park et al. 1998,1.9034
+cylinder_free,Re 100: cL rms,Park et al. 1998,-2.7098
+cylinder_free,Re 100: St,Williamson 1989 (experiment),1.0428
+cylinder_oscillating,drag coefficient cd,Duetsch et al. 1998,-6.0403
+cylinder_oscillating,added-mass coefficient ci,Duetsch et al. 1998,1.5485
+cylinder_oscillating,rms of u in 12 profiles,Duetsch et al. 1998 (experiment),8.1738
+cylinder_oscillating,"rms of u in 12 profiles, computation of the paper",Duetsch et al. 1998 (experiment),7.6368
+cylinder_oscillating,rms of v in 12 profiles,Duetsch et al. 1998 (experiment),5.6887
+cylinder_oscillating,"rms of v in 12 profiles, computation of the paper",Duetsch et al. 1998 (experiment),5.5007
+sphere_drag,Re 100: cD,Johnson and Patel 1999,2.9401
+sphere_drag,Re 100: bubble_length_over_D,Johnson and Patel 1999,1.3490
+dipole_wall,Re 1250: Omega1,Clercx and Bruneau 2006,-2.0956
+dipole_wall,Re 1250: t1,Clercx and Bruneau 2006,-0.4112
+dipole_wall,Re 1250: Omega2,Clercx and Bruneau 2006,-0.2646
+dipole_wall,Re 1250: t2,Clercx and Bruneau 2006,-0.1947
+dipole_wall,"Re 1250: Omega1 from the energy decay, -Re/2 dE/dt",Clercx and Bruneau 2006,-0.0944
+dipole_wall,Re 1250: E(0.5),Clercx and Bruneau 2006,-0.0476
+dipole_wall,Re 1250: E where it differs most,Clercx and Bruneau 2006,-0.0476
+natural_convection,Ra 1e+04: Nu_mean,de Vahl Davis 1983,0.0666
+natural_convection,Ra 1e+04: u_max,de Vahl Davis 1983,0.0147
+natural_convection,Ra 1e+04: v_max,de Vahl Davis 1983,0.0632
+natural_convection,Ra 1e+05: Nu_mean,de Vahl Davis 1983,0.0893
+natural_convection,Ra 1e+05: u_max,de Vahl Davis 1983,-0.0640
+natural_convection,Ra 1e+05: v_max,de Vahl Davis 1983,0.0911
+natural_convection,Ra 1e+06: Nu_mean,Le Quere 1991,0.1539
+natural_convection,Ra 1e+06: u_max,Le Quere 1991,-0.1684
+natural_convection,Ra 1e+06: v_max,Le Quere 1991,0.0431
+rayleigh_benard,critical Rayleigh number,linear theory (Chandrasekhar 1961),-0.0471
+rayleigh_benard,Ra 1600: growth rate,"linear theory, eigenvalue solver in rayleigh_benard.py",-0.6187
+rayleigh_benard,Ra 1800: growth rate,"linear theory, eigenvalue solver in rayleigh_benard.py",-0.1156
+rayleigh_benard,Ra 5000: Nu,Clever and Busse 1974,-0.2227
+rayleigh_benard,Ra 10000: Nu,Clever and Busse 1974,-0.2729
+taylor_green3d,128^3: peak dissipation,pseudo-spectral 512^3 (HiOCFD workshop C3.5),-6.6712
+taylor_green3d,128^3: time of the peak,pseudo-spectral 512^3 (HiOCFD workshop C3.5),-1.8942
+taylor_green3d,128^3: peak enstrophy,pseudo-spectral 512^3 (HiOCFD workshop C3.5),-41.8146
+taylor_green3d,128^3: rms of the dissipation rate,pseudo-spectral 512^3 (HiOCFD workshop C3.5),4.7535
+channel180,centre-line velocity U+,Moser et al. 1999,10.2469
+channel180,peak u_rms+,Moser et al. 1999,6.9123
+channel180,peak v_rms+,Moser et al. 1999,-7.3393
+channel180,peak w_rms+,Moser et al. 1999,-10.9855
+channel180,peak -uv+,Moser et al. 1999,-10.7531
+channel180,rms of U+(y+),Moser et al. 1999,10.0948
+rising_bubble,case 1: v_max,Hysing et al. 2009 (codes: 0.2417 to 0.2421),-0.2611
+rising_bubble,case 1: y_c_at_3,Hysing et al. 2009 (codes: 1.0799 to 1.0817),-0.0899
+rising_bubble,case 1: min_circularity,Hysing et al. 2009 (codes: 0.9011 to 0.9013),0.0440
+rising_bubble,case 2: v_max,Hysing et al. 2009 (codes: 0.2502 to 0.2524),-2.3425
+rising_bubble,case 2: y_c_at_3,Hysing et al. 2009 (codes: 1.1249 to 1.138),-3.0331
+rising_bubble,case 2: min_circularity,Hysing et al. 2009 (codes: 0.4647 to 0.5869),-8.6013
+rayleigh_taylor,he256: rms of the bubble front (in W),He et al. 1999,0.2459
+rayleigh_taylor,he256: rms of the spike front (in W),He et al. 1999,2.0271
+rayleigh_taylor,gq1000: rms of the bubble front (in W),Guermond and Quartapelle 2000,2.5133
+rayleigh_taylor,gq1000: rms of the spike front (in W),Guermond and Quartapelle 2000,1.5792
+rayleigh_taylor,gq1000: rms of the bubble front (in W),Ding et al. 2007,1.5285
+rayleigh_taylor,gq1000: rms of the spike front (in W),Ding et al. 2007,1.9715
+capillary_wave,"density ratio 1, 256 cells: rms of the amplitude",Prosperetti 1981 (exact),1.3571
+capillary_wave,"density ratio 10, 256 cells: rms of the amplitude",Prosperetti 1981 (exact),2.1025
+capillary_wave,"density ratio 1000, 256 cells: rms of the amplitude",Prosperetti 1981 (exact),4.0613
+dam_break,"n^2 = 1: relative rms of the arrival time T(Z), a = 2.25 in",Martin and Moyce 1952 (experiment),5.1182
+dam_break,"n^2 = 1: relative rms of the arrival time T(Z), a = 4.5 in",Martin and Moyce 1952 (experiment),5.6405
+dam_break,"n^2 = 1: rms of the column height H(t), in initial heights",Martin and Moyce 1952 (experiment),2.9591
+dam_break,n^2 = 1: column height H where it differs most,Martin and Moyce 1952 (experiment),19.1914
+dam_break,"n^2 = 2: relative rms of the arrival time T(Z), a = 1.125 in",Martin and Moyce 1952 (experiment),4.6360
+dam_break,"n^2 = 2: relative rms of the arrival time T(Z), a = 2.25 in",Martin and Moyce 1952 (experiment),1.9297
+dam_break,"n^2 = 2: rms of the column height H(t), in initial heights",Martin and Moyce 1952 (experiment),1.7477
+dam_break,n^2 = 2: column height H where it differs most,Martin and Moyce 1952 (experiment),13.9929
+cylinder_refined,refined grid: cD,Park et al. 1998,0.2588
+cylinder_refined,refined grid: cL rms,Park et al. 1998,-7.1576
+cylinder_refined,refined grid: St,Williamson 1989 (experiment),1.0245

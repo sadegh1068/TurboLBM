@@ -4,6 +4,15 @@ Sixteen flows with published reference data, from the lid-driven cavity to turbu
 
 How to read the tables: "Difference" is (TurboLBM - reference) / reference. A row without values is an rms difference along a curve, in per cent of the scale of that curve. Published values have errors of their own; where two sources disagree, the text says so. All results here come from the runs in `benchmarks/validation/results/`, made on an NVIDIA GeForce RTX 5050 and a Quadro RTX 4000.
 
+**Check a case yourself.** One command runs a small version of a case, compares it with the published data, draws the comparison and says PASS or FAIL. PASS means that no difference from the reference has moved by more than a small tolerance since the stored run; it does not mean that the small run agrees with the paper as well as the results below.
+
+```powershell
+pip install matplotlib
+python benchmarks/validation/validate.py              # list of the cases with their run times
+python benchmarks/validation/validate.py cavity2d     # table, plot, PASS or FAIL
+python benchmarks/validation/validate.py all
+```
+
 | | Case | What it tests |
 |---|---|---|
 | 1 | [Lid-driven cavity, 2D](#1-lid-driven-cavity-2d) | TRT collision, half-way walls, moving wall |
@@ -25,6 +34,8 @@ How to read the tables: "Difference" is (TurboLBM - reference) / reference. A ro
 | 17 | [Grid refinement](#17-grid-refinement) | nested refined patches with a curved wall inside |
 
 ## 1. Lid-driven cavity, 2D
+
+<img src="images/validation/cavity2d.webp" width="400" alt="Animation: the flow in the cavity starts from rest at Re = 5000">
 
 ![Speed and streamlines, velocity on the centre lines](images/validation/cavity2d.png)
 
@@ -58,6 +69,8 @@ Square cavity, D2Q9 with TRT collision, half-way bounce-back walls, 512 x 512 ce
 
 ## 2. Lid-driven cavity, cubic
 
+<img src="images/validation/cavity3d.webp" width="400" alt="Animation: tracer particles in the cubic cavity">
+
 ![Velocity in the mid-plane and on the centre lines](images/validation/cavity3d.png)
 
 Cubic cavity at Re = 1000, D3Q19 with TRT collision, 160^3 cells. The reference is a Chebyshev collocation solution.
@@ -73,6 +86,8 @@ Cubic cavity at Re = 1000, D3Q19 with TRT collision, 160^3 cells. The reference 
 <!-- end -->
 
 ## 3. Backward-facing step
+
+<img src="images/validation/step.webp" width="720" alt="Animation: tracer particles behind the step at Re = 100, 400 and 800">
 
 ![Streamlines at three Reynolds numbers, separation and reattachment lengths](images/validation/step.png)
 
@@ -103,6 +118,8 @@ Laminar flow over a step with expansion ratio 2, Re = 100 to 800 based on the me
 
 ## 4. Cylinder in a channel
 
+<img src="images/validation/cylinder_channel.webp" width="720" alt="Animation: vorticity of the vortex street in the channel">
+
 ![Vorticity, lift and drag of the vortex street](images/validation/cylinder_channel.png)
 
 The benchmark of Schäfer and Turek: a cylinder slightly off the centre of a channel, steady at Re = 20 (2D-1) and with a vortex street at Re = 100 (2D-2). D2Q9 with TRT collision and interpolated bounce-back on the cylinder, 20, 40 and 80 cells per diameter. The velocity is lowered in proportion to the cell size, so that the compressibility error falls together with the grid error. The table shows the finest grid.
@@ -122,6 +139,8 @@ All values of case 2D-2 lie inside the reference intervals. In case 2D-1 the dra
 <!-- end -->
 
 ## 5. Free cylinder
+
+<img src="images/validation/cylinder_free.webp" width="720" alt="Animation: vorticity of the vortex street at Re = 100">
 
 ![Vortex street at Re = 100, Strouhal number, drag and lift](images/validation/cylinder_free.png)
 
@@ -149,6 +168,8 @@ Cylinder in a uniform stream, 40 cells per diameter, box of 60 x 50 diameters, D
 
 ## 6. Oscillating cylinder
 
+<img src="images/validation/cylinder_oscillating.webp" width="420" alt="Animation: vorticity around the oscillating cylinder">
+
 ![Vorticity, in-line force and velocity profiles](images/validation/cylinder_oscillating.png)
 
 A cylinder moves back and forth in fluid at rest, Re = 100 and Keulegan-Carpenter number 5, 80 cells per diameter, closed box of 40 x 30 diameters. The wall cells move with the body. The coefficients come from a fit of the Morison equation to the force. The velocity profiles are compared with laser-Doppler measurements; the paper's own computation differs from them by about as much as TurboLBM does, 7.6 % of the peak velocity in u and 5.5 % in v. The drag coefficient is 4.7 % below the published one, although the force curves lie on top of each other.
@@ -165,6 +186,8 @@ A cylinder moves back and forth in fluid at rest, Re = 100 and Keulegan-Carpente
 <!-- end -->
 
 ## 7. Sphere
+
+<img src="images/validation/sphere_drag.webp" width="720" alt="Animation: vortices behind the sphere at Re = 300, coloured by the streamwise vorticity">
 
 ![Drag, wake length and side force](images/validation/sphere_drag.png)
 
@@ -189,6 +212,8 @@ Up to Re = 200 the drag is 1.5 to 2.5 % too high. At Re = 300 it is 7 % too high
 <!-- end -->
 
 ## 8. Dipole and wall
+
+<img src="images/validation/dipole_wall.webp" width="400" alt="Animation: vorticity of the dipole at the wall, Re = 5000">
 
 ![Vorticity during the collision, energy and enstrophy](images/validation/dipole_wall.png)
 
@@ -231,6 +256,8 @@ The enstrophy appears twice. Omega1 and Omega2 are sums of the squared vorticity
 
 ## 9. Natural convection
 
+<img src="images/validation/natural_convection.webp" width="400" alt="Animation: temperature in the heated cavity at Ra = 10^8">
+
 ![Temperature and streamlines, Nusselt number](images/validation/natural_convection.png)
 
 Air (Pr = 0.71) in a square cavity with a hot and a cold side wall, Ra = 10^3 to 10^8. D2Q9 for the flow and D2Q5 for the temperature, 256 x 256 cells up to Ra = 10^6 and 512 x 512 above. The two sources differ at Ra = 10^6 (Nu = 8.800 and 8.825); the later one, by Le Quéré, is the more accurate.
@@ -261,6 +288,8 @@ The peak horizontal velocity at Ra = 10^8 is not a converged result. It depends 
 <!-- end -->
 
 ## 10. Rayleigh-Benard convection
+
+<img src="images/validation/rayleigh_benard.webp" width="600" alt="Animation: temperature of turbulent convection at Ra = 10^8">
 
 ![Temperature, Nusselt number](images/validation/rayleigh_benard.png)
 
@@ -293,6 +322,8 @@ The weak roll starts at 1 % of the temperature difference. With 0.1 % and 128 ce
 
 ## 11. Taylor-Green vortex
 
+<img src="images/validation/taylor_green3d.webp" width="400" alt="Animation: vortices of the Taylor-Green flow">
+
 ![Kinetic energy, dissipation rate, enstrophy](images/validation/taylor_green3d.png)
 
 A smooth vortex at Re = 1600 breaks down into turbulence and decays. D3Q27 with cumulant collision, no turbulence model, 128^3, 256^3 and 384^3 cells. The dissipation rate is the measured decay of the kinetic energy. The enstrophy needs the smallest scales and therefore converges more slowly than the dissipation.
@@ -318,6 +349,8 @@ The reference is the file `spectral_Re1600_512.gdiag`, a 512^3 pseudo-spectral c
 
 ## 12. Turbulent channel
 
+<img src="images/validation/channel180.webp" width="720" alt="Animation: streamwise velocity in the channel, side view and near-wall plane">
+
 ![Mean velocity, fluctuations, shear stress](images/validation/channel180.png)
 
 Direct numerical simulation of the flow between two plates at a friction Reynolds number of 178, D3Q27 with cumulant collision, 180 cells between the walls, no turbulence model. The box is 6.28 x 2 x 3.14 half-heights; the reference used a box twice as long and a third wider. The statistics cover 14 h / u_tau after a start-up of 8.
@@ -336,6 +369,8 @@ The mean velocity is 3 % too high at the centre line and up to 5 % too high betw
 <!-- end -->
 
 ## 13. Rising bubble
+
+<img src="images/validation/rising_bubble.webp" width="440" alt="Animation: the bubble at density ratio 10 (left) and 1000 (right)">
 
 ![Bubble shapes, rise velocity and circularity](images/validation/rising_bubble.png)
 
@@ -358,6 +393,8 @@ Gravity is raised smoothly at the start to avoid sound waves. The curves therefo
 
 ## 14. Rayleigh-Taylor instability
 
+<img src="images/validation/rayleigh_taylor.webp" width="360" alt="Animation: heavy fluid sinks into light fluid at three Reynolds numbers">
+
 ![Density field, position of the bubble and spike fronts](images/validation/rayleigh_taylor.png)
 
 Heavy fluid above light fluid with density ratio 3, no surface tension, phase-field model, 512 x 2048 cells. Two runs have equal kinematic viscosities (He et al.: Re = 256 and 2048) and one has equal dynamic viscosities (Guermond and Quartapelle: Re = 1000, the same flow as Re = 3000 of Ding et al.). The reference positions were read from plots, with an error of about 1 % of the width.
@@ -378,6 +415,8 @@ Only the front positions are validated here. Without surface tension the thin fi
 <!-- end -->
 
 ## 15. Capillary wave
+
+<img src="images/validation/capillary_wave.webp" width="360" alt="Animation: capillary wave at density ratios 1, 10 and 1000, height enlarged 11 times">
 
 ![Wave amplitude at three density ratios, grid refinement](images/validation/capillary_wave.png)
 
@@ -401,11 +440,15 @@ The difference falls with the grid at density ratios 10 and 1000. With equal den
 
 ## 16. Dam break
 
+<img src="images/validation/dam_break.webp" width="720" alt="Animation: collapse of two water columns">
+
 ![Collapse of the column, front position and column height](images/validation/dam_break.png)
 
 A water column collapses on a dry floor. Free-surface model, D3Q19, 160 cells per column width, thin slab with periodic sides, Smagorinsky viscosity (constant 0.17), surface tension of water. As in the paper, the time axis is shifted so that the curves agree at Z = 1.44. The column height is averaged between 0.05 and 0.15 column widths from the wall, outside the film that the no-slip wall holds back. With a Smagorinsky constant of 0.1 the taller column became unstable.
 
 Two deviations are visible. The water near the back wall drains too slowly at late times, so the column is up to 19 % too high at the last measured points. The surface also develops small steps after about two time units, which are numerical.
+
+The late column height is sensitive to rounding. In four more runs with the viscosity changed by 0.01 to 0.02 %, the largest difference was 17 to 18 % for the low column and 14 to 20 % for the tall one. The other rows moved by less than 1 percentage point.
 
 <!-- table: Dam break -->
 | Quantity | TurboLBM | Reference | Difference | Source |
@@ -421,6 +464,8 @@ Two deviations are visible. The water near the back wall drains too slowly at la
 <!-- end -->
 
 ## 17. Grid refinement
+
+<img src="images/validation/cylinder_refined.webp" width="720" alt="Animation: vortex street on nested refined patches with the grid drawn on top">
 
 ![Vorticity with the grid of three levels, lift and drag on three grids, cell updates](images/validation/cylinder_refined.png)
 

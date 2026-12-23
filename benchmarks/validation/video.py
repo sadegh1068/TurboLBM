@@ -1006,8 +1006,6 @@ SCORE = (("Lid-driven cavity, 2D", "minimum velocity, Re = 1000", "Lid-driven ca
          ("Capillary wave", "amplitude, density ratio 1000", "Capillary wave", "density ratio 1000, *: rms of the amplitude", "", "Prosperetti 1981"), ("Dam break", "front arrival time, height = width", "Dam break", "n^2 = 1: *a = 2.25 in", "", "Martin & Moyce 1952"),
          ("Grid refinement", "drag, Re = 100", "Grid refinement", "refined against uniform fine: cD", "{:.4f}", "uniform fine grid"))
 
-COARSE = ("128^3", "256^3", ", 128 cells", ", 256 cells", "computation of the paper", "uniform coarse")
-
 def score_rows():
     """All rows of summary.csv, and for every line of SCORE its row and the largest deviation of the case on its finest grid."""
     with open(compare.RESULTS / "summary.csv", encoding="ascii") as f:
@@ -1017,7 +1015,7 @@ def score_rows():
         hits = [r for r in rows if r["case"] == c and fnmatch.fnmatchcase(r["quantity"], q)]
         if not hits:
             raise KeyError(f"{c}: {q}")
-        out.append((hits[-1], max((float(r["difference_percent"]) for r in rows if r["case"] == c and not any(k in r["quantity"] for k in COARSE)), key=abs)))
+        out.append((hits[-1], max((float(r["difference_percent"]) for r in rows if r["case"] == c and not any(k in r["quantity"] for k in compare.COARSE)), key=abs)))
     return rows, out
 
 def score_text(row, fmt):

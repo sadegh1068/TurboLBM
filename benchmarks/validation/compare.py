@@ -315,9 +315,32 @@ def rayleigh_taylor(t):
 CASES = (cavity2d, cavity3d, step, cylinder_channel, cylinder_free, cylinder_oscillating, sphere_drag, dipole_wall, natural_convection, rayleigh_benard,
          taylor_green3d, channel180, rising_bubble, rayleigh_taylor, dam_break, capillary_wave, cylinder_refined)
 
+COARSE = ("128^3", "256^3", ", 128 cells", ", 256 cells", "computation of the paper", "uniform coarse")
+
+def finest(rows, case):
+    """Rows of one case without those of the coarser grids and of other computations."""
+    return [r for r in rows if r[0] == case and not any(k in r[1] for k in COARSE)]
+
+WHERE = {"2D-1: cL": "lift at Re = 20", "Re 20: cD": "drag at Re = 20", "rms of u in 12 profiles": "velocity profiles, rms", "Re 300: cD": "drag at Re = 300", "Re 5000: Omega1": "first enstrophy peak at Re = 5000", "Ra 1e+08: u_max": "peak horizontal velocity at Ra = 10^8",
+         "Ra 50000: Nu": "Nusselt number at Ra = 50000", "384^3: peak enstrophy": "peak enstrophy", "peak u_rms+": "peak streamwise fluctuation", "case 2: min_circularity": "lowest circularity at density ratio 1000", "gq1000: rms of the bubble front (in W)": "bubble front at Re = 1000, rms",
+         "n^2 = 1: column height H where it differs most": "height of the column at late times", "density ratio 1000, 512 cells: rms of the amplitude": "amplitude at density ratio 1000, rms", "refined grid: cL rms": "lift fluctuation", "Re 3200: rms of v(x)": "vertical velocity at Re = 3200, rms",
+         "Re 1000: u_min": "lowest velocity on the centre line", "Re 100: X1/h": "reattachment length at Re = 100"}
+
+def overview(rows):
+    """Table with one line per case: number of comparisons, median and largest difference."""
+    cases = list(dict.fromkeys(r[0] for r in rows))
+    out = ["| Case | Comparisons | Median difference | Largest difference | Quantity with the largest difference | Its reference |", "|---|---|---|---|---|---|"]
+    for case in cases:
+        e = finest(rows, case)
+        worst = max(e, key=lambda r: abs(r[4]))
+        out.append(f"| {case} | {len(e)} | {np.median([abs(r[4]) for r in e]):.1f} % | {worst[4]:{'+' if np.isfinite(worst[3]) else ''}.1f} % | {WHERE.get(worst[1], worst[1])} | {worst[5]} |")
+    return out
+
 def fill_page(path, rows):
     """Writes the comparison tables into a Markdown page."""
     def table(m):
+        if m.group(1) == "all cases":
+            return "<!-- table: all cases -->\n" + "\n".join(overview(rows)) + "\n<!-- end -->"
         out = ["| Quantity | TurboLBM | Reference | Difference | Source |", "|---|---|---|---|---|"]
         for case, quantity, value, reference, e, source in rows:
             if case == m.group(1):
@@ -331,7 +354,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--results", default=str(RESULTS))
     ap.add_argument("--reference", default=str(REFERENCE))
-    ap.add_argument("--page", default="", help="Markdown page whose blocks <!-- table: CASE --> ... <!-- end --> are filled with the comparison")
+    ap.add_argument("--page", nargs="*", default=[], help="Markdown pages whose blocks <!-- table: CASE --> ... <!-- end --> are filled with the comparison (CASE = all cases: one line per case)")
     a = ap.parse_args()
     RESULTS, REFERENCE = Path(a.results), Path(a.reference)
     t = Table()
@@ -345,8 +368,8 @@ def main():
         w.writerow(["case", "quantity", "TurboLBM", "reference", "difference_percent", "source"])
         for r in t.rows:
             w.writerow([r[0], r[1], f"{r[2]:.6g}", f"{r[3]:.6g}" if np.isfinite(r[3]) else "", f"{r[4]:.3g}", r[5]])
-    if a.page:
-        fill_page(a.page, t.rows)
+    for page in a.page:
+        fill_page(page, t.rows)
 
 if __name__ == "__main__":
     main()
