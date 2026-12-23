@@ -178,9 +178,18 @@ void Simulation::Impl::drain_outputs() {
     if (first) std::rethrow_exception(first);
 }
 
+void Simulation::Impl::require_healthy(std::uint64_t min_steps) {
+    const std::uint64_t t = time();
+    if (checked_step && t - *checked_step < min_steps) return;
+    if (ml_engine) ml_engine->require_healthy();
+    else engine->require_healthy();
+    checked_step = t;
+}
+
 void Simulation::Impl::write_checkpoint() {
     finalize();
     if (!ckpt) throw Error(ErrorKind::InvalidArgument, "IO-22: no checkpoint directory is declared (checkpoint(path, every))");
+    require_healthy(0);
     drain_outputs();
     drain_images();
     flush_diagnostics();
@@ -326,6 +335,7 @@ void Simulation::Impl::run(std::uint64_t steps) {
             }
         }
         engine->finish();
+        require_healthy(10);
         drain_outputs();
         flush_particle_outputs();
         drain_images();

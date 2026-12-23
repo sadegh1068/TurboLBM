@@ -102,6 +102,7 @@ public:
     void run(std::uint64_t coarse_steps);
 
     void finish();
+    void require_healthy();
 
     std::uint64_t step() const;
     std::uint64_t patch_step(std::size_t patch) const;

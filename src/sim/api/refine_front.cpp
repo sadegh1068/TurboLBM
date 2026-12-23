@@ -793,6 +793,7 @@ void Simulation::Impl::run_refined(std::uint64_t steps) {
             }
         }
         ml_engine->finish();
+        require_healthy(10);
         drain_outputs();
     } catch (const std::exception& e) {
         status = "failed";
@@ -890,6 +891,7 @@ void Simulation::Impl::restart_refined(const turbolbm::sim::ckpt::Loaded& loaded
         if (p > 0) states.push_back(loaded.patch_states.at(p - 1));
     }
     ml->restore(states);
+    ml->require_healthy();
     ibb_patch_entries.clear();
     if (std::find(root_cfg.modules.begin(), root_cfg.modules.end(), "boundary.interpolated") != root_cfg.modules.end()) {
         for (std::size_t p = 0; p < refine_geoms.size(); ++p) {

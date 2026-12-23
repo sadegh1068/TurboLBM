@@ -565,6 +565,10 @@ void MultiLevelEngine::finish() {
     }
 }
 
+void MultiLevelEngine::require_healthy() {
+    for (PatchNode& p : patches_) p.drv->require_healthy();
+}
+
 std::uint64_t MultiLevelEngine::step() const {
     return patches_.empty() ? 0 : patches_[0].drv->step();
 }

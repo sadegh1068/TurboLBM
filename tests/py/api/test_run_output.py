@@ -275,6 +275,46 @@ def test_manifest(lb, device, tmp_path):
     m = read_manifest(tmp_path)
     assert m["run"]["status"] == "completed" and m["run"]["last_step"] == 30
 
+def blow_up(lb, device, blocks=(1, 1, 1), patch=False):
+    s = lb.Simulation(shape=(16, 16, 1), lattice="D2Q9", collision=lb.SRT(viscosity=1e-5), devices=device, blocks=blocks)
+    s.init("u", "0.1*sin(2*pi*y/Ny) + 0.05*sin(4*pi*x/Nx), 0.1*sin(2*pi*x/Nx)")
+    if patch:
+        s.add_refinement((4, 4), (12, 12))
+    return s
+
+KINDS = pytest.mark.parametrize("kind", [{}, {"blocks": (2, 1, 1)}, {"patch": True}], ids=["one block", "two blocks", "refined"])
+
+@KINDS
+def test_short_run_that_blows_up_fails(lb, device, kind):
+    s = blow_up(lb, device, **kind)
+    with pytest.raises(lb.NumericalError, match="health check"):
+        s.run(450 if "patch" in kind else 900)
+
+@KINDS
+def test_checkpoints_of_a_failed_run_are_good(lb, device, tmp_path, kind):
+    s = blow_up(lb, device, **kind)
+    s.checkpoint(str(tmp_path), 50)
+    with pytest.raises(lb.NumericalError, match="health check"):
+        s.run(3000)
+    assert read_manifest(tmp_path)["run"]["status"] == "failed"
+    steps = ckpt_steps(tmp_path)
+    assert len(steps) == 2 and max(steps) == s.time - 50
+    r = lb.Simulation.restart(str(tmp_path))
+    assert r.time == max(steps) and np.isfinite(r.field("u")).all()
+
+@pytest.mark.parametrize("patch", [False, True], ids=["one block", "refined"])
+def test_restart_from_a_bad_checkpoint_fails(lb, device, tmp_path, patch):
+    s = blow_up(lb, device, patch=patch)
+    s.checkpoint(str(tmp_path), 50)
+    s.run(50)
+    with h5py.File(ckpt_dir(tmp_path, 50) / "block_0.h5", "r+") as f:
+        names = []
+        f.visititems(lambda n, d: names.append(n) if isinstance(d, h5py.Dataset) and n.split("/")[-1] == "f" else None)
+        assert len(names) == 1
+        f[names[0]][...] = np.nan
+    with pytest.raises(lb.NumericalError, match="health check at step 50"):
+        lb.Simulation.restart(str(tmp_path))
+
 def test_health_stop(lb, device, tmp_path):
     def fast(**kw):
         s = lb.Simulation(shape=(8, 8, 1), lattice="D2Q9", collision=lb.TRT(viscosity=0.1), devices=device, **kw)
@@ -282,18 +322,15 @@ def test_health_stop(lb, device, tmp_path):
         return s
     s = fast()
     s.output.add(lb.Fields(str(tmp_path), fields=["rho"], every=100000))
-    s.checkpoint(str(tmp_path), 500)
     with pytest.raises(lb.NumericalError, match="1000"):
         s.run(1500)
     m = read_manifest(tmp_path)
     assert m["run"]["status"] == "failed" and m["run"]["last_step"] >= 1000
     assert m["health"]["step"] == 1000
-    steps = ckpt_steps(tmp_path)
-    assert steps and all(t < 1000 for t in steps)
 
-    ok = fast()
-    ok.run(900)
-    assert ok.time == 900
+    short = fast()
+    with pytest.raises(lb.NumericalError, match="step 900"):
+        short.run(900)
     off = fast(health=False)
     off.run(1100)
     assert off.time == 1100

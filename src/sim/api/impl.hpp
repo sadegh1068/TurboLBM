@@ -200,6 +200,7 @@ struct Simulation::Impl {
     std::string status = "running";
     std::string started_utc, ended_utc, message;
     std::uint64_t last_written_ckpt = 0;
+    std::optional<std::uint64_t> checked_step;
     bool has_ckpt = false;
     std::string script_sha;
     std::optional<std::pair<std::string, std::string>> script_record_only;
@@ -310,6 +311,7 @@ struct Simulation::Impl {
 
     void run(std::uint64_t steps);
     void run_until(std::uint64_t end_step);
+    void require_healthy(std::uint64_t min_steps);
     void write_checkpoint();
     void write_outputs(std::uint64_t t);
     void drain_outputs();

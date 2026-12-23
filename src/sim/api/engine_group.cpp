@@ -248,6 +248,9 @@ public:
     }
     std::vector<ForceResult> take_force_series(std::size_t id) override { return group_->take_force_series(id); }
 
+    void require_healthy() override {
+        if (health_) check_health_now();
+    }
     std::optional<HealthReport> health_failure() const override { return health_fail_; }
     void set_parameter(std::string_view name, std::vector<double> v) override {
         std::vector<std::optional<Reassembly>> prepared;

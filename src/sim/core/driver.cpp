@@ -2765,6 +2765,12 @@ HealthReport Driver::check_health() {
     return m.decode_health(slot, m.step);
 }
 
+void Driver::require_healthy() {
+    if (!impl_->has_health_kernel()) return;
+    const HealthReport r = check_health();
+    if (!r.ok()) impl_->fail_health(r);
+}
+
 std::optional<HealthReport> Driver::health_failure() const { return impl_->health_fail; }
 
 Segment Driver::next_segment(std::string_view record) {

@@ -48,6 +48,7 @@ public:
     virtual ForceResult force(const ForceBody&) = 0;
     virtual std::size_t add_force_series(ForceSeries) = 0;
     virtual std::vector<ForceResult> take_force_series(std::size_t) = 0;
+    virtual void require_healthy() = 0;
     virtual std::optional<HealthReport> health_failure() const = 0;
     virtual void set_parameter(std::string_view, std::vector<double>) = 0;
     virtual void set_parameter_table(std::string_view, ParamTable) = 0;

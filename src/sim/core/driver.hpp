@@ -259,6 +259,7 @@ public:
     backend::Kernel& kernel(std::string_view name);
     backend::Buffer& buffer(std::string_view field);
     HealthReport check_health();
+    void require_healthy();
     std::optional<HealthReport> health_failure() const;
 
 private:

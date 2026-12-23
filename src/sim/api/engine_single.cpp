@@ -63,6 +63,7 @@ public:
         return drv_->add_force_series(std::move(s));
     }
     std::vector<ForceResult> take_force_series(std::size_t id) override { return drv_->take_force_series(id); }
+    void require_healthy() override { drv_->require_healthy(); }
     std::optional<HealthReport> health_failure() const override { return drv_->health_failure(); }
     void set_parameter(std::string_view name, std::vector<double> v) override { drv_->set_parameter(name, std::move(v)); }
     void set_parameter_table(std::string_view name, ParamTable table) override { drv_->set_parameter(name, std::move(table)); }

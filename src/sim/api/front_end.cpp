@@ -752,6 +752,7 @@ void Simulation::Impl::restart_impl(turbolbm::sim::ckpt::Loaded&& loaded, const 
     for (const auto& p : params) engine->set_parameter(p.first, p.second);
     const std::uint64_t step = engine->step();
     if (!moving.empty()) set_wall_tables(step, 1);
+    engine->require_healthy();
     for (DiagDecl& d : diags) {
         turbolbm::sim::ForceSeries fs;
         fs.bodies.push_back(force_body_of(bodies.at(d.body - 1)));

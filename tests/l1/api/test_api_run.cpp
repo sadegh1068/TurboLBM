@@ -187,7 +187,6 @@ TEST_CASE("health stop") {
             ol::Simulation s(opts({8, 8, 1}, "D2Q9", 0.1));
             fast(s);
             s.output_fields(dir.string(), {"rho"}, 100000);
-            s.checkpoint(dir, 500);
             s.finalize();
             s.run(1500);
         });
@@ -202,15 +201,23 @@ TEST_CASE("health stop") {
         CHECK(int_of(m, "health.cell[0]") == 0);
         CHECK(int_of(m, "health.cell[1]") == 0);
         CHECK(int_of(m, "health.cell[2]") == 0);
-        const std::vector<std::uint64_t> steps = ckpt_steps(dir);
-        CHECK_FALSE(steps.empty());
-        for (const std::uint64_t s : steps) CHECK_MESSAGE(s < 1000, "a checkpoint of step " << s << " was written after the failure");
     }
     {
         ol::Simulation s(opts({8, 8, 1}, "D2Q9", 0.1));
         fast(s);
-        CHECK_NOTHROW(s.run(900));
-        CHECK(s.time() == 900);
+        const Thrown t = catch_error([&] { s.run(900); });
+        CHECK(t.kind == turbolbm::ErrorKind::Numerical);
+        CHECK_MESSAGE(has(t.message, "step 900"), t.message);
+    }
+    {
+        const fs::path dir = d / "checkpoint";
+        ol::Simulation s(opts({8, 8, 1}, "D2Q9", 0.1));
+        fast(s);
+        s.checkpoint(dir, 500);
+        const Thrown t = catch_error([&] { s.run(900); });
+        CHECK(t.kind == turbolbm::ErrorKind::Numerical);
+        CHECK_MESSAGE(has(t.message, "step 500"), t.message);
+        CHECK(ckpt_steps(dir).empty());
     }
     {
         ol::Options o = opts({8, 8, 1}, "D2Q9", 0.1);

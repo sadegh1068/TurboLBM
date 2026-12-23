@@ -41,7 +41,7 @@ def test_layout_2d(lb, device):
 
 def test_host_is_a_copy(lb, device):
     sim = lb.Simulation(shape=(5, 4, 3), lattice="D3Q19", collision=lb.TRT(viscosity=0.1), storage="f32", devices=device)
-    sim.init("u", "x, 0, 0")
+    sim.init("u", "0.01*x, 0, 0")
     a = sim.fields["u"].host()
     ref = a.copy()
     a[...] = 123.0
