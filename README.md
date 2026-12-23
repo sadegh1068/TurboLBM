@@ -6,7 +6,7 @@ Status: early and under active development. It is developed and tested on Window
 
 <img src="docs/images/flows.webp" width="960" alt="Six validation cases computed with TurboLBM: vortex street on a refined grid, wake of a sphere, Taylor-Green vortex, Rayleigh-Benard convection, vortex dipole at a wall, rising bubble">
 
-Six of the 17 [validation cases](docs/VALIDATION.md), all computed with TurboLBM. The sphere wake and the Taylor-Green vortex were drawn with Blender.
+Six of the 17 [validation cases](docs/VALIDATION.md), all computed with TurboLBM. White boxes: refined patches, with every 10th grid line drawn. Blue and orange: opposite directions of rotation. Orange outline: surface of the bubble (density ratio 1000). The sphere wake and the Taylor-Green vortex were drawn with Blender.
 
 ## Features
 
@@ -203,7 +203,7 @@ The cavity fields at Re = 100 and 1000 show the primary vortex and the two corne
 | Grid refinement | 6 | 0.8 % | -7.2 % | lift fluctuation | Park et al. 1998 |
 <!-- end -->
 
-Finest grid of every case. A difference without a sign is an rms difference along a curve. The largest ones, such as the water column of the dam break and the velocity at Ra = 10^8, are discussed on the validation page.
+Finest grid of every case. A difference without a sign is an rms difference along a curve. The largest ones are discussed on the validation page. The dam-break value is sensitive to rounding: repeated runs gave 14 to 20 %.
 
 To check one case on your own machine (table, plot, and whether the result has changed since the stored run):
 

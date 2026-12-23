@@ -17,9 +17,9 @@ PAGES = dict(cavity2d=(61, 151, 816, 816, 400), cavity3d=(61, 151, 816, 816, 400
              dam_break=(61, 162, 1797, 351, 720), cylinder_refined=(61, 146, 1797, 418, 720))
 PERIODIC = ("cylinder_channel", "cylinder_free", "cylinder_oscillating", "sphere_drag", "cylinder_refined")
 # tiles of the README animation: name, part of the page (x, y, width, height), last part of the clip shown, row
-TILES = dict(cylinder_refined=("Vortex street on a refined grid", 61, 172, 1020, 367, 1.0, 0), sphere_drag=("Sphere, Re = 300", 230, 146, 1341, 481, 1.0, 0), taylor_green3d=("Taylor-Green vortex", 61, 151, 816, 816, 1.0, 1),
-             rayleigh_benard=("Rayleigh-Bénard convection", 330, 151, 576, 576, 1.0, 1), dipole_wall=("Vortex dipole at a wall", 377, 309, 500, 500, 1.0, 1), rising_bubble=("Rising bubble", 558, 400, 474, 474, 0.72, 1))
-FINE = ("cavity3d", "step", "taylor_green3d", "channel180")
+TILES = dict(cylinder_refined=("Vortex street on a refined grid", 61, 172, 990, 356, 1.0, 0), sphere_drag=("Sphere, Re = 300", 230, 146, 1341, 481, 1.0, 0), taylor_green3d=("Taylor-Green vortex", 61, 151, 816, 816, 1.0, 1),
+             rayleigh_benard=("Rayleigh-Bénard convection", 330, 151, 576, 576, 1.0, 1), dipole_wall=("Vortex dipole at a wall", 237, 239, 640, 640, 1.0, 1), rising_bubble=("Rising bubble", 558, 400, 474, 474, 0.72, 1))
+FINE = ("cavity3d", "step", "taylor_green3d")
 
 def read(clip, x, y, w, h, width, height, step):
     """Every step-th frame of a part of the clip, scaled, without the fades and the held last frame."""
@@ -35,7 +35,7 @@ def loop(a, shortest, longest):
 
 def save(path, frames, ms, hold, quality):
     im = [Image.fromarray(f) for f in frames]
-    im[0].save(path, save_all=True, append_images=im[1:], duration=[ms] * (len(im) - 1) + [ms + hold], loop=0, quality=quality, method=4)
+    im[0].save(path, save_all=True, append_images=im[1:], duration=[ms] * (len(im) - 1) + [ms + hold], loop=0, quality=quality, method=4, kmin=0, kmax=1)  # full frames only: differences between frames leave visible blocks
     print(f"{Path(path).name}: {im[0].width} x {im[0].height}, {len(im)} frames, {(ms * len(im) + hold) / 1000:.1f} s, {Path(path).stat().st_size / 1024:.0f} KiB", flush=True)
 
 def page(clip, name, out, quality):
@@ -46,7 +46,11 @@ def page(clip, name, out, quality):
         print(f"{name}: loop of {n} frames, mismatch {e:.2f}")
         save(out / f"{name}.webp", a[i:i + n], 67, 0, quality)
     elif name in FINE:
-        save(out / f"{name}.webp", a[::2], 100, 1200, quality - 18)
+        save(out / f"{name}.webp", a[::2][-42 if name == "step" else 0:], 100, 1200, quality - 18)
+    elif name == "cavity2d":
+        save(out / f"{name}.webp", a[::2], 100, 1200, quality - 8)
+    elif name == "channel180":
+        save(out / f"{name}.webp", a[:80], 67, 0, quality - 18)
     else:
         save(out / f"{name}.webp", a, 50, 1200, quality)
 
@@ -63,7 +67,9 @@ def readme(clips, path, quality, width=960, frames=84, gap=4, first=34):
         tw = (width - gap * (len(tiles) - 1)) // len(tiles)
         height, line = 172 if row == 0 else tw, []
         for name, (text, x, y, w, h, last, _) in tiles.items():
-            a = read(clips[name], x, y, w, h, tw, height, 2)
+            a = read(clips[name], x, y, w, h, tw, height, 2).copy()
+            if name == "taylor_green3d":
+                a[:, :22, :70] = a[:, 30:31, 2:3]  # the clock is too small to read here
             if name in PERIODIC:
                 i, n, _ = loop(a, 24, 75)
                 a = np.stack([a[i + int(k * n * max(1, round(frames / n)) / frames) % n] for k in range(frames)])

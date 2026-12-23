@@ -695,7 +695,7 @@ def channel180(number):
     c = Clip(number, "Turbulent channel flow", "", "Moser, Kim & Mansour, Phys. Fluids 11 (1999), direct numerical simulation", "")
     z, d, r = load("channel180"), res("channel180"), ref("channel180_dns")
     h, t = float(z["h"]), z["t"]
-    c.fig.texts[2].set_text(f"friction Reynolds number {float(z['re_tau']):.0f},  {z['side'].shape[1]} × {z['side'].shape[2]} × {z['wall'].shape[2]} cells,  D3Q27 cumulant,  no turbulence model")
+    c.fig.texts[2].set_text(f"friction Reynolds number {float(z['re_tau']):.0f},  {2 * len(d['y_plus'])} cells between the walls (film: {z['side'].shape[2]}),  D3Q27 cumulant,  no turbulence model")
     e = [100 * (d[q].max() / r[p].max() - 1) for q, p in (("U_plus", "Uplus"), ("u_rms", "u_rms"), ("v_rms", "v_rms"), ("w_rms", "w_rms"))]
     k = r["yplus"] > 10
     most = 100 * (np.interp(r["yplus"][k], d["y_plus"], d["U_plus"]) / r["Uplus"][k] - 1).max()
@@ -788,7 +788,7 @@ class Trails3D:
         back = np.array(matplotlib.colors.to_rgb(T["surface"]))
         return back + (1 - back) * (1 - np.exp(-0.5 * glow))
 
-def camera(angle, height=0.42, distance=3.4, zoom=0.86):
+def camera(angle, height=0.42, distance=3.4, zoom=0.8):
     """Perspective projection of the cube to the unit square; y is up. Returns x, y and a depth that grows away from the eye."""
     ca, sa, ch, sh = np.cos(angle), np.sin(angle), np.cos(height), np.sin(height)
     def project(p):
