@@ -8,6 +8,8 @@ Status: early and under active development. It is developed and tested on Window
 
 Six of the 17 [validation cases](docs/VALIDATION.md), all computed with TurboLBM. White boxes: refined patches, with every 10th grid line drawn. Blue and orange: opposite directions of rotation. Orange outline: surface of the bubble (density ratio 1000). The sphere wake and the Taylor-Green vortex were drawn with Blender.
 
+All 17 cases next to the published data, on YouTube: [part 1](https://youtu.be/QN8CTC6sUbI) (cavities, wakes, grid refinement) and [part 2](https://youtu.be/f_yHiQeHwTc) (convection, turbulence, two-phase flows).
+
 ## Features
 
 - **Lattices:** D2Q9, D3Q15, D3Q19, D3Q27.
