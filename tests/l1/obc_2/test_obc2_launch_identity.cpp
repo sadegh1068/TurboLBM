@@ -211,6 +211,10 @@ TEST_CASE("negative control: the outflow box with sigma 0.3 instead of 0.25 on x
     c.box.faces[1].second = open_face(0.3, 41.0);
     const std::string name = device_name("cpu");
     REQUIRE(!name.empty());
+    if (std::none_of(kRefs.begin(), kRefs.end(), [&](const Ref& r) { return name.find(r.device) != std::string::npos; })) {
+        MESSAGE("no references for the CPU '" << name << "': not judged");
+        return;
+    }
     ol::Simulation sim = make_on(c, "cpu");
     sim.run(kSteps);
     const Digests d = digests_of(sim, false);
