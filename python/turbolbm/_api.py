@@ -17,9 +17,13 @@ from . import _turbolbm as _ext
 _DEFAULT_MODULES_DIR = None
 
 ConfigurationError = _ext.ConfigurationError
+ConfigurationError.__doc__ = "A combination of settings or a set-up that TurboLBM cannot use (many invalid single values raise ValueError instead); a subclass of RuntimeError."
 NumericalError = _ext.NumericalError
+NumericalError.__doc__ = "The run cannot continue numerically, for example after a failed health check; a subclass of ArithmeticError."
 DeviceError = _ext.DeviceError
+DeviceError.__doc__ = "An OpenCL failure, for example no usable device or a failed OpenCL call; a subclass of RuntimeError."
 InternalError = _ext.InternalError
+InternalError.__doc__ = "An internal consistency check failed, which points to a bug in TurboLBM; a subclass of RuntimeError."
 
 def _script_path(script):
     """Resolve the case script to record: a path string or None.
@@ -101,6 +105,11 @@ class Units:
         return f"Units(length={self._pairs[0]}, velocity={self._pairs[1]}, density={self._pairs[2]})"
 
 class SRT:
+    """Single-relaxation-time (BGK) collision.
+
+    viscosity: kinematic viscosity in lattice units (cells^2 per step), > 0 (required). projected (default False) selects the projected variant, which cannot be used with free surface.
+    """
+
     def __init__(self, viscosity, projected=False):
         self.viscosity, self.projected = viscosity, projected
 
@@ -110,6 +119,11 @@ class SRT:
         return c
 
 class TRT:
+    """Two-relaxation-time collision.
+
+    viscosity: kinematic viscosity in lattice units (cells^2 per step), > 0 (required). magic (default 3/16) is the dimensionless magic parameter Lambda, in the open range (0, 100); None keeps the library default, also 3/16. projected (default False) selects the projected variant, which cannot be used with free surface.
+    """
+
     def __init__(self, viscosity, magic=3 / 16, projected=False):
         self.viscosity, self.magic, self.projected = viscosity, magic, projected
 
@@ -121,6 +135,11 @@ class TRT:
         return c
 
 class MRT:
+    """Multiple-relaxation-time collision (D2Q9, D3Q15 and D3Q19).
+
+    viscosity: kinematic viscosity in lattice units (cells^2 per step), > 0 (default 0.1). preset (default "trt") sets the other relaxation rates: "trt", "unity", "kr-d3q19-shearwave" (D3Q19 only) or "kr-d3q15-cavity" (D3Q15 only). bulk_viscosity (lattice units, default None: the rate of the preset) sets the bulk viscosity.
+    """
+
     def __init__(self, preset="trt", viscosity=0.1, bulk_viscosity=None):
         self.preset, self.viscosity, self.bulk_viscosity = preset, viscosity, bulk_viscosity
 
@@ -132,6 +151,11 @@ class MRT:
         return c
 
 class Regularised:
+    """Regularised collision, recursive (RR) or hybrid recursive (HRR); D2Q9 and D3Q19 only.
+
+    viscosity: kinematic viscosity in lattice units (cells^2 per step), > 0 (required). sigma (default 0.9) is the dimensionless hybrid parameter, 0 < sigma <= 1; 1 selects RR, a smaller value HRR (one block only).
+    """
+
     def __init__(self, viscosity, sigma=0.9):
         self.viscosity, self.sigma = viscosity, sigma
 
@@ -145,6 +169,11 @@ class Regularised:
         return c
 
 class Cumulant:
+    """Cumulant collision (D3Q19 and D3Q27).
+
+    viscosity: kinematic viscosity in lattice units (cells^2 per step), > 0 (required). bulk_rate (default 1.0, also used for None) is the dimensionless bulk relaxation rate, 0 < bulk_rate < 2.
+    """
+
     def __init__(self, viscosity, bulk_rate=1.0):
         self.viscosity, self.bulk_rate = viscosity, bulk_rate
 
@@ -156,6 +185,11 @@ class Cumulant:
         return c
 
 class Subgrid:
+    """Subgrid-scale turbulence model, for sim.add.
+
+    model: "smagorinsky" (default) or "wale". constant is the dimensionless model constant: the Smagorinsky constant in [0, 1] (default 0.1) or the WALE constant C_w in [0, 4] (default 0.5).
+    """
+
     def __init__(self, model="smagorinsky", constant=None):
         self.model = model
         self.constant = constant if constant is not None else (0.5 if str(model).lower() == "wale" else 0.1)
@@ -314,36 +348,66 @@ class _Shape:
         return s
 
 class Sphere(_Shape):
+    """Solid sphere.
+
+    center: 2 or 3 coordinates. radius: > 0. Lengths are in cells, or in metres when the shape is added with si=True.
+    """
+
     type = "Sphere"
 
     def __init__(self, center, radius):
         super().__init__(center=_vec3(center, "center"), radius=radius)
 
 class Box(_Shape):
+    """Axis-aligned solid box.
+
+    lo, hi: the lower and upper corners, 2 or 3 coordinates each, lo <= hi on every axis. Lengths are in cells, or in metres when the shape is added with si=True.
+    """
+
     type = "Box"
 
     def __init__(self, lo, hi):
         super().__init__(lo=_vec3(lo, "lo"), hi=_vec3(hi, "hi"))
 
 class Cylinder(_Shape):
+    """Solid circular cylinder.
+
+    center: 2 or 3 coordinates. radius: > 0. axis (default "z"): "x", "y", "z" or 0, 1, 2. length: total length along the axis, > 0, centred on center (default None: unbounded). Lengths are in cells, or in metres when the shape is added with si=True.
+    """
+
     type = "Cylinder"
 
     def __init__(self, center, radius, axis="z", length=None):
         super().__init__(center=_vec3(center, "center"), radius=radius, axis=_axis(axis), length=length)
 
 class Cone(_Shape):
+    """Solid circular cone.
+
+    base: centre of the base, 2 or 3 coordinates. axis: "x", "y", "z" or 0, 1, 2. radius: radius of the base, > 0. height: distance from the base to the tip along the axis, non-zero; a negative value points the tip towards the negative axis. Lengths are in cells, or in metres when the shape is added with si=True.
+    """
+
     type = "Cone"
 
     def __init__(self, base, axis, radius, height):
         super().__init__(base=_vec3(base, "base"), axis=_axis(axis), radius=radius, height=height)
 
 class Torus(_Shape):
+    """Solid torus.
+
+    center: 2 or 3 coordinates. axis: the symmetry axis, "x", "y", "z" or 0, 1, 2. major: radius of the ring, >= 0. minor: radius of the tube, > 0. Lengths are in cells, or in metres when the shape is added with si=True.
+    """
+
     type = "Torus"
 
     def __init__(self, center, axis, major, minor):
         super().__init__(center=_vec3(center, "center"), axis=_axis(axis), major=major, minor=minor)
 
 class HalfSpace(_Shape):
+    """Solid half space on one side of a plane.
+
+    point: a point on the plane, 2 or 3 coordinates. normal: a non-zero vector (2 or 3 components) that points out of the solid. Lengths are in cells, or in metres when the shape is added with si=True.
+    """
+
     type = "HalfSpace"
 
     def __init__(self, point, normal):
@@ -455,7 +519,13 @@ class Wall(_Condition):
         super().__init__(temperature=temperature)
 
 class MovingWall(_Condition):
-    """Moving wall. Where faces meet whose walls move along themselves with different velocities, the shared edge and corner cells are at rest, which keeps the mass of a closed box constant. If one of the faces has a velocity normal to itself (more than 1e-6 of its largest component), such as a velocity inlet, these cells take the velocity of the face declared last. A plain wall wins over both."""
+    """Wall face moving with a given velocity.
+
+    velocity: 2 or 3 components in lattice units (cells per step), required. temperature: in lattice units (default None).
+
+    Where faces meet whose walls move along themselves with different velocities, the shared edge and corner cells are at rest, which keeps the mass of a closed box constant. If one of the faces has a velocity normal to itself (more than 1e-6 of its largest component), such as a velocity inlet, these cells take the velocity of the face declared last. A plain wall wins over both.
+    """
+
     kind = "MovingWall"
 
     def __init__(self, velocity, temperature=None):
@@ -483,6 +553,11 @@ class Outflow(_Condition):
         super().__init__()
 
 class PressureOutlet(_Condition):
+    """Pressure outlet face at a given density.
+
+    density: in lattice units, > 0 (default 1.0).
+    """
+
     kind = "PressureOutlet"
 
     def __init__(self, density=1.0):
@@ -536,6 +611,11 @@ class FreeSlip(_Condition):
         super().__init__()
 
 class Periodic(_Condition):
+    """Periodic face; faces without a condition are periodic too.
+
+    It takes no parameters.
+    """
+
     kind = "Periodic"
 
     def __init__(self):
@@ -842,18 +922,26 @@ class Window:
         return f"Window(size={tuple(self.size)!r}, every={self.every!r}, mode={self.mode!r}, slices={self.slices!r})"
 
 class Probes:
+    """Probes: not available yet; creating one raises NotImplementedError."""
+
     def __init__(self, *args, **kwargs):
         raise _reserved("IO-11", "lb.Probes")
 
 class PlaneSample:
+    """Plane sampling: not available yet; creating one raises NotImplementedError."""
+
     def __init__(self, *args, **kwargs):
         raise _reserved("IO-11", "lb.PlaneSample")
 
 class Reduce:
+    """Reductions: not available yet; creating one raises NotImplementedError."""
+
     def __init__(self, *args, **kwargs):
         raise _reserved("IO-10", "lb.Reduce")
 
 class RunningStatistics:
+    """Running statistics: not available yet; creating one raises NotImplementedError."""
+
     def __init__(self, *args, **kwargs):
         raise _reserved("IO-12", "lb.RunningStatistics")
 
@@ -1159,6 +1247,24 @@ class ParticleHandle:
         return {"lost_count": tuple(int(v) for v in c.lost_count), "lost_force": tuple(float(v) for v in c.lost_force), "next_id": int(c.next_id)}
 
 class Simulation:
+    """A lattice Boltzmann simulation on a regular grid.
+
+    shape: (Nx, Ny) or (Nx, Ny, Nz) in cells, each at least 1; a 2D lattice needs Nz = 1.
+    lattice (default "D3Q19"): "D2Q9", "D3Q15", "D3Q19" or "D3Q27".
+    collision: SRT, TRT, MRT, Regularised or Cumulant (default None: TRT with viscosity 0.1 in lattice units).
+    storage (default "f32"): population storage, "f32", "f16s", "f16c", "f16s_sr" or "f16c_sr".
+    devices (default "auto": the device named by TURBOLBM_DEVICE, else a GPU, else a CPU): "gpu", "cpu" or "<platform>:<device>"; a comma-separated list for several blocks.
+    wall_mode (default "one_step"): reflection rule of the walls, "one_step" or "implicit".
+    policy (default "auto"): "auto" or "strict"; "strict" refuses to recompute a stale derived field on read and turns some warnings into errors.
+    units: an lb.Units for input in SI units (default None).
+    health (default True): check during run() that the state is finite and not too fast.
+    streaming: "two_array" or "inplace" (default None: in place).
+    blocks (default (1, 1, 1)): number of blocks along x, y and z, each at least 1.
+    modules_dir: folder of the kernel modules (default None: TURBOLBM_MODULES_DIR if set, else the folder of the package).
+    script: case script to record; a path, False for none, or None (default) for the running script.
+    modules: module declarations or names, such as Thermal(...) or "free_surface" (default None).
+    """
+
     def __init__(self, shape, lattice="D3Q19", collision=None, storage="f32", devices="auto", wall_mode="one_step", policy="auto",
                  units=None, health=True, streaming=None, blocks=(1, 1, 1), modules_dir=None, script=None, modules=None):
         shape = tuple(int(n) for n in shape)
