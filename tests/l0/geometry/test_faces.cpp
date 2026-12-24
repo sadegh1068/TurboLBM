@@ -82,11 +82,17 @@ std::optional<FaceSpec> resolve(const std::array<std::uint32_t, 3>& shape, std::
     std::optional<FaceSpec> best;
     int best_rank = 0;
     std::size_t best_pos = 0;
+    std::vector<std::array<double, 3>> moving;
+    bool tangential = true;
     for (int f = 0; f < 6; ++f) {
         if (!last[f] || last[f]->cond == Condition::periodic) continue;
         const int axis = f / 2;
         const bool on = (f % 2 == 0) ? idx[axis] == 0 : idx[axis] == shape[axis] - 1;
         if (!on) continue;
+        if (last[f]->cond == Condition::moving_wall) {
+            moving.push_back(last[f]->velocity);
+            tangential = tangential && last[f]->velocity[axis] == 0.0;
+        }
         const int rank = last[f]->cond == Condition::wall ? 3 : last[f]->cond == Condition::moving_wall ? 2 : 1;
         const bool wins = !best || rank > best_rank || (rank == best_rank && (last[f]->order > best->order || (last[f]->order == best->order && pos[f] > best_pos)));
         if (wins) {
@@ -95,6 +101,7 @@ std::optional<FaceSpec> resolve(const std::array<std::uint32_t, 3>& shape, std::
             best_pos = pos[f];
         }
     }
+    if (best && best->cond == Condition::moving_wall && tangential && std::any_of(moving.begin(), moving.end(), [&](const auto& v) { return v != moving.front(); })) best->velocity = {0, 0, 0};
     return best;
 }
 
@@ -291,7 +298,7 @@ TEST_CASE("faces: between two pressure faces the later declaration wins at the c
         CHECK(g.rho == before.rho);
         CHECK(g.u == before.u);
     }
-    SUBCASE("two moving walls: the later declaration wins at the edge, the wall of the third face beats both") {
+    SUBCASE("two moving walls with a normal velocity: the later declaration wins at the edge, the wall of the third face beats both") {
         Grid g = make_grid(5, 5, 1, 2);
         apply_faces(g, std::vector<FaceSpec>{spec(Face::xm, Condition::moving_wall, 0, {0.1, 0, 0}), spec(Face::ym, Condition::moving_wall, 1, {0, 0.2, 0})});
         const std::size_t n = g.kind.size();
@@ -306,6 +313,49 @@ TEST_CASE("faces: between two pressure faces the later declaration wins at the c
                                               spec(Face::xp, Condition::wall, 2)});
         CHECK(int(h.kind[at(h, 4, 0, 0)]) == int(kWall));
         CHECK(h.u[at(h, 4, 0, 0)] == kUSentinel);
+    }
+}
+
+TEST_CASE("faces: where moving walls meet in 3D the edges and the corner are at rest if they move along themselves with different velocities") {
+    const std::array<double, 3> a = {0, 0, 0.1}, b = {0.05, 0.02, 0};
+    Grid g = make_grid(5, 5, 5, 3);
+    const std::vector<FaceSpec> specs = {spec(Face::xp, Condition::moving_wall, 0, a), spec(Face::yp, Condition::moving_wall, 1, a), spec(Face::zp, Condition::moving_wall, 2, b),
+                                         spec(Face::zm, Condition::pressure, 3, {0, 0, 0}, 1.1)};
+    apply_faces(g, specs);
+    std::string first;
+    CHECK(verify(g, specs, first) == 0);
+    INFO(first);
+    const std::size_t n = g.kind.size();
+    const auto u = [&](std::uint32_t i, std::uint32_t j, std::uint32_t k) { return std::array<float, 3>{g.u[at(g, i, j, k)], g.u[n + at(g, i, j, k)], g.u[2 * n + at(g, i, j, k)]}; };
+    const std::array<float, 3> rest = {0, 0, 0}, ua = {0, 0, 0.1f};
+    for (std::uint32_t t = 0; t < 4; ++t) {
+        CHECK(u(4, 4, t) == ua);
+        CHECK(u(4, t, 4) == rest);
+        CHECK(u(t, 4, 4) == rest);
+    }
+    CHECK(u(4, 4, 4) == rest);
+    CHECK(int(g.kind[at(g, 4, 4, 4)]) == int(kMoving));
+    CHECK(int(g.kind[at(g, 4, 4, 0)]) == int(kMoving));
+}
+
+TEST_CASE("faces: two walls that move along themselves meet at rest up to a velocity inlet, whose edges and corner take the later declaration") {
+    const std::array<double, 3> in = {0.05, 0, 0}, lid = {0.1, 0, 0}, side = {0, 0.1, 0};
+    for (const bool inlet_last : {false, true}) {
+        INFO("inlet declared last " << inlet_last);
+        Grid g = make_grid(5, 5, 5, 3);
+        const std::vector<FaceSpec> specs = {spec(Face::xm, Condition::moving_wall, inlet_last ? 2 : 0, in), spec(Face::yp, Condition::moving_wall, 1, lid),
+                                             spec(Face::zp, Condition::moving_wall, inlet_last ? 0 : 2, side)};
+        apply_faces(g, specs);
+        std::string first;
+        CHECK(verify(g, specs, first) == 0);
+        INFO(first);
+        const std::size_t n = g.kind.size();
+        const auto u = [&](std::uint32_t i, std::uint32_t j, std::uint32_t k) { return std::array<float, 3>{g.u[at(g, i, j, k)], g.u[n + at(g, i, j, k)], g.u[2 * n + at(g, i, j, k)]}; };
+        const std::array<float, 3> rest = {0, 0, 0}, uin = {0.05f, 0, 0}, ulid = {0.1f, 0, 0}, uside = {0, 0.1f, 0};
+        for (std::uint32_t i = 1; i < 5; ++i) CHECK(u(i, 4, 4) == rest);
+        CHECK(u(0, 4, 4) == (inlet_last ? uin : uside));
+        CHECK(u(0, 4, 2) == (inlet_last ? uin : ulid));
+        CHECK(u(0, 2, 4) == (inlet_last ? uin : uside));
     }
 }
 

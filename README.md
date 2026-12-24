@@ -24,7 +24,7 @@ All 17 cases next to the published data, on YouTube: [part 1](https://youtu.be/Q
 - **Turbulence:** Smagorinsky and WALE subgrid models, synthetic turbulence inflow.
 - **Boundaries:** walls, moving walls, interpolated bounce-back for curved walls, velocity inlet, pressure outlet, outflow, equilibrium, characteristic and regularised open boundaries, free slip, periodic, sponge layers.
 - **Geometry:** spheres, boxes, cylinders, cones, tori, half-spaces and triangle meshes (STL, OBJ), with boolean combinations; moving bodies and force on bodies.
-- **Multiphysics:** free surface with surface tension, two-phase phase-field model, thermal flow (D2Q5, D3Q7), tracer and two-way coupled particles.
+- **Multiphysics:** free surface with surface tension ([limit for small, slow drops](docs/VALIDATION.md#moving-drops-with-surface-tension)), two-phase phase-field model, thermal flow (D2Q5, D3Q7), tracer and two-way coupled particles.
 - **Grid refinement:** nested refined patches.
 - **Storage:** 32-bit populations, or 16-bit compressed storage to halve memory.
 - **Output:** fields (HDF5, for ParaView), checkpoints and restart. In Python also single planes, vertical lines and turbulence statistics from the GPU.

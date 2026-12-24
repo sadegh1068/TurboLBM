@@ -686,6 +686,9 @@ void MultiLevelEngine::set_parameter(std::string_view name, std::vector<double> 
     if (name == "trt_lambda" && value.size() == 1) {
         for (std::size_t i = 1; i < patches_.size(); ++i) patches_[i].coupler->set_trt_lambda(value[0]);
     }
+    if (name == "les_cs" && value.size() == 1) {
+        for (std::size_t i = 1; i < patches_.size(); ++i) patches_[i].coupler->set_les_cs(value[0]);
+    }
 }
 
 std::vector<Warning> MultiLevelEngine::warnings() const {

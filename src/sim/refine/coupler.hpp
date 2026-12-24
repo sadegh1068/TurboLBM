@@ -81,6 +81,7 @@ public:
     void set_taus_T(double tauT_c, double tauT_f);
     void set_taus_bulk(double tau2_c, double tau2_f);
     void set_trt_lambda(double lambda);
+    void set_les_cs(double les_cs);
 
     [[nodiscard]] backend::Event snap_coarse(
         backend::Queue& coarse_q,

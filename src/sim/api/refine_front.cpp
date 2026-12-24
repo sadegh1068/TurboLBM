@@ -89,6 +89,20 @@ void apply_touching_faces(
         return a.second->order < b.second->order;
     });
 
+    const auto resolved = geo::detail::effective_faces_pos(specs);
+    unsigned moving_faces = 0;
+    for (const auto& [fi, sp] : active)
+        if (sp->cond == geo::Condition::moving_wall) moving_faces |= 1u << fi;
+    const auto faces_on = [&](const std::array<std::uint32_t, 3>& cell) {
+        unsigned on = 0;
+        for (std::size_t a = 0; a < D; ++a) {
+            const double pos0 = pg.cell_lo_0[a] + (static_cast<double>(cell[a]) + 0.5 - static_cast<double>(pg.pad_lo[a])) * pg.dx;
+            if (pos0 < 0.5) on |= 1u << (2 * a);
+            if (pos0 > static_cast<double>(root_shape[a]) - 1.5) on |= 1u << (2 * a + 1);
+        }
+        return on;
+    };
+
     for (const auto& [fi, sp] : active) {
         const std::size_t axis = fi / 2;
         const bool high = (fi % 2) == 1;
@@ -102,6 +116,10 @@ void apply_touching_faces(
                     const double pos0 = pg.cell_lo_0[axis] + (static_cast<double>(c) + 0.5 - static_cast<double>(pg.pad_lo[axis])) * pg.dx;
                     const bool in_band = high ? (pos0 > hi_thresh) : (pos0 < 0.5);
                     if (!in_band) continue;
+                    const unsigned on = moving_faces != 0 ? faces_on({x, y, z}) : 0u;
+                    const bool tangential = (on & moving_faces) != 0 && geo::detail::moving_walls_tangential(resolved, on);
+                    if (tangential && geo::detail::resolve_cell(resolved, on)->face != sp->face) continue;
+                    const bool at_rest = tangential && sp->cond == geo::Condition::moving_wall && geo::detail::moving_walls_differ(resolved, on);
                     const std::size_t n = x + static_cast<std::size_t>(S[0]) * (y + static_cast<std::size_t>(S[1]) * z);
                     grid.kind[n] = kcode;
                     grid.user[n] = 0;
@@ -109,7 +127,7 @@ void apply_touching_faces(
                     if (order != nullptr) (*order)[n] = static_cast<std::int32_t>(sp->order);
                     if (!grid.open.empty()) grid.open[n] = 0;
                     if (sp->cond == geo::Condition::moving_wall || sp->cond == geo::Condition::equilibrium) {
-                        for (std::size_t a = 0; a < D; ++a) grid.u[a * N + n] = static_cast<float>(sp->velocity[a]);
+                        for (std::size_t a = 0; a < D; ++a) grid.u[a * N + n] = at_rest ? 0.0f : static_cast<float>(sp->velocity[a]);
                     }
                     if (sp->cond == geo::Condition::equilibrium || sp->cond == geo::Condition::pressure) {
                         grid.rho[n] = static_cast<float>(sp->density);
@@ -941,41 +959,119 @@ FieldArray Simulation::Impl::field_host_patch(const std::string& name, std::size
     return a;
 }
 
+std::size_t Simulation::Impl::force_patch(Body b) {
+    const std::uint32_t user = bodies[b.id - 1].user;
+    if (const auto it = force_patches.find(user); it != force_patches.end()) return it->second;
+
+    std::vector<std::size_t> holders;
+    std::vector<std::uint32_t> edge_near(refine_geoms.size(), 0);
+    bool wrapped = false;
+    for (std::size_t p = 0; p < refine_geoms.size(); ++p) {
+        const rf::PatchGeometry& pg = refine_geoms[p];
+        const std::array<std::uint32_t, 3>& S = pg.shape;
+        const std::int64_t ext[3] = {S[0], S[1], S[2]};
+        const std::size_t N = static_cast<std::size_t>(S[0]) * S[1] * S[2];
+        const auto idx = [&](const std::array<std::int64_t, 3>& v) { return static_cast<std::size_t>(v[0]) + static_cast<std::size_t>(S[0]) * (static_cast<std::size_t>(v[1]) + static_cast<std::size_t>(S[1]) * static_cast<std::size_t>(v[2])); };
+        const auto foreign = [&](const std::array<std::int64_t, 3>& v) -> std::uint32_t {
+            const auto within = [&](const std::array<std::uint32_t, 3>& lo, const std::array<std::uint32_t, 3>& hi) {
+                for (std::size_t a = 0; a < 3; ++a)
+                    if (v[a] < lo[a] || v[a] >= hi[a]) return false;
+                return true;
+            };
+            if (!within(pg.pad_lo, {S[0] - pg.pad_hi[0], S[1] - pg.pad_hi[1], S[2] - pg.pad_hi[2]})) return pg.index;
+            for (const rf::PatchGeometry& ch : refine_geoms)
+                if (ch.index != 0 && ch.parent == p && within(ch.lo_padded, ch.hi_padded)) return ch.index;
+            return 0;
+        };
+
+        const md::CelltypeLayout& layout = ml_engine->built_model(p).registry.celltypes;
+        const md::BitGroup* kg = layout.find("kind");
+        const md::BitGroup* ug = layout.find("user");
+        const std::uint32_t body = ug->code("u" + std::to_string(user));
+        const turbolbm::sim::HostArray ct = ml_engine->read_field(p, "celltype", true);
+        const std::size_t w = md::elem_bytes(ct.elem);
+        const auto word = [&](std::size_t n) {
+            std::uint32_t v = 0;
+            std::memcpy(&v, ct.bytes.data() + n * w, w);
+            return v;
+        };
+        const auto is_fluid = [&](std::size_t n) { return (word(n) & kg->mask()) == kg->code("fluid"); };
+        const auto too_near = [&](const std::array<std::int64_t, 3>& f) -> std::uint32_t {
+            if (const std::uint32_t o = foreign(f); p == 0 || o != 0) return o;
+            const std::int64_t zr = dim == 3 ? 1 : 0;
+            for (std::int64_t z = f[2] - zr; z <= f[2] + zr; ++z)
+                for (std::int64_t y = f[1] - 1; y <= f[1] + 1; ++y)
+                    for (std::int64_t x = f[0] - 1; x <= f[0] + 1; ++x) {
+                        if (x < 0 || y < 0 || z < 0 || x >= ext[0] || y >= ext[1] || z >= ext[2]) continue;
+                        if (foreign({x, y, z}) == p && is_fluid(idx({x, y, z}))) return pg.index;
+                    }
+            return 0;
+        };
+        bool own = false;
+        for (std::size_t n = 0; n < N; ++n) {
+            if ((word(n) & ug->mask()) != body) continue;
+            const std::int64_t s[3] = {static_cast<std::int64_t>(n % S[0]), static_cast<std::int64_t>((n / S[0]) % S[1]), static_cast<std::int64_t>(n / (static_cast<std::size_t>(S[0]) * S[1]))};
+            for (int k = 1; k < lat->q; ++k) {
+                std::array<std::int64_t, 3> f{};
+                bool joined = false;
+                for (std::size_t a = 0; a < 3; ++a) {
+                    f[a] = s[a] + lat->c[static_cast<std::size_t>(k)][a];
+                    if (f[a] >= 0 && f[a] < ext[a]) continue;
+                    joined = joined || pg.pad_lo[a] > 0 || pg.pad_hi[a] > 0;
+                    f[a] = (f[a] + ext[a]) % ext[a];
+                }
+                if (!is_fluid(idx(f))) continue;
+                own = own || (!joined && foreign(f) == 0);
+                wrapped = wrapped || joined;
+                if (edge_near[p] == 0) edge_near[p] = joined ? static_cast<std::uint32_t>(p) : too_near(f);
+            }
+        }
+        if (own) holders.push_back(p);
+    }
+
+    const auto grid_name = [](std::size_t p) { return p == 0 ? std::string("the unrefined part") : "refined patch " + std::to_string(p); };
+    std::string why;
+    if (holders.size() > 1) {
+        why = "lies partly in " + grid_name(holders[0]);
+        for (std::size_t i = 1; i < holders.size(); ++i) why += " and partly in " + grid_name(holders[i]);
+    } else {
+        const std::size_t p = holders.empty() ? 0 : holders[0];
+        const std::uint32_t edge = holders.empty() ? *std::max_element(edge_near.begin(), edge_near.end()) : edge_near[p];
+        if (edge == 0) {
+            force_patches[user] = p;
+            return p;
+        }
+        why = "is less than one parent cell away from the edge of refined patch " + std::to_string(edge);
+    }
+    throw Error(ErrorKind::Configuration, "IO-13: forces() in a refined run needs the whole surface of the body on one grid, at least one parent cell away from the edge of every refined patch, but the surface of body " +
+                                                std::to_string(b.id) + " " + why + "; choose the patches so that the body lies well inside one of them or well outside all of them" +
+                                                (wrapped && holders.size() == 1 ? ", and declare a body that covers an outer face of the box with boundary() instead" : ""));
+}
+
 Simulation::ForceValue Simulation::Impl::forces_refined(Body b) {
     if (b.id == 0 || b.id > bodies.size() || !bodies[b.id - 1].is_force()) {
         throw Error(ErrorKind::InvalidArgument, "IO-13: body " + std::to_string(b.id) + " is not a force body");
     }
-    const BodyInfo& info = bodies[b.id - 1];
-    turbolbm::sim::ForceResult best_res{};
-    std::uint32_t best_level = 0;
-    bool found = false;
-
-    for (std::size_t p = 0; p < ml_engine->patch_count(); ++p) {
-        const rf::PatchGeometry& pg = ml_engine->geometry(p);
-        turbolbm::sim::ForceBody fb = force_body_of(info);
-        std::array<double, 3> local_R = info.R;
-        for (int a = 0; a < dim; ++a) {
-            const auto sa = static_cast<std::size_t>(a);
-            local_R[sa] = (info.R[sa] - pg.cell_lo_0[sa]) / pg.dx - 0.5 + static_cast<double>(pg.pad_lo[sa]);
-        }
-        fb.R = local_R;
-        const turbolbm::sim::ForceBody arr[1] = {fb};
-        const std::vector<turbolbm::sim::ForceResult> res = ml_engine->driver(p).forces("f", arr);
-        if (res[0].links > 0 && (!found || pg.level >= best_level)) {
-            best_res = res[0];
-            best_level = pg.level;
-            found = true;
-        }
+    const std::size_t p = force_patch(b);
+    const rf::PatchGeometry& pg = ml_engine->geometry(p);
+    turbolbm::sim::ForceBody fb = force_body_of(bodies[b.id - 1]);
+    std::array<double, 3> local_R = *fb.R;
+    for (int a = 0; a < dim; ++a) {
+        const auto sa = static_cast<std::size_t>(a);
+        local_R[sa] = (local_R[sa] - pg.cell_lo_0[sa]) / pg.dx - 0.5 + static_cast<double>(pg.pad_lo[sa]);
     }
+    fb.R = local_R;
+    const turbolbm::sim::ForceBody arr[1] = {fb};
+    const turbolbm::sim::ForceResult res = ml_engine->driver(p).forces("f", arr).at(0);
 
-    const double f_scale = std::pow(2.0, static_cast<double>(best_level * static_cast<std::uint32_t>(dim - 1)));
-    const double t_scale = std::pow(2.0, static_cast<double>(best_level * static_cast<std::uint32_t>(dim)));
+    const double f_scale = std::pow(2.0, static_cast<double>(pg.level * static_cast<std::uint32_t>(dim - 1)));
+    const double t_scale = std::pow(2.0, static_cast<double>(pg.level * static_cast<std::uint32_t>(dim)));
     ForceValue v;
-    for (int a = 0; a < 3; ++a) {
-        v.force[static_cast<std::size_t>(a)] = best_res.force[static_cast<std::size_t>(a)] / f_scale;
-        v.torque[static_cast<std::size_t>(a)] = best_res.torque[static_cast<std::size_t>(a)] / t_scale;
+    for (std::size_t a = 0; a < 3; ++a) {
+        v.force[a] = res.force[a] / f_scale;
+        v.torque[a] = res.torque[a] / t_scale;
     }
-    v.links = best_res.links;
+    v.links = res.links;
     v.step = ml_engine->step();
     return v;
 }

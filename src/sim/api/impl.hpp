@@ -209,6 +209,7 @@ struct Simulation::Impl {
     std::unique_ptr<turbolbm::sim::api::Engine> engine;
     std::vector<turbolbm::sim::refine::PatchDecl> refinements;
     std::vector<turbolbm::sim::refine::PatchGeometry> refine_geoms;
+    std::map<std::uint32_t, std::size_t> force_patches;
     std::unique_ptr<turbolbm::sim::refine::MultiLevelEngine> ml_engine;
     std::unique_ptr<turbolbm::sim::GpuFieldOps> gpu_ops;
     std::vector<turbolbm::sim::SpanwiseStatsBuffer> spanwise_stats;
@@ -264,6 +265,7 @@ struct Simulation::Impl {
     void run_refined(std::uint64_t steps);
     void restart_refined(const turbolbm::sim::ckpt::Loaded&);
     void write_checkpoint_refined();
+    std::size_t force_patch(Body b);
     Simulation::ForceValue forces_refined(Body b);
 
     void fill(const ShapeSpec&);
