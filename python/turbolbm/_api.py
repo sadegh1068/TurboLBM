@@ -1407,6 +1407,10 @@ class Simulation:
             raise ConfigurationError("section 1.8, FS-56: the field curvature needs the module free_surface.curvature (FreeSurface(curvature=True))") from e
 
     def checkpoint(self, path, every, keep=2):
+        """Write a checkpoint into the folder `path` every `every` steps, as path/ckpt_<step>, and keep the newest `keep` of them.
+
+        A new run needs a folder without checkpoints: if `path` already holds some, the simulation stops with a ValueError before the first step and changes nothing. To continue the earlier run, use Simulation.restart(path); otherwise choose another folder or empty this one. A restarted run writes into the folder it was restarted from, and its first checkpoint deletes the later ones there.
+        """
         p = os.fspath(path)
         self._declare(lambda c: c.checkpoint(p, int(every), int(keep)))
 

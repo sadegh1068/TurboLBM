@@ -50,6 +50,8 @@ using WriteHook = std::function<void(std::string_view stage)>;
 std::filesystem::path write(const std::filesystem::path& root, const Meta&, std::span<const RawState> states, const model::FieldRegistry& registry, std::uint32_t keep, const WriteHook& hook = {},
                             std::span<const RawState> patch_states = {}, std::span<const model::FieldRegistry* const> patch_registries = {});
 
+void refuse_used_root(const std::filesystem::path& root);
+
 struct Loaded {
     Meta meta;
     std::vector<RawState> states;

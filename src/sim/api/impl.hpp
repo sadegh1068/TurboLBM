@@ -280,6 +280,7 @@ struct Simulation::Impl {
     void fs_refuse_host_write(const std::string& field) const;
 
     void finalize();
+    void require_own_ckpt_root() const;
     turbolbm::model::ModelConfig build_config() const;
     std::array<bool, 3> periodic_axes() const;
     std::vector<std::shared_ptr<turbolbm::backend::Device>> open_engine_devices() const;

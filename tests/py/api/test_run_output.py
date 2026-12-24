@@ -1,3 +1,4 @@
+import shutil
 import threading
 import time
 import tomllib
@@ -179,6 +180,170 @@ def test_checkpoint_rotation(lb, device, tmp_path):
     sim.run(40)
     assert ckpt_steps(ck) == [30, 40]
     assert (ckpt_dir(ck, 40) / "checkpoint.toml").exists()
+
+def folder_bytes(root):
+    return {p.relative_to(root).as_posix(): p.read_bytes() if p.is_file() else None for p in root.rglob("*")}
+
+@pytest.mark.parametrize("blocks, patch", [((1, 1, 1), False), ((2, 1, 1), False), ((1, 1, 1), True)], ids=["one block", "two blocks", "refined"])
+def test_a_new_run_in_a_folder_with_checkpoints_is_refused(lb, device, tmp_path, blocks, patch):
+    ck, out = tmp_path / "ck", tmp_path / "out"
+
+    def make(amplitude):
+        s = lb.Simulation(shape=(16, 16, 1), lattice="D2Q9", collision=lb.TRT(viscosity=0.1), devices=device, blocks=blocks)
+        s.init("u", f"{amplitude}*sin(2*pi*y/Ny), 0")
+        if patch:
+            s.add_refinement((4, 4), (12, 12))
+        s.checkpoint(str(ck), 4, keep=2)
+        return s
+    first = make(0.02)
+    first.run(8)
+    first.run(4)
+    assert ckpt_steps(ck) == [8, 12]
+    before = folder_bytes(ck)
+    second = make(0.01)
+    second.output.add(lb.Fields(str(out), fields=["rho"], every=4))
+    for start in (lambda: second.run(4), second.write_checkpoint):
+        with pytest.raises(ValueError, match="IO-22") as e:
+            start()
+        for word in (str(ck), "2 checkpoint(s)", "step 12", "restart", "another folder", "empty"):
+            assert word in str(e.value), f"{word!r} is missing in: {e.value}"
+        assert folder_bytes(ck) == before
+        assert not out.exists()
+    shutil.rmtree(ck)
+    second.run(4)
+    second.run(4)
+    assert second.time == 8
+    assert ckpt_steps(ck) == [4, 8]
+    assert sorted(output_files(out)) == [4, 8]
+
+def test_a_checkpoint_that_was_set_aside_counts_as_used_folder(lb, device, tmp_path):
+    ck = tmp_path / "ck"
+    sim = shear_wave(lb, device)
+    sim.checkpoint(str(ck), 10)
+    sim.run(10)
+    aside = ck / f".tmp_replaced_{ckpt_dir(ck, 10).name}"
+    ckpt_dir(ck, 10).rename(aside)
+    before = folder_bytes(ck)
+    new = shear_wave(lb, device)
+    new.checkpoint(str(ck), 5)
+    with pytest.raises(ValueError, match="step 10"):
+        new.run(5)
+    assert folder_bytes(ck) == before
+    assert lb.Simulation.restart(str(ck)).time == 10
+
+def test_a_new_run_accepts_a_checkpoint_folder_with_other_files(lb, device, tmp_path):
+    (tmp_path / "notes.txt").write_text("notes")
+    (tmp_path / ".tmp_ckpt_000000000099").mkdir()
+    sim = shear_wave(lb, device)
+    sim.checkpoint(str(tmp_path), 5)
+    sim.run(5)
+    assert ckpt_steps(tmp_path) == [5]
+    assert (tmp_path / "notes.txt").read_text() == "notes"
+
+def test_a_restarted_run_writes_and_rotates_in_its_own_folder(lb, device, tmp_path):
+    ck = tmp_path / "ck"
+    sim = shear_wave(lb, device)
+    sim.checkpoint(str(ck), 10, keep=2)
+    sim.run(40)
+    assert ckpt_steps(ck) == [30, 40]
+    from_root = lb.Simulation.restart(str(ck))
+    from_root.run(20)
+    assert ckpt_steps(ck) == [50, 60]
+    from_older = lb.Simulation.restart(str(ckpt_dir(ck, 50)))
+    from_older.run(5)
+    from_older.write_checkpoint()
+    assert ckpt_steps(ck) == [50, 55]
+
+@pytest.mark.parametrize("patch", [False, True], ids=["one block", "refined"])
+@pytest.mark.parametrize("setup", ["field", "parameter"])
+def test_a_folder_used_after_the_setup_of_a_run_is_refused_at_its_start(lb, device, tmp_path, setup, patch):
+    ck = tmp_path / "ck"
+
+    def make():
+        s = shear_wave(lb, device, n=16)
+        s.add(lb.BodyForce((1e-6, 0.0, 0.0)))
+        if patch:
+            s.add_refinement((4, 4), (12, 12))
+        s.checkpoint(str(ck), 4)
+        if setup == "field":
+            s.fields["u"].host()
+        else:
+            s.set_parameter("body_force", (2e-6, 0.0, 0.0))
+        return s
+    first, second = make(), make()
+    first.run(8)
+    assert ckpt_steps(ck) == [4, 8]
+    before = folder_bytes(ck)
+    for start in (lambda: second.run(4), lambda: second.run(until=4), second.write_checkpoint):
+        with pytest.raises(ValueError, match="IO-22.*step 8"):
+            start()
+        assert second.time == 0
+        assert folder_bytes(ck) == before
+    first.run(4)
+    assert ckpt_steps(ck) == [8, 12]
+    shutil.rmtree(ck)
+    second.run(4)
+    second.run(4)
+    assert ckpt_steps(ck) == [4, 8]
+    shutil.rmtree(ck)
+    second.run(4)
+    assert ckpt_steps(ck) == [12]
+
+@pytest.mark.parametrize("patch", [False, True], ids=["one block", "refined"])
+def test_a_failed_first_checkpoint_can_be_tried_again_and_does_not_count_as_own(lb, device, tmp_path, patch):
+    ck = tmp_path / "ck"
+
+    def make():
+        s = shear_wave(lb, device, n=16)
+        if patch:
+            s.add_refinement((4, 4), (12, 12))
+        s.checkpoint(str(ck), 4)
+        return s
+    sim = make()
+    sim.finalize()
+    shutil.rmtree(ck)
+    ck.write_text("not a folder")
+    with pytest.raises(OSError):
+        sim.run(4)
+    ck.unlink()
+    make().run(8)
+    with pytest.raises(ValueError, match="IO-22.*step 8"):
+        sim.write_checkpoint()
+    assert ckpt_steps(ck) == [4, 8]
+    shutil.rmtree(ck)
+    leftover = ck / f".tmp_{ckpt_dir(ck, 4).name}"
+    leftover.mkdir(parents=True)
+    (leftover / "block_0.h5").write_bytes(b"part")
+    sim.write_checkpoint()
+    sim.run(4)
+    assert ckpt_steps(ck) == [4, 8]
+    assert not leftover.exists()
+
+def test_restart_from_a_renamed_checkpoint_continues_in_its_folder(lb, device, tmp_path):
+    ck = tmp_path / "ck"
+    sim = shear_wave(lb, device)
+    sim.checkpoint(str(ck), 10, keep=2)
+    sim.run(20)
+    ckpt_dir(ck, 10).rename(ck / "saved")
+    again = lb.Simulation.restart(str(ck / "saved"))
+    assert again.time == 10
+    again.run(5)
+    again.write_checkpoint()
+    assert ckpt_steps(ck) == [15]
+
+def test_a_used_checkpoint_folder_does_not_hide_other_errors(lb, device, tmp_path):
+    ck = tmp_path / "ck"
+    sim = shear_wave(lb, device)
+    sim.checkpoint(str(ck), 5)
+    sim.run(5)
+    plain = shear_wave(lb, device)
+    plain.init("rho", "log(-1)")
+    refined = shear_wave(lb, device, n=16, blocks=(2, 1, 1))
+    refined.add_refinement((4, 4), (12, 12))
+    for new, message in ((plain, "not finite"), (refined, "multi-device blocks")):
+        new.checkpoint(str(ck), 5)
+        with pytest.raises((ValueError, lb.ConfigurationError), match=message):
+            new.run(5)
 
 def test_output(lb, device, tmp_path):
     shape = (8, 6, 4)

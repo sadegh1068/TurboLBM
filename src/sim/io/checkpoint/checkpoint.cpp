@@ -399,14 +399,21 @@ std::vector<std::pair<std::uint64_t, fs::path>> complete_checkpoints(const fs::p
     return v;
 }
 
-void recover_set_aside(const fs::path& root) {
+std::vector<std::pair<std::uint64_t, fs::path>> set_aside_checkpoints(const fs::path& root) {
+    std::vector<std::pair<std::uint64_t, fs::path>> v;
     std::error_code ec;
-    std::vector<fs::path> aside;
     for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
         const std::string name = name_of(it->path());
-        if (name.rfind(".tmp_replaced_", 0) == 0 && ckpt_step(name.substr(14)) && it->is_directory(ec)) aside.push_back(it->path());
+        if (name.rfind(".tmp_replaced_", 0) != 0) continue;
+        const auto step = ckpt_step(name.substr(14));
+        if (step && it->is_directory(ec)) v.emplace_back(*step, it->path());
     }
-    for (const fs::path& p : aside) {
+    return v;
+}
+
+void recover_set_aside(const fs::path& root) {
+    std::error_code ec;
+    for (const auto& [step, p] : set_aside_checkpoints(root)) {
         const fs::path target = root / name_of(p).substr(14);
         if (!fs::exists(target, ec)) {
             fs::rename(p, target, ec);
@@ -427,6 +434,17 @@ std::string celltype_to_toml(const model::CelltypeLayout& layout) {
         o += "]\n\n";
     }
     return o;
+}
+
+void refuse_used_root(const std::filesystem::path& root) {
+    std::error_code ec;
+    std::vector<std::uint64_t> steps;
+    for (const auto& [step, dir] : complete_checkpoints(root)) steps.push_back(step);
+    for (const auto& [step, dir] : set_aside_checkpoints(root))
+        if (!fs::exists(root / ckpt_name(step), ec)) steps.push_back(step);
+    if (steps.empty()) return;
+    fail(ErrorKind::InvalidArgument, "IO-22: the checkpoint folder " + utf8(root) + " already holds " + std::to_string(steps.size()) + " checkpoint(s) of another run, the newest at step " + std::to_string(*std::max_element(steps.begin(), steps.end())) +
+                                         "; restart from this folder to continue that run, choose another folder, or empty this one");
 }
 
 std::filesystem::path write(const std::filesystem::path& root, const Meta& meta, std::span<const RawState> states, const model::FieldRegistry& registry, std::uint32_t keep, const WriteHook& hook,

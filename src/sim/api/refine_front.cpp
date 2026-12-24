@@ -711,6 +711,7 @@ void Simulation::Impl::finalize_refined() {
             }
         }
     }
+    if (ckpt) turbolbm::sim::ckpt::refuse_used_root(ckpt->path);
     for (OutputDecl& o : outs) {
         const bool hdf = std::find(o.formats.begin(), o.formats.end(), "vtkhdf") != o.formats.end();
         const bool legacy = std::find(o.formats.begin(), o.formats.end(), "vtk") != o.formats.end();

@@ -691,6 +691,7 @@ void Simulation::Impl::finalize() {
         }
         apply_pending_particles();
         open_particle_samplers();
+        if (ckpt) turbolbm::sim::ckpt::refuse_used_root(ckpt->path);
         open_images();
         after_open();
         finalized = true;

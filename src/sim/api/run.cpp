@@ -186,6 +186,10 @@ void Simulation::Impl::require_healthy(std::uint64_t min_steps) {
     checked_step = t;
 }
 
+void Simulation::Impl::require_own_ckpt_root() const {
+    if (ckpt && !has_ckpt) ck::refuse_used_root(ckpt->path);
+}
+
 void Simulation::Impl::write_checkpoint() {
     finalize();
     if (!ckpt) throw Error(ErrorKind::InvalidArgument, "IO-22: no checkpoint directory is declared (checkpoint(path, every))");
@@ -223,6 +227,7 @@ void Simulation::Impl::run_until(std::uint64_t end_step) {
 
 void Simulation::Impl::run(std::uint64_t steps) {
     finalize();
+    require_own_ckpt_root();
     if (ml_engine) {
         run_refined(steps);
         return;

@@ -38,7 +38,7 @@ def i7_case(gfx, device, work, kind, mode, bkey, steps, every=1, moving=None):
     assert not d, f"{kind}, {mode}, {bkey} block(s), {steps} steps, image every {every}: graphics on differs from graphics off: {describe_difference(d)}"
     refs = [("no output", off)]
     if moving is not None:
-        refs.append(("field output, same cadence", run_case(gfx, device, work[0], f"fo_{kind}_{bkey}_{steps}_{every}_{moving}", kind, blocks, steps, None, moving=moving, fields_every=every)))
+        refs.append(("field output, same cadence", run_case(gfx, device, work[0], f"fo_{kind}_{mode}_{bkey}_{steps}_{every}_{moving}", kind, blocks, steps, None, moving=moving, fields_every=every)))
     ck_on, host_on, info_on = derived_of(on, moving)
     if moving is not None:
         assert info_on["masked_host"] > 0, "no body cell masked: the moving body is not in the compared state"

@@ -500,7 +500,11 @@ void Simulation::output_fields(std::string path, std::vector<std::string> fields
     impl_->output_fields(std::move(path), std::move(fields), every, box, stride, std::move(formats));
 }
 void Simulation::checkpoint(std::filesystem::path path, std::uint64_t every, std::uint32_t keep) { impl_->checkpoint(std::move(path), every, keep); }
-void Simulation::write_checkpoint() { impl_->write_checkpoint(); }
+void Simulation::write_checkpoint() {
+    impl_->finalize();
+    impl_->require_own_ckpt_root();
+    impl_->write_checkpoint();
+}
 void Simulation::set_parameter(std::string name, std::vector<double> value) { impl_->set_parameter(std::move(name), std::move(value)); }
 void Simulation::finalize() { impl_->finalize(); }
 void Simulation::run(std::uint64_t steps) { impl_->run(steps); }

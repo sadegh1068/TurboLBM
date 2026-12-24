@@ -688,6 +688,7 @@ void Simulation::Impl::restart_impl(turbolbm::sim::ckpt::Loaded&& loaded, const 
             output_images(image_from(o, out_path));
         }
     }
+    has_ckpt = true;
     if (stored_ckpt != nullptr) checkpoint(restart_root, static_cast<std::uint64_t>(int_of(*stored_ckpt, "every")), static_cast<std::uint32_t>(int_of(*stored_ckpt, "keep")));
     std::vector<std::pair<std::string, std::vector<double>>> stored;
     if (const toml::array* a = root.get_as<toml::array>("parameter")) {

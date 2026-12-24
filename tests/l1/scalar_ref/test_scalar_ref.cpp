@@ -1,5 +1,6 @@
 #include <cmath>
 #include <cstring>
+#include <filesystem>
 #include <functional>
 #include <regex>
 #include <sstream>
@@ -224,12 +225,15 @@ TEST_CASE("particles and moving bodies stay refused with thermal; checkpoints ar
         s.finalize();
     }, {"moving bodies"});
     {
+        const std::filesystem::path root = out() / "ckpt_thermal_refined";
+        std::error_code ec;
+        std::filesystem::remove_all(root, ec);
         ol::Simulation s(topts({32, 32, 1}, "D2Q9", 0.6));
-        s.checkpoint(out() / "ckpt_thermal_refined", 100);
+        s.checkpoint(root, 100);
         s.add_refinement({8, 8, 0}, {24, 24, 1});
         accepted(s);
         CHECK_NOTHROW(s.write_checkpoint());
-        ol::Simulation r = ol::Simulation::restart(out() / "ckpt_thermal_refined");
+        ol::Simulation r = ol::Simulation::restart(root);
         CHECK(r.time() == 2);
         CHECK(r.patch_count() == 2);
     }

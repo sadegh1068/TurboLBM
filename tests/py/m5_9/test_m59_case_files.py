@@ -63,6 +63,20 @@ def test_turbolbm_run_unknown_key_names_key_and_line(lb, tmp_path):
         assert r.returncode != 0
         assert k in r.stderr and re.search(r"line \d+", r.stderr), r.stderr
 
+def test_turbolbm_run_twice_in_one_folder_is_refused_and_restart_continues(lb, tmp_path):
+    text = case_text("m4_10_particles_run.toml")
+    d = tmp_path / "run"
+    r = run_case(d, text)
+    assert r.returncode == 0, r.stderr
+    before = {p.relative_to(d): p.read_bytes() for p in d.rglob("*") if p.is_file()}
+    assert any("ckpt_000000000010" in p.parts for p in before)
+    again = run_case(d, text)
+    assert again.returncode == 1, again.stderr
+    assert "IO-22" in again.stderr and "step 10" in again.stderr, again.stderr
+    assert {p.relative_to(d): p.read_bytes() for p in d.rglob("*") if p.is_file()} == before
+    on = subprocess.run([str(runner()), "--restart", str(d / "ckpt"), "--steps", "20"], cwd=d, capture_output=True, text=True, timeout=600)
+    assert on.returncode == 0, on.stderr
+
 def test_case_keys_equal_python_keywords(lb):
     from turbolbm import _turbolbm as ext
     keys = set(ext._schema_keys())
