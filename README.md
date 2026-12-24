@@ -83,7 +83,18 @@ Install these first:
 - git, curl, zip, unzip, tar and pkg-config
 - the OpenCL driver of your GPU; without a GPU, see the note on PoCL below
 
-Then:
+On Ubuntu 24.04 with an NVIDIA GPU, these commands install all of it. Ubuntu 24.04 has no Python 3.13, so it comes from the [deadsnakes](https://launchpad.net/~deadsnakes/+archive/ubuntu/ppa) archive:
+
+```bash
+sudo add-apt-repository ppa:deadsnakes/ppa
+sudo apt update
+sudo apt install g++ cmake ninja-build git curl zip unzip tar pkg-config python3.13-dev python3.13-venv clinfo
+sudo ubuntu-drivers install
+```
+
+Restart the PC after installing the driver. `clinfo -l` must then list your GPU.
+
+Then build TurboLBM:
 
 ```bash
 # vcpkg, once
