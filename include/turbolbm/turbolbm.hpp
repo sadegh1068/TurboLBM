@@ -131,6 +131,7 @@ struct RestartOptions {
     std::optional<std::array<std::uint32_t, 3>> blocks;
     std::optional<std::vector<Images>> images = std::nullopt;
     std::optional<Window> window = std::nullopt;
+    std::filesystem::path modules_dir = {};
 };
 
 struct FaceCondition {

@@ -42,6 +42,10 @@ def _script_path(script):
         return None
     return a
 
+def _default_modules_dir():
+    """The module folder of this package, or "" to let the C++ library read TURBOLBM_MODULES_DIR or search above itself."""
+    return "" if os.environ.get("TURBOLBM_MODULES_DIR") else _DEFAULT_MODULES_DIR or ""
+
 def _vec3(v, what="vector"):
     """Convert a sequence of 2 or 3 numbers to a list of 3 floats (a missing third component is 0)."""
     if isinstance(v, (str, bytes)) or not hasattr(v, "__len__") or len(v) not in (2, 3):
@@ -1176,10 +1180,7 @@ class Simulation:
         _apply_modules(o, modules)
         if streaming is not None:
             o.streaming = str(streaming)
-        if modules_dir is not None:
-            o.modules_dir = os.fspath(modules_dir)
-        elif not os.environ.get("TURBOLBM_MODULES_DIR") and _DEFAULT_MODULES_DIR is not None:
-            o.modules_dir = _DEFAULT_MODULES_DIR
+        o.modules_dir = _default_modules_dir() if modules_dir is None else os.fspath(modules_dir)
         sp = _script_path(script)
         if sp is not None:
             o.script = sp
@@ -1215,7 +1216,7 @@ class Simulation:
         if window is not None and not isinstance(window, Window):
             raise TypeError("GFX-35: window must be an lb.Window or None")
         win = None if window is None else window._to_cpp()
-        sim._init_state(_ext._Simulation.restart(p, _script_path(script) or "", pos, ang, blk, imgs, win), finalised=True)
+        sim._init_state(_ext._Simulation.restart(p, _script_path(script) or "", pos, ang, blk, imgs, win, _default_modules_dir()), finalised=True)
         return sim
 
     def _declare(self, op):

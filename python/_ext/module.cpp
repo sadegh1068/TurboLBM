@@ -444,17 +444,19 @@ NB_MODULE(_turbolbm, m) {
         .def_static("restart",
                     [](const std::filesystem::path& p, const std::filesystem::path& script, const std::map<std::string, std::function<std::array<double, 3>(double)>>& position,
                        const std::map<std::string, std::function<double(double)>>& angle, std::optional<std::array<std::uint32_t, 3>> blocks, std::optional<std::vector<turbolbm::Images>> images,
-                       std::optional<turbolbm::Window> window) {
+                       std::optional<turbolbm::Window> window, const std::filesystem::path& modules_dir) {
                         turbolbm::RestartOptions o;
                         o.motions.position = position;
                         o.motions.angle = angle;
                         o.blocks = blocks;
                         o.images = std::move(images);
                         o.window = std::move(window);
+                        o.modules_dir = modules_dir;
                         return turbolbm::Simulation::restart(p, script, o);
                     },
                     "path"_a, "script"_a = std::filesystem::path(), "position"_a = std::map<std::string, std::function<std::array<double, 3>(double)>>{},
-                    "angle"_a = std::map<std::string, std::function<double(double)>>{}, "blocks"_a.none() = nb::none(), "images"_a.none() = nb::none(), "window"_a.none() = nb::none())
+                    "angle"_a = std::map<std::string, std::function<double(double)>>{}, "blocks"_a.none() = nb::none(), "images"_a.none() = nb::none(), "window"_a.none() = nb::none(),
+                    "modules_dir"_a = std::filesystem::path())
         .def("add_body_force", &turbolbm::Simulation::add_body_force)
         .def("add_subgrid", &turbolbm::Simulation::add_subgrid)
         .def("add_synthetic_turbulence", &turbolbm::Simulation::add_synthetic_turbulence, "spec"_a)

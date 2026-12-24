@@ -419,6 +419,7 @@ Simulation Simulation::restart(const std::filesystem::path& path, const std::fil
                                                         "], its block files hold [" + std::to_string(stored[0]) + ", " + std::to_string(stored[1]) + ", " + std::to_string(stored[2]) + "] blocks per axis: an inconsistent checkpoint");
     }
     if (options.blocks) o.blocks = *options.blocks;
+    o.modules_dir = options.modules_dir;
     const std::pair<std::string, std::string> stored = script_from_front_end(loaded.meta.front_end_table);
     std::optional<std::pair<std::string, std::string>> record_only;
     std::string warning;

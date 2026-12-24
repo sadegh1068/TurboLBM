@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -265,6 +266,20 @@ def test_fix6_modules_dir_keyword_honoured(lb, device, tmp_path):
     r = _run_clean(lb, code, tmp_path)
     assert r.returncode == 0, r.stderr[-2000:]
     assert "RAISED" in r.stdout and "wrong_modules_folder" in r.stdout
+
+def test_restart_finds_the_modules_of_a_new_simulation(lb, device, tmp_path):
+    shutil.copytree(Path(lb.__file__).resolve().parent, tmp_path / "pkg" / "turbolbm")
+    code = (
+        "import turbolbm as lb\n"
+        f"s = lb.Simulation(shape=(6, 6, 1), lattice='D2Q9', collision=lb.TRT(viscosity=0.1), devices={device!r})\n"
+        "s.checkpoint('ck', 5)\n"
+        "s.run(5)\n"
+        "r = lb.Simulation.restart('ck')\n"
+        "r.run(2)\n"
+        "print(r.time)\n")
+    r = _run_clean(lb, code, tmp_path, {"PYTHONPATH": str(tmp_path / "pkg")})
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert r.stdout.split()[-1] == "7"
 
 def _edit_inlet(lb, device, assign):
     s = cavity(lb, device)
