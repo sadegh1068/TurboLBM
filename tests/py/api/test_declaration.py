@@ -341,3 +341,60 @@ def test_failed_finalisation_is_repeatable(lb, device, tmp_path):
     s.run(3)
     assert s.time == 3
     assert (blocker / "out").is_dir() and (blocker / "out" / "run_manifest.toml").exists()
+
+def _unit_cube(path, lo, hi):
+    c = [[(lo, hi)[(n >> a) & 1][a] for a in range(3)] for n in range(8)]
+    faces = [(0, 2, 1), (1, 2, 3), (4, 5, 6), (5, 7, 6), (0, 1, 4), (1, 5, 4), (2, 6, 3), (3, 6, 7), (0, 4, 2), (2, 4, 6), (1, 3, 5), (3, 7, 5)]
+    path.write_text("".join(f"v {x} {y} {z}\n" for x, y, z in c) + "".join(f"f {a + 1} {b + 1} {d + 1}\n" for a, b, d in faces))
+
+def _wall_box(lb, sim):
+    sim.geometry.add(lb.Box((-1.0, 9.5, -1.0), (17.0, 12.0, 9.0)), kind="moving_wall", velocity=(0.05, 0.0, 0.0))
+
+def _wall_overlap(lb, sim):
+    _wall_box(lb, sim)
+    sim.geometry.add(lb.Box((3.0, 8.0, -1.0), (8.0, 12.0, 9.0)), kind="moving_wall", velocity=(0.0, 0.0, 0.03))
+    sim.geometry.add(lb.Box((6.0, 8.0, -1.0), (11.0, 12.0, 9.0)), kind="wall")
+
+def _wall_interpolated(lb, sim):
+    _wall_box(lb, sim)
+    sim.geometry.add(lb.Sphere((8.1, 4.2, 4.2), 2.3), kind="wall", interpolated=True)
+
+def _wall_rotating(lb, sim):
+    sim.geometry.add(lb.Box((5.7, 3.7, 1.7), (10.3, 6.3, 6.3)), kind="moving_wall", motion=lb.Motion(angle=([0.0, 100.0], [0.0, 1.0]), point=(8.0, 5.0, 4.0)))
+
+INIT_ORDER = {
+    "zero": (_wall_box, "0, 0, 0", (1, 1, 1)),
+    "nonzero": (_wall_box, "0.02, 0.01, 0", (1, 1, 1)),
+    "overlap": (_wall_overlap, "0.02, 0, 0", (1, 1, 1)),
+    "interpolated": (_wall_interpolated, "0.02, 0, 0", (1, 1, 1)),
+    "rotating": (_wall_rotating, "0.02, 0, 0", (1, 1, 1)),
+    "blocks": (_wall_box, "0.02, 0, 0", (2, 1, 1)),
+    "mesh": (None, "0.02, 0, 0", (1, 1, 1)),
+}
+
+@pytest.mark.parametrize("name", list(INIT_ORDER))
+def test_moving_wall_velocity_does_not_depend_on_the_place_of_init(lb, device, tmp_path, name):
+    add, init, blocks = INIT_ORDER[name]
+    if name == "mesh":
+        _unit_cube(tmp_path / "cube.obj", (4.6, 3.6, 2.6), (9.4, 7.4, 5.4))
+        add = lambda lb, sim: sim.geometry.add(lb.Mesh(tmp_path / "cube.obj"), kind="moving_wall", velocity=(0.05, 0.0, 0.0))
+    got = {}
+    for order in ("init first", "shape first", "shape between"):
+        sim = lb.Simulation(shape=(16, 12, 8), lattice="D3Q19", collision=lb.TRT(viscosity=0.1), devices=device, blocks=blocks)
+        if order == "shape between":
+            sim.init("u", "0.1, 0.1, 0.1")
+        if order != "init first":
+            add(lb, sim)
+        sim.init("u", init)
+        sim.init("rho", "1 + 0.01*sin(2*pi*x/16)")
+        if order == "init first":
+            add(lb, sim)
+        start = sim.fields["u"].host().copy()
+        sim.run(20)
+        got[order] = [start] + [sim.fields[f].host().copy() for f in ("u", "rho", "celltype")]
+    start = got["init first"][0]
+    if name != "rotating":
+        assert np.any(np.all(start == np.float32((0.05, 0.0, 0.0)), axis=-1))
+    for order in ("shape first", "shape between"):
+        for a, b in zip(got["init first"], got[order]):
+            assert np.array_equal(a, b), order

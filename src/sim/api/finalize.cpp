@@ -468,7 +468,9 @@ void Simulation::Impl::finalize() {
         return g.motion ? raster_moving_full(moving[*g.motion])
                         : geo::rasterise_mapped(*shape, S, {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, g.shape.si ? std::optional<double>(units->m()) : std::nullopt, 0, &mesh_notes);
     };
-    for (const Op& op : ops) {
+    std::vector<Op> inits_first = ops;
+    std::stable_partition(inits_first.begin(), inits_first.end(), [](const Op& op) { return !op.geometry; });
+    for (const Op& op : inits_first) {
         if (op.fill) {
             fs_fill_one(fills[op.index], fill_level);
             continue;

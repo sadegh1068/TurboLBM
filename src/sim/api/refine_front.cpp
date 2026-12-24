@@ -582,6 +582,8 @@ void Simulation::Impl::finalize_refined() {
 
     std::uint64_t ibb_total = 0;
     std::vector<turbolbm::sim::Warning> mesh_warnings;
+    std::vector<Op> inits_first = ops;
+    std::stable_partition(inits_first.begin(), inits_first.end(), [](const Op& op) { return !op.geometry; });
     for (std::size_t p = 0; p < refine_geoms.size(); ++p) {
         const rf::PatchGeometry& pg = refine_geoms[p];
         const std::array<std::uint32_t, 3> S = pg.shape;
@@ -600,7 +602,7 @@ void Simulation::Impl::finalize_refined() {
 
         const auto [origin0, step0] = frame0(pg);
 
-        for (const Op& op : ops) {
+        for (const Op& op : inits_first) {
             if (op.geometry) {
                 const GeomDecl& g = geoms[op.index];
                 std::vector<std::string> notes;

@@ -461,3 +461,22 @@ def test_distance_between_patch_edge_and_moving_wall_inside():
         else:
             with pytest.raises(lb.ConfigurationError, match="clear cells"):
                 sim.finalize()
+
+@pytest.mark.parametrize("init", ["0, 0", "0.02, 0.01"])
+def test_moving_wall_velocity_does_not_depend_on_the_place_of_init_with_a_patch(init):
+    got = []
+    for first in (True, False):
+        sim = lb.Simulation(shape=(32, 32), lattice="D2Q9", collision=lb.SRT(viscosity=0.05), devices=_dev())
+        if first:
+            sim.init("u", init)
+        sim.geometry.add(lb.Box((14, 14, -1), (18, 18, 1)), kind="moving_wall", velocity=(0, 0.05, 0))
+        if not first:
+            sim.init("u", init)
+        sim.add_refinement((8, 8), (24, 24))
+        start = [sim.field("u", patch=p).copy() for p in (0, 1)]
+        sim.run(20)
+        got.append(start + [sim.field(f, patch=p).copy() for f in ("u", "rho") for p in (0, 1)])
+    for u in got[0][:2]:
+        assert np.any(np.all(u[..., :2] == np.float32((0, 0.05)), axis=-1))
+    for a, b in zip(*got):
+        assert np.array_equal(a, b)
