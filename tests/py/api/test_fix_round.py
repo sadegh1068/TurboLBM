@@ -306,7 +306,7 @@ def unicode_install(lb, tmp_path_factory):
     if (pkg / "_paths.py").is_file():
         with open(pkg / "_paths.py", "a", encoding="utf-8") as f:
             f.write("\nmodules_dir = None\n")
-    shutil.copytree(lb._api._DEFAULT_MODULES_DIR, pkg / "modules")
+    shutil.copytree(lb._api._DEFAULT_MODULES_DIR, pkg / "modules", dirs_exist_ok=True)
     return root
 
 def _run_unicode(lb, install, code, tmp_path, **extra_env):
