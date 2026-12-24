@@ -493,6 +493,10 @@ std::filesystem::path write(const std::filesystem::path& root, const Meta& meta,
         }
     } catch (const Error&) {
         throw;
+#ifdef _WIN32
+    } catch (const fs::filesystem_error& e) {
+        fail(ErrorKind::Io, "IO-22: the checkpoint of step " + std::to_string(meta.step) + " could not be written: " + e.code().message() + ": " + utf8(e.path1()));
+#endif
     } catch (const std::exception& e) {
         fail(ErrorKind::Io, "IO-22: the checkpoint of step " + std::to_string(meta.step) + " could not be written: " + e.what());
     }

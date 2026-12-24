@@ -16,12 +16,12 @@ std::filesystem::path& dir_storage() {
 }
 
 std::filesystem::path default_cache_dir() {
-    if (const std::string local = env_value("LOCALAPPDATA"); !local.empty())
-        return std::filesystem::path(local) / "turbolbm" / "kernels";
-    if (const std::string xdg = env_value("XDG_CACHE_HOME"); !xdg.empty())
-        return std::filesystem::path(xdg) / "turbolbm" / "kernels";
-    if (const std::string home = env_value("HOME"); !home.empty())
-        return std::filesystem::path(home) / ".cache" / "turbolbm" / "kernels";
+    if (const std::filesystem::path local = env_path("LOCALAPPDATA"); !local.empty())
+        return local / "turbolbm" / "kernels";
+    if (const std::filesystem::path xdg = env_path("XDG_CACHE_HOME"); !xdg.empty())
+        return xdg / "turbolbm" / "kernels";
+    if (const std::filesystem::path home = env_path("HOME"); !home.empty())
+        return home / ".cache" / "turbolbm" / "kernels";
     return std::filesystem::path("turbolbm-kernels");
 }
 

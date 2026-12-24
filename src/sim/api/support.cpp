@@ -208,13 +208,6 @@ std::string utc_now_iso() {
     return buf;
 }
 
-std::filesystem::path path_from_utf8(const std::string& s) {
-    std::u8string u;
-    u.reserve(s.size());
-    for (const char c : s) u.push_back(static_cast<char8_t>(static_cast<unsigned char>(c)));
-    return fs::path(u);
-}
-
 std::optional<std::string> file_sha256(const fs::path& p) {
     std::error_code ec;
     if (!fs::is_regular_file(p, ec)) return std::nullopt;

@@ -8,6 +8,8 @@
 #include <set>
 #include <utility>
 
+#include "base/util.hpp"
+
 namespace turbolbm::model {
 
 namespace {
@@ -185,9 +187,9 @@ std::string get_when(const Ctx& c, const toml::key& k, const toml::node& v) {
 
 void load_file(const Ctx& c, Module& m, const std::string& name, uint32_t line) {
     if (m.fragment_text.count(name)) return;
-    const fs::path p = m.dir / fs::path(name);
+    const fs::path p = m.dir / path_from_utf8(name);
     std::error_code ec;
-    if (!fs::is_regular_file(p, ec)) c.fail(line, "file '" + name + "' does not exist (looked for " + p.string() + ")", ErrorCode::E_FILE_MISSING);
+    if (!fs::is_regular_file(p, ec)) c.fail(line, "file '" + name + "' does not exist (looked for " + utf8(p) + ")", ErrorCode::E_FILE_MISSING);
     std::ifstream in(p, std::ios::binary);
     if (!in) c.fail(line, "file '" + name + "' cannot be read", ErrorCode::E_FILE_MISSING);
     m.fragment_text.emplace(name, std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
@@ -548,7 +550,7 @@ void parse_fragment(const Ctx& c, const toml::table& t, Module& m) {
     }
     require(c, has_stage, line_of(t), "stage", "fragment");
     check_file(c, m, f.file, file_line, line_of(t), "fragment");
-    f.id = m.name + "/" + (f.file ? fs::path(*f.file).stem().string()
+    f.id = m.name + "/" + (f.file ? utf8(path_from_utf8(*f.file).stem())
                                   : std::string(stage_name(f.stage)) + (f.set.empty() ? "" : "." + f.set) +
                                         (f.when ? "[" + *f.when + "]" : std::string()));
     m.fragments.push_back(std::move(f));
@@ -773,18 +775,21 @@ std::optional<Elem> elem_from(std::string_view s) {
 
 Module parse_manifest(const fs::path& path) {
     Ctx c;
-    c.file = path.string();
+    c.file = utf8(path);
     {
         std::error_code ec;
         const fs::path abs = fs::absolute(path, ec);
-        c.module = (ec ? path : abs).parent_path().filename().string();
+        c.module = utf8((ec ? path : abs).parent_path().filename());
     }
     std::error_code ec;
     if (!fs::is_regular_file(path, ec)) c.fail(0, "manifest does not exist", ErrorCode::E_FILE_MISSING);
 
+    std::ifstream in(path, std::ios::binary);
+    if (!in) c.fail(0, "manifest cannot be read", ErrorCode::E_FILE_MISSING);
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     toml::table root;
     try {
-        root = toml::parse_file(c.file);
+        root = toml::parse(text, c.file);
     } catch (const toml::parse_error& e) {
         c.fail(static_cast<uint32_t>(e.source().begin.line), std::string("TOML syntax error: ") + std::string(e.description()));
     }

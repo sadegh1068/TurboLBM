@@ -281,6 +281,150 @@ def test_restart_finds_the_modules_of_a_new_simulation(lb, device, tmp_path):
     assert r.returncode == 0, r.stderr[-2000:]
     assert r.stdout.split()[-1] == "7"
 
+CASE = """[simulation]
+shape = [6, 6]
+lattice = "D2Q9"
+steps = 5
+[simulation.collision]
+kind = "TRT"
+viscosity = 0.1
+[[output]]
+path = "OUT"
+fields = ["u"]
+every = 5
+[checkpoint]
+path = "OUT"
+every = 5
+"""
+UNICODE_NAME = "\ud55c\uae00 \u0639\u0631\u0628\u064a \u03bb\u00e9"
+
+@pytest.fixture(scope="module")
+def unicode_install(lb, tmp_path_factory):
+    root = tmp_path_factory.mktemp("install") / UNICODE_NAME
+    pkg = root / "turbolbm"
+    shutil.copytree(Path(lb.__file__).resolve().parent, pkg)
+    if (pkg / "_paths.py").is_file():
+        with open(pkg / "_paths.py", "a", encoding="utf-8") as f:
+            f.write("\nmodules_dir = None\n")
+    shutil.copytree(lb._api._DEFAULT_MODULES_DIR, pkg / "modules")
+    return root
+
+def _run_unicode(lb, install, code, tmp_path, **extra_env):
+    env = {"PYTHONPATH": str(install), "PYTHONUTF8": "1", "LOCALAPPDATA": str(install / "cache"), "XDG_CACHE_HOME": str(install / "cache"), **extra_env}
+    r = _run_clean(lb, "import json, sys\nimport turbolbm as lb\n" + code, tmp_path, env)
+    assert r.returncode == 0, r.stderr[-2000:]
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+def _small(device, **options):
+    more = "".join(f", {k}={v!r}" for k, v in options.items())
+    return f"lb.Simulation(shape=(6, 6, 1), lattice='D2Q9', collision=lb.TRT(viscosity=0.1), devices={device!r}{more})"
+
+def test_run_output_restart_and_kernel_cache_in_a_unicode_folder(lb, device, tmp_path, unicode_install):
+    out = tmp_path / UNICODE_NAME
+    code = (
+        f"out = {str(out)!r}\n"
+        f"s = {_small(device)}\n"
+        "s.output.add(lb.Fields(out, fields=['u'], every=5, formats=['vtkhdf', 'vtk']))\n"
+        "s.checkpoint(out, 5)\n"
+        "s.run(5)\n"
+        "r = lb.Simulation.restart(out)\n"
+        "r.run(5)\n"
+        "print(json.dumps([r.time, lb._api._DEFAULT_MODULES_DIR]))\n")
+    time_reached, modules = _run_unicode(lb, unicode_install, code, tmp_path)
+    assert time_reached == 10
+    assert Path(modules) == unicode_install / "turbolbm" / "modules"
+    assert [p.name for p in tmp_path.iterdir()] == [UNICODE_NAME]
+    names = {p.name for p in out.iterdir()}
+    assert {"run_manifest.toml", "fields.vtkhdf.series"} <= names
+    assert ckpt_steps(out) == [5, 10]
+    assert sum(n.endswith(".vtkhdf") for n in names) >= 2 and sum(n.endswith(".vtk") for n in names) >= 2
+    assert UNICODE_NAME in str(manifest(out))
+    assert list((unicode_install / "cache" / "turbolbm" / "kernels").glob("*.bin"))
+
+@pytest.mark.parametrize("how", ["keyword", "environment"])
+def test_modules_dir_in_a_unicode_folder(lb, device, tmp_path, unicode_install, how):
+    modules = tmp_path / UNICODE_NAME / "m"
+    shutil.copytree(unicode_install / "turbolbm" / "modules", modules)
+    code = f"s = {_small(device, **({'modules_dir': str(modules)} if how == 'keyword' else {}))}\ns.run(2)\nprint(json.dumps(s.time))\n"
+    env = {"TURBOLBM_MODULES_DIR": str(modules)} if how == "environment" else {}
+    assert _run_unicode(lb, unicode_install, code, tmp_path, **env) == 2
+
+def test_errors_name_a_unicode_path(lb, device, tmp_path, unicode_install):
+    broken = tmp_path / UNICODE_NAME / "broken"
+    shutil.copytree(unicode_install / "turbolbm" / "modules", broken)
+    bad = next(iter(sorted(broken.rglob("module.toml"))))
+    bad.write_text("[module\n")
+    missing = tmp_path / UNICODE_NAME / "missing"
+    code = (
+        "got = []\n"
+        f"for md in ({str(broken)!r}, {str(missing)!r}):\n"
+        f"    s = {_small(device)[:-1]}, modules_dir=md)\n"
+        "    try:\n        s.finalize()\n    except Exception as e:\n        got.append(str(e))\n"
+        f"try:\n    lb.Simulation.restart({str(missing)!r})\nexcept Exception as e:\n    got.append(str(e))\n"
+        f"ck = {str(tmp_path / UNICODE_NAME / 'ck')!r}\n"
+        f"s = {_small(device)}\n"
+        "s.checkpoint(ck, 5)\n"
+        "s.finalize()\n"
+        "import shutil\n"
+        "shutil.rmtree(ck)\n"
+        "open(ck, 'w').close()\n"
+        "try:\n    s.run(5)\nexcept Exception as e:\n    got.append(str(e))\n"
+        "print(json.dumps(got))\n")
+    got = _run_unicode(lb, unicode_install, code, tmp_path)
+    assert len(got) == 4
+    assert "module.toml" in got[0] and "TOML syntax error" in got[0]
+    for text in got:
+        assert UNICODE_NAME in text, text
+
+def test_image_names_and_folder_with_unicode_characters(lb, device, tmp_path):
+    if not lb._turbolbm.graphics:
+        pytest.skip("build without graphics")
+    out = tmp_path / UNICODE_NAME
+    def images():
+        cam = lb.Camera("\u0639\u0631", (20.0, 20.0, 20.0), (4.0, 4.0, 4.0))
+        return lb.Images(str(out), 5, [cam], name="\ud55c", size=(32, 24))
+    s = lb.Simulation(shape=(8, 8, 8), lattice="D3Q19", collision=lb.TRT(viscosity=0.1), devices=device)
+    s.geometry.add(lb.Sphere((4.0, 4.0, 4.0), 2.0), kind="wall")
+    s.output.add(images())
+    with pytest.raises(lb.ConfigurationError, match="same files"):
+        s.output.add(images())
+    s.checkpoint(str(tmp_path / "ck"), 5)
+    s.run(5)
+    s.run(3)
+    frame = out / "\ud55c_\u0639\u0631_0000000005.png"
+    assert frame.exists()
+    late = out / "\ud55c_\u0639\u0631_0000000010.png"
+    late.write_bytes(b"")
+    (out / "\u03bb.txt").write_text("")
+    lb.Simulation.restart(str(tmp_path / "ck"))
+    assert not late.exists()
+    assert frame.exists() and (out / "\u03bb.txt").exists()
+
+def test_case_file_and_program_in_a_unicode_folder(lb, device, tmp_path, unicode_install):
+    program = Path(lb.__file__).resolve().parents[2] / "apps" / "turbolbm-run"
+    if not program.is_dir():
+        pytest.skip("turbolbm-run is not built")
+    here = tmp_path / UNICODE_NAME
+    here.mkdir()
+    for f in program.iterdir():
+        if f.suffix in (".exe", ".dll") or f.name == "turbolbm-run":
+            shutil.copy2(f, here)
+    shutil.copytree(unicode_install / "turbolbm" / "modules", here / "modules")
+    case = here / f"{UNICODE_NAME}.toml"
+    text = CASE.replace("OUT", f"{UNICODE_NAME} out")
+    case.write_text(text, encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k != "TURBOLBM_MODULES_DIR"}
+    exe = next(f for f in here.iterdir() if f.stem == "turbolbm-run")
+    run = lambda *a: subprocess.run([str(exe), *map(str, a)], cwd=str(tmp_path), env=env, capture_output=True, encoding="utf-8", timeout=120)
+    r = run(case, "--device", device)
+    assert r.returncode == 0, r.stderr
+    out = here / f"{UNICODE_NAME} out"
+    assert (out / "case" / case.name).read_text(encoding="utf-8") == text
+    r = run(case, "--restart", out, "--steps", 8)
+    assert r.returncode == 0 and "step 8" in r.stdout, r.stderr
+    r = run(here / "missing.toml")
+    assert r.returncode == 1 and UNICODE_NAME in r.stderr
+
 def _edit_inlet(lb, device, assign):
     s = cavity(lb, device)
     s.run(5)

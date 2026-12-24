@@ -25,7 +25,7 @@ void Simulation::Impl::output_images(const Images& in) {
     if (const std::optional<sa::ImagesProblem> p = sa::check_images(in)) throw Error(ErrorKind::Configuration, "IO-30: " + p->text);
     for (const Images& e : images) {
         if (e.name != in.name || e.format != in.format) continue;
-        if (std::filesystem::path(e.path).lexically_normal() != std::filesystem::absolute(sa::path_from_utf8(in.path)).lexically_normal()) continue;
+        if (sa::path_from_utf8(e.path).lexically_normal() != std::filesystem::absolute(sa::path_from_utf8(in.path)).lexically_normal()) continue;
         for (const Camera& a : e.cameras)
             for (const Camera& b : in.cameras)
                 if (a.name == b.name)

@@ -464,7 +464,7 @@ private:
             if (!skip) {
                 std::filesystem::path file;
                 try {
-                    file = f_.dir / render::image_file_name(f_.name, f_.scenes[job.scene].camera.name, job.step, f_.format);
+                    file = f_.dir / path_from_utf8(render::image_file_name(f_.name, f_.scenes[job.scene].camera.name, job.step, f_.format));
                     const auto t0 = std::chrono::steady_clock::now();
                     write(job, file);
                     seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
@@ -852,7 +852,7 @@ void ImageOutputs::drop_after(std::uint64_t step) {
         if (rc) throw Error(ErrorKind::Io, "IO-30: cannot remove " + path_to_utf8(file) + " on restart: " + rc.message());
     };
     for (std::filesystem::directory_iterator it(f.dir, ec), end; !ec && it != end; it.increment(ec)) {
-        const std::string n = it->path().filename().string();
+        const std::string n = path_to_utf8(it->path().filename());
         if (n.size() > 4 && n.compare(n.size() - 4, 4, ".tmp") == 0) {
             for (const render::RasterScene& s : f.scenes)
                 if (n.compare(0, f.name.size() + s.camera.name.size() + 2, f.name + "_" + s.camera.name + "_") == 0) {

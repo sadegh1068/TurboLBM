@@ -3,6 +3,7 @@
 #include <system_error>
 
 #include "base/error.hpp"
+#include "base/util.hpp"
 #include "render/image/image.hpp"
 
 namespace turbolbm::render {
@@ -65,13 +66,13 @@ namespace detail {
 
 void write_bytes(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes) {
     std::ofstream f(path, std::ios::binary | std::ios::trunc);
-    if (!f) throw Error(ErrorKind::Io, "cannot open image file for writing: " + path.string());
+    if (!f) throw Error(ErrorKind::Io, "cannot open image file for writing: " + utf8(path));
     f.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
     f.close();
     if (!f) {
         std::error_code ec;
         std::filesystem::remove(path, ec);
-        throw Error(ErrorKind::Io, "cannot write image file: " + path.string());
+        throw Error(ErrorKind::Io, "cannot write image file: " + utf8(path));
     }
 }
 

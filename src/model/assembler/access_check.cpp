@@ -3,6 +3,7 @@
 #include <functional>
 #include <set>
 
+#include "base/util.hpp"
 #include "model/assembler/access.hpp"
 #include "model/assembler/access_util.hpp"
 #include "model/assembler/lexer.hpp"
@@ -49,7 +50,7 @@ bool listed(const std::vector<Access>& v, const Occurrence& o) {
 
 std::string file_label(const Module& m, const std::string& file) {
     if (m.dir.empty()) return file;
-    return (m.dir / file).generic_string();
+    return generic_utf8(m.dir / path_from_utf8(file));
 }
 
 std::string pos_text(const SrcPos& p) { return p.file + ":" + std::to_string(p.line); }

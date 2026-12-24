@@ -4,6 +4,7 @@
 #include <cctype>
 
 #include "base/error.hpp"
+#include "base/util.hpp"
 #include "model/assembler/access.hpp"
 #include "model/assembler/lexer.hpp"
 #include "model/assembler/signature.hpp"
@@ -16,7 +17,7 @@ namespace {
 
 bool contains(const std::vector<std::string>& v, const std::string& s) { return std::find(v.begin(), v.end(), s) != v.end(); }
 
-std::string file_label(const Module& m, const std::string& file) { return m.dir.empty() ? file : (m.dir / file).generic_string(); }
+std::string file_label(const Module& m, const std::string& file) { return m.dir.empty() ? file : generic_utf8(m.dir / path_from_utf8(file)); }
 
 std::string class_expr(const CellClass& c, const CelltypeLayout& layout) {
     const auto join = [&](const char* sep, const char* empty) {

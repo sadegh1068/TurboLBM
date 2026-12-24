@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "base/util.hpp"
 #include "model/lattice/lattice.hpp"
 #include "model/model.hpp"
 
@@ -10,7 +11,7 @@ namespace turbolbm::model {
 
 namespace {
 
-std::string manifest_path(const Module& m) { return m.manifest.string(); }
+std::string manifest_path(const Module& m) { return utf8(m.manifest); }
 
 SrcPos module_pos(const Module& m) { return m.pos; }
 
@@ -37,7 +38,7 @@ void ModuleRegistry::load_tree(const std::filesystem::path& root) {
     namespace fs = std::filesystem;
     std::error_code ec;
     if (!fs::is_directory(root, ec))
-        throw AssemblyError(ErrorCode::E_FILE_MISSING, "6.1", "", SrcPos{root.string(), 0},
+        throw AssemblyError(ErrorCode::E_FILE_MISSING, "6.1", "", SrcPos{utf8(root), 0},
                             "module tree root is not a directory");
     std::vector<fs::path> manifests;
     fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;
