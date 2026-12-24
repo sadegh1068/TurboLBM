@@ -62,6 +62,7 @@ public:
     const domain::Partition& partition() const;
     Driver& driver(std::size_t block);
     const BuiltModel& model(std::size_t block) const;
+    std::vector<double> block_parameter(std::size_t block, std::string_view name, std::vector<double> value) const;
     void write_field(std::string_view field, std::span<const std::byte> global);
     std::vector<std::byte> read_field(std::string_view field);
     void setup();

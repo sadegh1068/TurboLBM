@@ -254,8 +254,8 @@ public:
     std::optional<HealthReport> health_failure() const override { return health_fail_; }
     void set_parameter(std::string_view name, std::vector<double> v) override {
         std::vector<std::optional<Reassembly>> prepared;
-        for (std::size_t b = 0; b < group_->size(); ++b) prepared.push_back(group_->driver(b).prepare_parameter(name, v));
-        for (std::size_t b = 0; b < group_->size(); ++b) group_->driver(b).set_parameter(name, v, std::move(prepared[b]));
+        for (std::size_t b = 0; b < group_->size(); ++b) prepared.push_back(group_->driver(b).prepare_parameter(name, group_->block_parameter(b, name, v)));
+        for (std::size_t b = 0; b < group_->size(); ++b) group_->driver(b).set_parameter(name, group_->block_parameter(b, name, v), std::move(prepared[b]));
         config_.params = group_->model(0).config.params;
     }
 

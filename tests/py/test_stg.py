@@ -1,3 +1,5 @@
+import functools
+
 import numpy as np
 import pytest
 
@@ -246,3 +248,79 @@ def test_stg_3d_integral_length_scale_matches_target():
     assert abs(l11_spec - l11_theory) / l11_theory < 0.15, (
         f"Spectral L_11={l11_spec:.2f} deviates from exact von Karman-Pao theory {l11_theory:.2f}"
     )
+
+def _stg_block_case(mode, blocks):
+    u0 = 0.05
+    sim = lb.Simulation(shape=(24, 12, 8), lattice="D3Q19", collision=lb.TRT(0.02), storage="f32", devices="auto", blocks=blocks)
+    lo, hi = (2, 0, 0), (5, 11, 7)
+    if mode != "force":
+        lo, hi = (-1, 0, 0), (1.5, 12, 8)
+        sim.boundary("x-", lb.EquilibriumBoundary(1.0, (u0, 0.0, 0.0)) if mode == "velocity" else lb.Wall())
+        sim.boundary("x+", lb.EquilibriumBoundary(1.0, (u0, 0.0, 0.0)))
+        sim.init("u", f"{u0}, 0, 0")
+    if mode == "moving_wall":
+        lo, hi = (2.5, 0, 0), (5.5, 12, 8)
+        sim.geometry.add(lb.Box((0, -1, -1), (3, 13, 9)), kind="wall")
+        sim.geometry.add(lb.Box((3, -1, -1), (5, 13, 9)), kind="moving_wall", velocity=(u0, 0.0, 0.0))
+    sim.add(lb.SyntheticTurbulence(
+        lo=lo, hi=hi, intensity=0.2, length_scale=4.0, convection=(u0, 0.0, 0.0),
+        mode="force" if mode == "force" else "velocity", n_modes=16, seed=3,
+    ))
+    return sim
+
+def _stg_state(sim):
+    return sim.field("u").copy(), sim.field("rho").copy()
+
+def _assert_same_state(a, b):
+    assert np.array_equal(a[0], b[0])
+    assert np.array_equal(a[1], b[1])
+
+@functools.lru_cache(maxsize=None)
+def _stg_one_block_states(mode):
+    sim = _stg_block_case(mode, (1, 1, 1))
+    sim.run(1)
+    first = _stg_state(sim)
+    sim.run(15)
+    return first, _stg_state(sim)
+
+@pytest.mark.parametrize("mode,blocks", [
+    ("force", (2, 1, 1)), ("force", (1, 2, 1)), ("force", (1, 1, 2)), ("force", (2, 2, 1)),
+    ("velocity", (2, 1, 1)), ("velocity", (1, 2, 1)), ("velocity", (1, 1, 2)), ("velocity", (2, 2, 1)),
+    ("moving_wall", (2, 1, 1)), ("moving_wall", (1, 2, 1)), ("moving_wall", (1, 1, 2)), ("moving_wall", (2, 2, 1)),
+])
+def test_stg_blocks_match_one_block(mode, blocks):
+    first, last = _stg_one_block_states(mode)
+    assert float(np.std(last[0][..., 1])) > 5e-4
+    if mode == "force":
+        assert np.flatnonzero(np.abs(first[0]).max(axis=(1, 2, 3))).tolist() == [2, 3, 4, 5]
+    sim = _stg_block_case(mode, blocks)
+    sim.run(1)
+    _assert_same_state(_stg_state(sim), first)
+    sim.run(15)
+    _assert_same_state(_stg_state(sim), last)
+
+@pytest.mark.parametrize("mode", ["force", "velocity"])
+def test_stg_restart_with_same_and_other_blocks(mode, tmp_path):
+    ref = _stg_block_case(mode, (1, 1, 1))
+    ref.set_parameter("omega", 1.7)
+    ref.run(16)
+    sim = _stg_block_case(mode, (2, 1, 1))
+    sim.checkpoint(str(tmp_path), 8)
+    sim.set_parameter("omega", 1.7)
+    sim.run(8)
+    for blocks in (None, (1, 2, 1), (1, 1, 1)):
+        again = lb.Simulation.restart(str(tmp_path / "ckpt_000000000008"), blocks=blocks)
+        assert again.time == 8
+        again.run(8)
+        _assert_same_state(_stg_state(again), _stg_state(ref))
+
+def test_stg_set_parameter_with_blocks_uses_whole_grid_origin():
+    moved = [8, 0, 0, 14, 11, 7, 1, 0, 0, 0, 0, 0, 1, 1, 1e-3, 16]
+    states = []
+    for blocks in ((1, 1, 1), (2, 1, 1)):
+        sim = _stg_block_case("force", blocks)
+        sim.set_parameter("stg_meta", moved)
+        sim.run(5)
+        states.append(_stg_state(sim))
+    assert float(np.std(states[0][0][9:14, :, :, 1])) > 5e-4
+    _assert_same_state(*states)

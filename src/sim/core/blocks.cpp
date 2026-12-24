@@ -10,6 +10,7 @@
 #include "model/registry/registry.hpp"
 #include "sim/core/blocks_impl.hpp"
 #include "sim/core/fs_setup.hpp"
+#include "sim/stg/stg.hpp"
 
 namespace turbolbm::sim {
 
@@ -150,6 +151,9 @@ BlockGroup::BlockGroup(std::span<backend::Device* const> devices, const model::M
         o.test_bin_highest_storage_cell_only = m.cfg.fault == ExchangeFault::bin_highest_storage_cell_only;
         m.drivers.push_back(std::make_unique<Driver>(*m.devices[blocks[b].device], *m.built[b], std::move(s), o));
         m.drivers.back()->set_force_extent(m.cfg.partition.global);
+        if (m.split)
+            for (const char* name : {"stg_meta", "stg_bc_meta"})
+                if (const auto it = m.cfg.model.params.find(name); it != m.cfg.model.params.end()) m.drivers.back()->set_parameter(name, block_parameter(b, name, it->second.v));
     }
     m.counters.assign(nb, ExchangeCounters{});
     bool sum_halo = false;
@@ -181,6 +185,13 @@ Driver& BlockGroup::driver(std::size_t block) {
 const BuiltModel& BlockGroup::model(std::size_t block) const {
     if (block >= impl_->built.size()) throw Error(ErrorKind::InvalidArgument, "block group: block " + std::to_string(block) + " of " + std::to_string(impl_->built.size()));
     return *impl_->built[block];
+}
+std::vector<double> BlockGroup::block_parameter(std::size_t block, std::string_view name, std::vector<double> value) const {
+    if ((name != "stg_meta" && name != "stg_bc_meta") || value.size() != stg::kMetaLen) return value;
+    const domain::Block& blk = impl_->part->blocks()[block];
+    const std::array<std::uint32_t, 3> pad = blk.pad();
+    for (std::size_t a = 0; a < 3; ++a) value[9 + a] += (static_cast<double>(blk.origin[a]) - static_cast<double>(pad[a])) * value[12];
+    return value;
 }
 
 void BlockGroup::write_field(std::string_view name, std::span<const std::byte> global) {
