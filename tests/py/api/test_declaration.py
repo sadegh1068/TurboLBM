@@ -398,3 +398,84 @@ def test_moving_wall_velocity_does_not_depend_on_the_place_of_init(lb, device, t
     for order in ("shape first", "shape between"):
         for a, b in zip(got["init first"], got[order]):
             assert np.array_equal(a, b), order
+
+def closed_box(lb, device, lattice, shape, moving, **kw):
+    sim = lb.Simulation(shape=shape, lattice=lattice, collision=lb.TRT(viscosity=0.05), devices=device, **kw)
+    for face in ("x-", "x+", "y-", "y+", "z-", "z+")[:2 * len(shape)]:
+        if face not in dict(moving):
+            sim.boundary(face, lb.Wall())
+    for face, velocity in moving:
+        sim.boundary(face, lb.MovingWall(velocity))
+    return sim
+
+def fluid_mass(sim):
+    fluid = (sim.fields["celltype"].host() & 7) == 0
+    return sim.fields["rho"].host().astype(np.float64)[fluid].sum()
+
+TWO_LIDS = [("y+", (0.1, 0.0, 0.0)), ("x+", (0.0, 0.1, 0.0))]
+ROUNDED_LIDS = [("y+", (0.1, 1e-18, 0.0)), ("x+", (0.0, 0.1, 0.0))]
+THREE_LIDS = [("x+", (0.0, 0.05, 0.03)), ("y+", (0.06, 0.0, -0.04)), ("z+", (0.02, 0.05, 0.0))]
+
+@pytest.mark.parametrize("moving", [TWO_LIDS, TWO_LIDS[::-1], ROUNDED_LIDS, THREE_LIDS], ids=["y+ then x+", "x+ then y+", "rounded normal part", "three"])
+@pytest.mark.parametrize("lattice", ["D2Q9", "D3Q15", "D3Q19", "D3Q27"])
+def test_mass_is_constant_where_moving_walls_meet(lb, device, lattice, moving):
+    if lattice == "D2Q9" and len(moving) == 3:
+        moving = [("x+", (0.0, 0.05, 0.0)), ("y+", (0.06, 0.0, 0.0)), ("x-", (0.0, -0.08, 0.0))]
+    sim = closed_box(lb, device, lattice, (18, 18) if lattice == "D2Q9" else (12, 12, 12), moving)
+    before = fluid_mass(sim)
+    sim.run(300)
+    assert abs(fluid_mass(sim) / before - 1.0) < 1e-6
+    assert np.max(np.abs(sim.fields["u"].host())) > 0.01
+
+def test_edge_of_moving_walls_with_the_same_velocity_moves_with_them(lb, device):
+    v = (0.0, 0.0, 0.05)
+    sim = closed_box(lb, device, "D3Q19", (10, 10, 10), [("x+", v), ("y+", v)])
+    u, ct = sim.fields["u"].host(), sim.fields["celltype"].host() & 7
+    assert np.all(u[-1, -1, 1:-1] == np.float32(v))
+    assert np.all(ct[-1, -1, 1:-1] == ct[-1, 5, 5])
+    before = fluid_mass(sim)
+    sim.run(300)
+    assert abs(fluid_mass(sim) / before - 1.0) < 1e-6
+
+@pytest.mark.parametrize("inlet_last", [False, True])
+@pytest.mark.parametrize("factor", [1.0 + 1e-6, 1.5])
+def test_edge_of_velocity_inlet_and_moving_walls_takes_the_later_declaration(lb, device, factor, inlet_last):
+    v = 0.05
+    sim = lb.Simulation(shape=(40, 14), lattice="D2Q9", collision=lb.TRT(viscosity=0.05), devices=device)
+    faces = [("x-", lb.VelocityInlet((factor * v, 0.0, 0.0))), ("y-", lb.MovingWall((v, 0.0, 0.0))), ("y+", lb.MovingWall((v, 0.0, 0.0)))]
+    for face, condition in faces[1:] + faces[:1] if inlet_last else faces:
+        sim.boundary(face, condition)
+    sim.boundary("x+", lb.PressureOutlet(density=1.0))
+    sim.init("u", f"{v}, 0")
+    u = sim.fields["u"].host()
+    assert np.all(u[0, [0, -1], 0, 0] == np.float32(factor * v if inlet_last else v))
+    if factor < 1.1:
+        sim.run(1000)
+        u = sim.fields["u"].host()[1:-1, 1:-1, 0]
+        assert np.max(np.abs(u[..., 0] / v - 1.0)) < 1e-3 and np.max(np.abs(u[..., 1] / v)) < 1e-3
+
+def test_edge_of_moving_walls_on_blocks_and_after_a_restart(lb, device, tmp_path):
+    one = closed_box(lb, device, "D3Q19", (12, 12, 12), THREE_LIDS)
+    split = closed_box(lb, device, "D3Q19", (12, 12, 12), THREE_LIDS, blocks=(2, 2, 1))
+    split.checkpoint(str(tmp_path / "ck"), 1000000)
+    before = fluid_mass(one)
+    one.run(200)
+    split.run(100)
+    split.write_checkpoint()
+    again = lb.Simulation.restart(str(tmp_path / "ck"), blocks=(1, 1, 2))
+    again.run(100)
+    for name in ("rho", "u", "celltype"):
+        assert np.array_equal(one.fields[name].host(), again.fields[name].host())
+    assert abs(fluid_mass(again) / before - 1.0) < 1e-6
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_edge_of_moving_walls_takes_the_temperature_declared_last(lb, device, order):
+    sim = lb.Simulation(shape=(12, 12), lattice="D2Q9", collision=lb.TRT(viscosity=0.05), devices=device)
+    sim.add(lb.Thermal(alpha=0.05))
+    for face in ("x-", "y-"):
+        sim.boundary(face, lb.Wall())
+    lids = [("y+", lb.MovingWall((0.1, 0.0, 0.0), temperature=1.5)), ("x+", lb.MovingWall((0.0, 0.1, 0.0), temperature=0.5))][::order]
+    for face, condition in lids:
+        sim.boundary(face, condition)
+    assert sim.fields["T"].host()[-1, -1].ravel()[0] == np.float32(lids[-1][1].temperature)
+    assert not np.any(sim.fields["u"].host()[-1, -1])

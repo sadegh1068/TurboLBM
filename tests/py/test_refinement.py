@@ -500,3 +500,23 @@ def test_touching_patches_do_not_depend_on_how_the_run_is_split(shape, patches):
     for _ in range(2):
         for a, b in zip(split, velocities([12])):
             np.testing.assert_array_equal(a, b)
+
+@pytest.mark.parametrize("order", [("x-", "y-", "x+", "y+"), ("y+", "x+", "x-", "y-"), ("x-", "x+", "y+", "y-")])
+@pytest.mark.parametrize("walls", [{"x+": (0, 0.1, 0), "y+": (0.1, 0, 0)}, {"y+": (0.1, 0, 0)}], ids=["two lids", "one lid"])
+def test_patch_over_the_edges_of_moving_walls_keeps_the_mass(walls, order):
+    sim = lb.Simulation(shape=(20, 20), lattice="D2Q9", collision=lb.TRT(viscosity=0.05), devices=_dev())
+    for face in order:
+        sim.boundary(face, lb.MovingWall(walls[face]) if face in walls else lb.Wall())
+    sim.add_refinement((0, 0), (20, 20))
+    corners = np.ix_((0, -1), (0, -1))
+    root, fine = ((sim.field("celltype", patch=p) & 7).squeeze() for p in (0, 1))
+    assert np.array_equal(fine[corners], root[corners])
+    for p in (0, 1):
+        assert not np.any(sim.field("u", patch=p).squeeze()[corners])
+
+    def mass():
+        return sim.field("rho", patch=1).squeeze().astype(np.float64)[fine == 0].sum()
+
+    before = mass()
+    sim.run(300)
+    assert abs(mass() / before - 1.0) < 1e-6

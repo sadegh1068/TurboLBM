@@ -453,6 +453,7 @@ class Wall(_Condition):
         super().__init__(temperature=temperature)
 
 class MovingWall(_Condition):
+    """Moving wall. Where faces meet whose walls move along themselves with different velocities, the shared edge and corner cells are at rest, which keeps the mass of a closed box constant. If one of the faces has a velocity normal to itself (more than 1e-6 of its largest component), such as a velocity inlet, these cells take the velocity of the face declared last. A plain wall wins over both."""
     kind = "MovingWall"
 
     def __init__(self, velocity, temperature=None):

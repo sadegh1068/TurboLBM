@@ -1,6 +1,8 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -42,6 +44,28 @@ inline const FaceSpec* resolve_cell(const std::array<std::optional<Resolved>, 6>
         if (rc > rb || (rc == rb && (c.spec.order > best->spec.order || (c.spec.order == best->spec.order && c.pos > best->pos)))) best = &c;
     }
     return best ? &best->spec : nullptr;
+}
+
+inline bool moving_walls_tangential(const std::array<std::optional<Resolved>, 6>& eff, unsigned on) {
+    bool any = false;
+    for (unsigned f = 0; f < 6; ++f) {
+        if (!(on & (1u << f)) || !eff[f] || eff[f]->spec.cond != Condition::moving_wall) continue;
+        const auto& v = eff[f]->spec.velocity;
+        if (std::abs(v[f / 2]) > 1e-6 * std::max({std::abs(v[0]), std::abs(v[1]), std::abs(v[2])})) return false;
+        any = true;
+    }
+    return any;
+}
+
+inline bool moving_walls_differ(const std::array<std::optional<Resolved>, 6>& eff, unsigned on) {
+    const FaceSpec* first = nullptr;
+    for (unsigned f = 0; f < 6; ++f) {
+        if (!(on & (1u << f)) || !eff[f] || eff[f]->spec.cond != Condition::moving_wall) continue;
+        if (first == nullptr) { first = &eff[f]->spec; continue; }
+        for (std::size_t a = 0; a < 3; ++a)
+            if (static_cast<float>(eff[f]->spec.velocity[a]) != static_cast<float>(first->velocity[a])) return true;
+    }
+    return false;
 }
 
 template <class Fn>

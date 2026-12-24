@@ -89,6 +89,20 @@ void apply_touching_faces(
         return a.second->order < b.second->order;
     });
 
+    const auto resolved = geo::detail::effective_faces_pos(specs);
+    unsigned moving_faces = 0;
+    for (const auto& [fi, sp] : active)
+        if (sp->cond == geo::Condition::moving_wall) moving_faces |= 1u << fi;
+    const auto faces_on = [&](const std::array<std::uint32_t, 3>& cell) {
+        unsigned on = 0;
+        for (std::size_t a = 0; a < D; ++a) {
+            const double pos0 = pg.cell_lo_0[a] + (static_cast<double>(cell[a]) + 0.5 - static_cast<double>(pg.pad_lo[a])) * pg.dx;
+            if (pos0 < 0.5) on |= 1u << (2 * a);
+            if (pos0 > static_cast<double>(root_shape[a]) - 1.5) on |= 1u << (2 * a + 1);
+        }
+        return on;
+    };
+
     for (const auto& [fi, sp] : active) {
         const std::size_t axis = fi / 2;
         const bool high = (fi % 2) == 1;
@@ -102,6 +116,10 @@ void apply_touching_faces(
                     const double pos0 = pg.cell_lo_0[axis] + (static_cast<double>(c) + 0.5 - static_cast<double>(pg.pad_lo[axis])) * pg.dx;
                     const bool in_band = high ? (pos0 > hi_thresh) : (pos0 < 0.5);
                     if (!in_band) continue;
+                    const unsigned on = moving_faces != 0 ? faces_on({x, y, z}) : 0u;
+                    const bool tangential = (on & moving_faces) != 0 && geo::detail::moving_walls_tangential(resolved, on);
+                    if (tangential && geo::detail::resolve_cell(resolved, on)->face != sp->face) continue;
+                    const bool at_rest = tangential && sp->cond == geo::Condition::moving_wall && geo::detail::moving_walls_differ(resolved, on);
                     const std::size_t n = x + static_cast<std::size_t>(S[0]) * (y + static_cast<std::size_t>(S[1]) * z);
                     grid.kind[n] = kcode;
                     grid.user[n] = 0;
@@ -109,7 +127,7 @@ void apply_touching_faces(
                     if (order != nullptr) (*order)[n] = static_cast<std::int32_t>(sp->order);
                     if (!grid.open.empty()) grid.open[n] = 0;
                     if (sp->cond == geo::Condition::moving_wall || sp->cond == geo::Condition::equilibrium) {
-                        for (std::size_t a = 0; a < D; ++a) grid.u[a * N + n] = static_cast<float>(sp->velocity[a]);
+                        for (std::size_t a = 0; a < D; ++a) grid.u[a * N + n] = at_rest ? 0.0f : static_cast<float>(sp->velocity[a]);
                     }
                     if (sp->cond == geo::Condition::equilibrium || sp->cond == geo::Condition::pressure) {
                         grid.rho[n] = static_cast<float>(sp->density);

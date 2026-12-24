@@ -79,8 +79,9 @@ void apply_faces(Grid& g, std::span<const FaceSpec> specs) {
         if (!g.open.empty()) g.open[c] = best->cond == Condition::open ? 1 : 0;
         if (!g.wet.empty()) g.wet[c] = best->cond == Condition::wet_velocity ? 1 : best->cond == Condition::wet_pressure ? 2 : best->cond == Condition::slip ? 3 : 0;
         if (!g.outflow.empty()) g.outflow[c] = best->cond == Condition::outflow ? 1 : 0;
+        const bool at_rest = code == kMoving && detail::moving_walls_tangential(eff, on) && detail::moving_walls_differ(eff, on);
         if ((code == kMoving || code == kEquil || best->cond == Condition::wet_velocity) && writes_u)
-            for (std::uint32_t a = 0; a < g.dim; ++a) g.u[a * n + c] = static_cast<float>(best->velocity[a]);
+            for (std::uint32_t a = 0; a < g.dim; ++a) g.u[a * n + c] = at_rest ? 0.0f : static_cast<float>(best->velocity[a]);
         if ((code == kEquil || code == kPressure || best->cond == Condition::wet_pressure) && writes_rho) g.rho[c] = static_cast<float>(best->density);
     });
 }
