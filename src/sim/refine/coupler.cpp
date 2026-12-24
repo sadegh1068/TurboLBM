@@ -1185,7 +1185,7 @@ backend::Event RefinementCoupler::snap_coarse(
     backend::Buffer* g_c,
     std::uint32_t parity_g_c,
     backend::Buffer* u_c) {
-    if (snap_count_ == 0) return {};
+    if (snap_count_ == 0) return coarse_q.copy(*snap_cells_buf_, 0, *snap_buf_[slot & 1], 0, 4, deps);
     if ((spec_.lat_g != nullptr) != (g_c != nullptr)) throw Error(ErrorKind::Internal, "refinement coupler: the scalar set is given to the snapshot if and only if the coupler has one");
     if (spec_.moving_wall != (u_c != nullptr)) throw Error(ErrorKind::Internal, "refinement coupler: the field u is given to the snapshot if and only if the parent level has moving walls");
     backend::Kernel& k = prog_->kernel("refine_snap_coarse");

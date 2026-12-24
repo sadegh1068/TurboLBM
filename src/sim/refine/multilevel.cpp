@@ -492,11 +492,12 @@ void MultiLevelEngine::advance_one(std::size_t idx) {
     const bool par_has_wale = (par.built->registry.fields.find("wale_nu_t") != nullptr);
     backend::Buffer* nut_c_buf = par_has_wale ? &par.drv->buffer("wale_nu_t") : nullptr;
     const auto u_c_of = [&](const PatchNode& ch) { return ch.coupler->spec().moving_wall ? &par.drv->buffer("u") : nullptr; };
+    std::vector<backend::Event> prev_f2c;
+    collect_child_f2c_events(idx, prev_f2c);
     for (std::size_t k = 0; k < nc; ++k) {
         PatchNode& ch = patches_[par.children[k]];
-        const backend::Event deps[1] = {ch.last_f2c};
         snap0_ev[k] = ch.coupler->snap_coarse(
-            par.drv->queue(), 0, par.drv->buffer("f"), par.drv->buffer("celltype"), parity_c0, deps, nut_c_buf, g_c_buf, parity_g0, u_c_of(ch));
+            par.drv->queue(), 0, par.drv->buffer("f"), par.drv->buffer("celltype"), parity_c0, prev_f2c, nut_c_buf, g_c_buf, parity_g0, u_c_of(ch));
     }
 
     par.drv->run(1);
@@ -533,8 +534,7 @@ void MultiLevelEngine::advance_one(std::size_t idx) {
     for (std::size_t k = 0; k < nc; ++k) {
         const std::size_t cidx = par.children[k];
         PatchNode& ch = patches_[cidx];
-        std::vector<backend::Event> deps;
-        deps.push_back(snap1_ev[k]);
+        std::vector<backend::Event> deps = snap1_ev;
         collect_child_f2c_events(cidx, deps);
         backend::Buffer* nut_f_buf = (ch.built->registry.fields.find("wale_nu_t") != nullptr)
             ? &ch.drv->buffer("wale_nu_t") : nullptr;

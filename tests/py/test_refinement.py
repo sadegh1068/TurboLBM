@@ -480,3 +480,23 @@ def test_moving_wall_velocity_does_not_depend_on_the_place_of_init_with_a_patch(
         assert np.any(np.all(u[..., :2] == np.float32((0, 0.05)), axis=-1))
     for a, b in zip(*got):
         assert np.array_equal(a, b)
+
+@pytest.mark.parametrize("shape,patches", [
+    ((44, 36, 28), [((10, 9, 9), (14, 13, 13), 0), ((14, 4, 4), (36, 32, 24), 0)]),
+    ((44, 36, 28), [((14, 4, 4), (36, 32, 24), 0), ((10, 9, 9), (14, 13, 13), 0)]),
+    ((20, 16, 14), [((3, 3, 3), (17, 13, 11), 0), ((7, 8, 6), (11, 12, 10), 1), ((11, 3, 3), (25, 17, 13), 1)]),
+])
+def test_touching_patches_do_not_depend_on_how_the_run_is_split(shape, patches):
+    def velocities(chunks):
+        sim = lb.Simulation(shape=shape, lattice="D3Q19", collision=lb.TRT(viscosity=0.02), devices=_dev())
+        sim.init("u", "0.08*sin(2*pi*y/Ny), 0.05*sin(2*pi*z/Nz), 0.04*sin(2*pi*x/Nx)")
+        for lo, hi, parent in patches:
+            sim.add_refinement(lo, hi, parent=parent)
+        for n in chunks:
+            sim.run(n)
+        return [np.array(sim.field("u", patch=i)) for i in range(len(patches) + 1)]
+
+    split = velocities([1] * 12)
+    for _ in range(2):
+        for a, b in zip(split, velocities([12])):
+            np.testing.assert_array_equal(a, b)
