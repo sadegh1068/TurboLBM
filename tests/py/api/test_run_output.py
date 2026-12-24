@@ -544,7 +544,7 @@ def test_run_releases_the_gil(lb, device):
     sim.init("u", "0.01, 0, 0")
     sim.run(1)
     steps, elapsed = 100, 0.0
-    while elapsed < 0.3 and steps <= 25600:
+    while elapsed < 0.3 and steps <= 409600:
         t0 = time.perf_counter()
         sim.run(steps)
         elapsed = time.perf_counter() - t0
