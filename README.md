@@ -27,10 +27,26 @@ All 17 cases next to the published data, on YouTube: [part 1](https://youtu.be/Q
 - **Multiphysics:** free surface with surface tension, two-phase phase-field model, thermal flow (D2Q5, D3Q7), tracer and two-way coupled particles.
 - **Grid refinement:** nested refined patches.
 - **Storage:** 32-bit populations, or 16-bit compressed storage to halve memory.
-- **Output:** fields, probes, plane samples, running statistics, checkpoints and restart (HDF5).
+- **Output:** fields (HDF5, for ParaView), checkpoints and restart. In Python also single planes, vertical lines and turbulence statistics from the GPU.
 - **Graphics (optional):** in-situ images (raster and ray-traced free surface), slices, Q-criterion surfaces, and a live window on Windows.
 
-## Build
+## Install on Windows
+
+You need 64-bit Windows and a current driver for your GPU (it must support OpenCL 1.2 or newer). Without a GPU, install the Intel OpenCL CPU runtime.
+
+**For Python 3.13:**
+
+```powershell
+py -3.13 -m pip install https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.0/turbolbm-0.1.0-cp313-cp313-win_amd64.whl
+```
+
+**Without Python:** download [turbolbm-0.1.0-windows-x64.zip](https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.0/turbolbm-0.1.0-windows-x64.zip) and unpack it. It contains the program `turbolbm-run`, which reads a case from a text file.
+
+Then go to the [quick start](#quick-start). The [release page](https://github.com/sadegh1068/TurboLBM/releases) lists the known problems.
+
+## Build from source
+
+You need this on Linux, or if you want to change the solver.
 
 ### Windows
 
@@ -129,18 +145,22 @@ u = sim.fields["u"].host()     # numpy array of shape (n, n, 1, 2)
 print(u[n // 2, :, 0, 0].min() / u_lid)    # strongest backflow on the vertical centre line
 ```
 
-Run it from the `TurboLBM` folder, on Windows:
+Run it:
 
 ```powershell
-$env:PYTHONPATH = "build\release\python"
 py -3.13 cavity.py
 ```
 
-or on Linux:
+If you built TurboLBM yourself, first tell Python where the package is. In the `TurboLBM` folder, on Windows:
+
+```powershell
+$env:PYTHONPATH = "build\release\python"
+```
+
+or on Linux, where the last command is `python cavity.py`:
 
 ```bash
 export PYTHONPATH=build/linux-release/python
-python cavity.py
 ```
 
 It prints about -0.215. Ghia et al. (1982) published -0.211.
@@ -149,7 +169,7 @@ It prints about -0.215. Ghia et al. (1982) published -0.211.
 
 ### With a case file
 
-The program `turbolbm-run` needs no Python. This is the same case as `cavity.toml`, and it also writes the density and velocity every 5000 steps:
+The program `turbolbm-run` needs no Python. This is the same case as `cavity.toml`, which is also in the zip file. It writes the density and velocity every 5000 steps:
 
 ```toml
 [simulation]
@@ -185,17 +205,13 @@ fields = ["rho", "u"]
 every = 5000
 ```
 
-On Windows:
+In the unpacked zip folder:
 
 ```powershell
-build\release\apps\turbolbm-run\turbolbm-run.exe cavity.toml
+.\turbolbm-run.exe cavity.toml
 ```
 
-On Linux:
-
-```bash
-./build/linux-release/apps/turbolbm-run/turbolbm-run cavity.toml
-```
+In your own build, the program is `build\release\apps\turbolbm-run\turbolbm-run.exe` on Windows and `build/linux-release/apps/turbolbm-run/turbolbm-run` on Linux.
 
 [ParaView](https://www.paraview.org) opens the `.vtkhdf` files in `output`. `turbolbm-run --help` lists the options, including restart from a checkpoint.
 
