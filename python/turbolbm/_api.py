@@ -9,6 +9,8 @@ import numbers
 import os
 import sys
 import weakref
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from typing import Any
 
 import numpy as np
 
@@ -1265,8 +1267,14 @@ class Simulation:
     modules: module declarations or names, such as Thermal(...) or "free_surface" (default None).
     """
 
-    def __init__(self, shape, lattice="D3Q19", collision=None, storage="f32", devices="auto", wall_mode="one_step", policy="auto",
-                 units=None, health=True, streaming=None, blocks=(1, 1, 1), modules_dir=None, script=None, modules=None):
+    def __init__(self, shape: Sequence[int], lattice: str = "D3Q19",
+                 collision: SRT | TRT | MRT | Regularised | Cumulant | None = None, storage: str = "f32",
+                 devices: str = "auto", wall_mode: str = "one_step", policy: str = "auto",
+                 units: Units | None = None, health: bool = True, streaming: str | None = None,
+                 blocks: Sequence[int] = (1, 1, 1), modules_dir: str | os.PathLike[str] | None = None,
+                 script: str | os.PathLike[str] | bool | None = None,
+                 modules: str | FreeSurface | Thermal | Particles | PhaseField |
+                 Iterable[str | FreeSurface | Thermal | Particles | PhaseField] | None = None) -> None:
         shape = tuple(int(n) for n in shape)
         if len(shape) == 2:
             shape = shape + (1,)
@@ -1293,21 +1301,23 @@ class Simulation:
         sp = _script_path(script)
         if sp is not None:
             o.script = sp
-        self._opts = o
+        self._opts: Any = o
         self._init_state(_ext._Simulation(o), finalised=False)
-        self._units = units
+        self._units: Units | None = units
 
-    def _init_state(self, c, finalised):
-        self._c = c
-        self._finalised = finalised
-        self._log = []
-        self._bodies = []
-        self._valid = {}
-        self._units = None
-        self._failed = None
+    def _init_state(self, c: Any, finalised: bool) -> None:
+        self._c: Any = c
+        self._finalised: bool = finalised
+        self._log: list[Callable[[Any], Any]] = []
+        self._bodies: list[_Rec] = []
+        self._valid: dict[str, Any] = {}
+        self._units: Units | None = None
+        self._failed: BaseException | None = None
 
     @classmethod
-    def restart(cls, path, script=None, motions=None, blocks=None, images=None, window=None):
+    def restart(cls, path: str | os.PathLike[str], script: str | os.PathLike[str] | bool | None = None,
+                motions: Mapping[str, Callable[..., Any]] | None = None, blocks: Sequence[int] | None = None,
+                images: Iterable[Images] | None = None, window: Window | None = None) -> "Simulation":
         """Continue from a checkpoint (a root directory gives the newest, ckpt_<step> that one).
 
         `script` is recorded as for Simulation (None: the running script; False: keep the stored one; a path: that file). `motions` maps the names of the callable motions of the checkpoint to the callables, called exactly as at declaration (a callable declared with si=True is given again in SI, seconds in and metres out; the units are stored in the checkpoint); a missing name is refused. A changed callable cannot be detected (only its name is stored), and a bit-identical restart holds only for a pure function of time. `blocks`: blocks per axis of the restarted run (None keeps the stored partition). `images`: None keeps the image outputs stored in the checkpoint; [] restarts without image outputs; a list of lb.Images replaces them. A restore that changes only the halo width (graphics on in one run, off in the other) needs no `blocks`. `window`: an lb.Window for the restarted run (a window is not stored in a checkpoint).
@@ -1316,7 +1326,7 @@ class Simulation:
         if not os.path.exists(p):
             raise FileNotFoundError(errno.ENOENT, "no such checkpoint", p)
         sim = object.__new__(cls)
-        sim._opts = None
+        sim._opts: Any = None
         fns = dict(motions or {})
         pos = {k: _pad3(f) for k, f in fns.items()}
         ang = {k: (lambda t, f=f: float(f(t))) for k, f in fns.items()}
@@ -1328,20 +1338,20 @@ class Simulation:
         sim._init_state(_ext._Simulation.restart(p, _script_path(script) or "", pos, ang, blk, imgs, win, _default_modules_dir()), finalised=True)
         return sim
 
-    def _declare(self, op):
+    def _declare(self, op: Callable[[Any], Any]) -> None:
         """Apply a declaration to the C++ simulation at once; it is recorded only when C++ accepted it."""
         op(self._c)
         if not self._finalised:
             self._log.append(op)
 
-    def _rebuild(self):
+    def _rebuild(self) -> None:
         """A new C++ simulation from the options and the accepted declarations (its declaration calls cannot be undone)."""
         c = _ext._Simulation(self._opts)
         for op in self._log:
             op(c)
         self._c = c
 
-    def _do(self, fn):
+    def _do(self, fn: Callable[[Any], Any]) -> Any:
         """Finalise the C++ simulation if needed, then call fn(c). Only a failed finalisation rebuilds the C++ object; after a successful one it is never replaced."""
         if not self._finalised:
             try:
@@ -1352,7 +1362,7 @@ class Simulation:
             self._finalised = True
         return fn(self._c)
 
-    def add(self, module):
+    def add(self, module: Any) -> None:
         if isinstance(module, BodyForce):
             if module.vector is None:
                 raise TypeError("sim.add(BodyForce(body)) is a diagnostic: use sim.diagnostics.add; sim.add takes BodyForce(vector)")
@@ -1372,7 +1382,8 @@ class Simulation:
         else:
             raise TypeError("sim.add needs a module: BodyForce(vector), Subgrid(model, constant), FreeSurface(...), Thermal(...), Particles(...) or a module name")
 
-    def sponge(self, faces, thickness, strength=1.0, density=1.0, velocity=(0.0, 0.0, 0.0)):
+    def sponge(self, faces: str | Iterable[str], thickness: int, strength: float = 1.0, density: float = 1.0,
+               velocity: Sequence[float] = (0.0, 0.0, 0.0)) -> None:
         """Add absorbing (sponge) layers on `faces` ("x-", ...); one call, one target. Call before finalisation.
 
         thickness >= 4 cells. strength: chi of every layer (0 <= chi < 4 / omega, SRT only). density, velocity: the target state (lattice units).
@@ -1394,17 +1405,17 @@ class Simulation:
         self._opts.sponge = sp
         self._rebuild()
 
-    def boundary(self, face, condition):
+    def boundary(self, face: str, condition: _Condition) -> None:
         if not isinstance(condition, _Condition):
             raise TypeError("sim.boundary needs a condition: Wall, MovingWall, VelocityInlet, EquilibriumBoundary, PressureOutlet, CharacteristicBoundary, RegularisedInlet, RegularisedOutlet, FreeSlip, Outflow or Periodic")
         cc = condition._to_cpp()
         self._declare(lambda c: c.boundary(str(face), cc))
 
-    def init(self, field, expression, si=False, **constants):
+    def init(self, field: str, expression: str, si: bool = False, **constants: float) -> None:
         consts = {k: float(v) for k, v in constants.items()}
         self._declare(lambda c: c.init(str(field), str(expression), consts, bool(si)))
 
-    def add_refinement(self, lo, hi, parent=0):
+    def add_refinement(self, lo: Sequence[int], hi: Sequence[int], parent: int = 0) -> int:
         """Add a static 2:1 cell-centered refined box [lo, hi) in parent interior coordinates. Returns patch index (1, 2, ...).
 
         Leave at least one parent cell between the box and a moving wall or velocity inlet, and three between the box and a pressure outlet or an inlet with synthetic turbulence. Moving walls and pressure cells inside a box must be at least four fine cells away from its edge. Set-ups that break these rules are refused.
@@ -1423,7 +1434,7 @@ class Simulation:
         return int(res[-1])
 
     @property
-    def patches(self):
+    def patches(self) -> list[dict[str, Any]]:
         """Metadata dicts for all patches (patch 0 is the coarse root; patches 1..N are refined boxes)."""
         n = self._c.patch_count()
         out = []
@@ -1442,12 +1453,13 @@ class Simulation:
             })
         return out
 
-    def field(self, name, patch=0):
+    def field(self, name: str, patch: int = 0) -> np.ndarray:
         """Read field `name` on `patch` (0 = coarse root, 1..N = refined patches) as a NumPy array of its valid interior."""
         arr, _elem, _vt = self._do(lambda c: c.field_host_patch(str(name), int(patch)))
         return arr
 
-    def field_slice(self, name, z, patch=0, box=None):
+    def field_slice(self, name: str, z: int | Iterable[int], patch: int = 0,
+                    box: tuple[tuple[int, int], tuple[int, int]] | tuple[int, int, int, int] | None = None) -> np.ndarray:
         """Extract a compact 2D/3D sub-volume of f32 field `name` directly on GPU at selected interior z-indices.
 
         z: int or sequence of ints in [0, nz).
@@ -1465,7 +1477,7 @@ class Simulation:
                 raise ValueError("field_slice: box must be ((x0, y0), (x1, y1)) or (x0, y0, x1, y1)")
         return self._do(lambda c: c.field_slice(str(name), z_list, int(patch), xy_box))
 
-    def probe_lines_z(self, name, ij, patch=0):
+    def probe_lines_z(self, name: str, ij: Any, patch: int = 0) -> np.ndarray:
         """Extract full-span interior z-lines of f32 field `name` directly on GPU at (ix, iy) points.
 
         Returns float32 array of shape (len(ij), nz[, C]).
@@ -1473,7 +1485,7 @@ class Simulation:
         ij_list = [(int(p[0]), int(p[1])) for p in ij]
         return self._do(lambda c: c.probe_lines_z(str(name), ij_list, int(patch)))
 
-    def spanwise_stats_reset(self, patch=0):
+    def spanwise_stats_reset(self, patch: int | None = 0) -> None:
         """Reset GPU-resident spanwise/time turbulence statistics accumulator on `patch` (or all patches if patch is None)."""
         if patch is None:
             for p in range(self._c.patch_count()):
@@ -1481,7 +1493,7 @@ class Simulation:
             return
         self._do(lambda c: c.spanwise_stats_reset(int(patch)))
 
-    def spanwise_stats_accum(self, patch=0):
+    def spanwise_stats_accum(self, patch: int | None = 0) -> None:
         """Accumulate one GPU-side spanwise-averaged sample of (u, rho) moments with zero host readback."""
         if patch is None:
             for p in range(self._c.patch_count()):
@@ -1489,33 +1501,33 @@ class Simulation:
             return
         self._do(lambda c: c.spanwise_stats_accum(int(patch)))
 
-    def spanwise_stats_read(self, patch=0):
+    def spanwise_stats_read(self, patch: int = 0) -> Any:
         """Download finalized 2D (nx, ny) turbulence statistics dict (U, V, W, Urms, Vrms, Wrms, uv, uuv, uvv, rho, count)."""
         return self._do(lambda c: c.spanwise_stats_read(int(patch)))
 
-    def fill(self, shape, si=False):
+    def fill(self, shape: _Shape, si: bool = False) -> None:
         """Fill the liquid of the free-surface model with a shape, before finalisation: the fill level is the volume of the plane per cell; several calls are united."""
         if not isinstance(shape, _Shape):
             raise TypeError("fill needs a shape (Sphere, Box, Cylinder, Cone, Torus, HalfSpace or a combination)")
         spec = shape._to_cpp(si)
         self._declare(lambda c: c.fill(spec))
 
-    def mass_total(self):
+    def mass_total(self) -> dict[str, Any]:
         """dict(mass, fluid_mass, n_f, n_i, n_g, n_inv5, step); `mass` is the exact total, `fluid_mass` is read after a bring-up of the density."""
         return self._do(lambda c: c.mass_total())
 
-    def curvature_sums(self, kappa_t):
+    def curvature_sums(self, kappa_t: float) -> dict[str, Any]:
         """dict(abs_dev, sum, count) of the interface curvature (kappa_t in [-1, 1])."""
         return self._do(lambda c: c.curvature_sums(float(kappa_t)))
 
-    def curvature(self):
+    def curvature(self) -> np.ndarray:
         """The field `curvature` (module free_surface.curvature) as a float32 array (Nx, Ny, Nz)."""
         try:
             return self.fields["curvature"].host()
         except KeyError as e:
             raise ConfigurationError("section 1.8, FS-56: the field curvature needs the module free_surface.curvature (FreeSurface(curvature=True))") from e
 
-    def checkpoint(self, path, every, keep=2):
+    def checkpoint(self, path: str | os.PathLike[str], every: int, keep: int = 2) -> None:
         """Write a checkpoint into the folder `path` every `every` steps, as path/ckpt_<step>, and keep the newest `keep` of them.
 
         A new run needs a folder without checkpoints: if `path` already holds some, the simulation stops with a ValueError before the first step and changes nothing. To continue the earlier run, use Simulation.restart(path); otherwise choose another folder or empty this one. A restarted run writes into the folder it was restarted from, and its first checkpoint deletes the later ones there.
@@ -1523,28 +1535,28 @@ class Simulation:
         p = os.fspath(path)
         self._declare(lambda c: c.checkpoint(p, int(every), int(keep)))
 
-    def particles(self, name="particles"):
+    def particles(self, name: str = "particles") -> ParticleHandle:
         """The handle of the particle set `name` (add, set_force, positions, ids, active, counters). The set is declared with Particles(...) in `modules`."""
         if self._opts is not None and name not in [p.name for p in self._opts.particles]:
             raise ValueError(f"IO-29: no particle set named '{name}' is declared (Particles in `modules`)")
         return ParticleHandle(self, name)
 
     @property
-    def geometry(self): return _Geometry(self)
+    def geometry(self) -> _Geometry: return _Geometry(self)
 
     @property
-    def diagnostics(self): return _Diagnostics(self)
+    def diagnostics(self) -> _Diagnostics: return _Diagnostics(self)
 
     @property
-    def output(self): return _Output(self)
+    def output(self) -> _Output: return _Output(self)
 
     @property
-    def fields(self): return _FieldMap(self)
+    def fields(self) -> _FieldMap: return _FieldMap(self)
 
-    def finalize(self):
+    def finalize(self) -> None:
         self._do(lambda c: c.finalize())
 
-    def run(self, steps=None, until=None):
+    def run(self, steps: int | None = None, until: int | None = None) -> None:
         """Advance by `steps` steps, or up to the absolute step `until`; give exactly one.
 
         The GIL is released while the C++ loop runs. A finished run continues in the same process: run(until=N) after run() returned works (N below `time` is refused, N equal to it does nothing); outputs, the manifest and the diagnostics continue and nothing is written twice.
@@ -1564,14 +1576,14 @@ class Simulation:
         if self._c.stop_reason == "signal":
             raise KeyboardInterrupt()
 
-    def write_checkpoint(self):
+    def write_checkpoint(self) -> None:
         self._do(lambda c: c.write_checkpoint())
 
-    def set_parameter(self, name, value):
+    def set_parameter(self, name: str, value: float | Iterable[float]) -> None:
         v = [float(value)] if isinstance(value, numbers.Real) else [float(x) for x in value]
         self._do(lambda c: c.set_parameter(str(name), v))
 
-    def forces(self, body):
+    def forces(self, body: Body) -> dict[str, Any]:
         """Force and torque on a force body now: dict(force=array(3), torque=array(3), links=int, step=int).
 
         In a refined run the whole surface of the body must lie on one grid (one refined patch, or the part without patches), at least one parent cell away from the edge of every patch; otherwise a ConfigurationError says which patch is in the way. Two or more parent cells give a more accurate force.
@@ -1581,9 +1593,9 @@ class Simulation:
         return {"force": np.array(f.force, dtype=np.float64), "torque": np.array(f.torque, dtype=np.float64), "links": int(f.links), "step": int(f.step)}
 
     @property
-    def time(self): return self._c.time
+    def time(self) -> int: return self._c.time
 
-    def show(self):
+    def show(self) -> None:
         """Show the present time in the live window until it is closed; no step is taken.
 
         The view is redrawn after every change of the view (orbit, zoom, slices, F, R, H); the state is unchanged. P does nothing here. Returns at once without a window, when it is closed, or headless. Ctrl+C ends it with KeyboardInterrupt, as in run().
@@ -1594,23 +1606,23 @@ class Simulation:
             raise KeyboardInterrupt()
 
     @property
-    def window_open(self):
+    def window_open(self) -> bool:
         """True while the live window is shown (made at finalisation; False once the user closed it; a headless window stays open)."""
         return self._finalised and self._c.window_open()
 
     @property
-    def stopped(self): return self._c.stopped
+    def stopped(self) -> bool: return self._c.stopped
 
     @property
-    def stop_reason(self):
+    def stop_reason(self) -> str:
         """Why the last run stopped early: "none", "signal" (Ctrl+C) or "file" (a STOP file)."""
         return self._c.stop_reason
 
-    def describe(self):
+    def describe(self) -> Any:
         return self._do(lambda c: c.describe())
 
-    def warnings(self):
+    def warnings(self) -> Any:
         return self._do(lambda c: c.warnings())
 
-    def reinitialize(self, *args, **kwargs):
+    def reinitialize(self, *args: Any, **kwargs: Any) -> Any:
         raise _reserved("ARCH-25", "sim.reinitialize")
