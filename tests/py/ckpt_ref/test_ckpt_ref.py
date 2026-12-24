@@ -1,5 +1,6 @@
 import re
 import shutil
+import sys
 import tomllib
 from pathlib import Path
 
@@ -457,6 +458,8 @@ def test_extend_from_end_checkpoint(lb, device, tmp_path):
     assert_same_outputs(tmp_path / "ref" / "out", tmp_path / "a" / "out", [4, 8, 12, 16, 20, 24, 28])
 
 def test_run_until_frames(lb, device, tmp_path):
+    if not lb._turbolbm.graphics:
+        pytest.skip("build without graphics")
     from m6_6b.gfx_helpers import cams
 
     def box(d):
@@ -507,8 +510,9 @@ def test_restart_refusals(lb, device, tmp_path):
     cam = lb.Camera("front", (16.0, -40.0, 20.0), (16.0, 12.0, 0.0))
     with pytest.raises(lb.ConfigurationError, match="image outputs are not yet supported with mesh refinement"):
         lb.Simulation.restart(str(d), images=[lb.Images(str(tmp_path / "img"), 4, cameras=[cam], size=(64, 48))])
-    with pytest.raises(lb.ConfigurationError, match="GFX-35"):
-        lb.Simulation.restart(str(d), window=lb.Window(headless=True))
+    if lb._turbolbm.graphics and sys.platform == "win32":
+        with pytest.raises(lb.ConfigurationError, match="GFX-35"):
+            lb.Simulation.restart(str(d), window=lb.Window(headless=True))
     ok = lb.Simulation.restart(str(d), images=[])
     assert ok.time == 4
 

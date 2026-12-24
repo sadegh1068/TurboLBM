@@ -1,5 +1,6 @@
 import importlib
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -53,6 +54,17 @@ _wire()
 
 def pytest_configure(config):
     config.addinivalue_line("markers", "full: long physics or stress case, selected by `-m full` (ctest label phys-full)")
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_call(item):
+    """Skip a test that asks for a kind of device that this machine does not have, unless TURBOLBM_DEVICE asks for it."""
+    try:
+        return (yield)
+    except ValueError as e:
+        missing = re.search(r"ARCH-49: no (cpu|gpu) device among", str(e))
+        if not missing or os.environ.get("TURBOLBM_DEVICE") == missing[1]:
+            raise
+        pytest.skip(f"no OpenCL driver for a {missing[1].upper()} on this machine")
 
 @pytest.fixture(scope="session")
 def device():

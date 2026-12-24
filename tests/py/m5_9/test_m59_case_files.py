@@ -26,7 +26,10 @@ def case_text(name):
 def run_case(folder, text, *args):
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "case.toml").write_text(text)
-    return subprocess.run([str(runner()), str(folder / "case.toml"), *args], cwd=folder, capture_output=True, text=True, timeout=600)
+    r = subprocess.run([str(runner()), str(folder / "case.toml"), *args], cwd=folder, capture_output=True, text=True, timeout=600)
+    if "no cpu device among" in r.stderr:
+        pytest.skip("no OpenCL driver for a CPU on this machine")
+    return r
 
 def vtk(folder, step, name):
     p = next((folder / "out").glob(f"*_{step:010d}.vtkhdf"))
