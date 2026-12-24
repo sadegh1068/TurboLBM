@@ -66,7 +66,7 @@ std::string generate_coupler_source(const CouplerSpec& sp, std::size_t snap_coun
       << "#define REF_DIM " << D << "\n"
       << "#define STENCIL_N " << stencil_n << "\n"
       << "#define LES_MODE " << static_cast<int>(sp.les_mode) << "\n"
-      << "#define LES_CS2 " << fmt_f(sp.les_cs * sp.les_cs) << "\n"
+      << "#define LES_CS2 " << (sp.les_mode == LesMode::smagorinsky ? "les_cs2" : fmt_f(sp.les_cs * sp.les_cs)) << "\n"
       << "#define REF_TRT " << (sp.trt ? 1 : 0) << "\n"
       << "#define REF_MRT " << (sp.mrt_neq_c2f.empty() ? 0 : 1) << "\n"
       << "#define NX_C " << sp.shape_c[0] << "u\n"
@@ -323,7 +323,7 @@ KERNEL void refine_c2f(
     const float tau_f,
     const float trt_lambda,
     const float fc_x, const float fc_y, const float fc_z,
-    const float ff_x, const float ff_y, const float ff_z@CUM_ARGS@@G_C2F_ARGS@)
+    const float ff_x, const float ff_y, const float ff_z@LES_ARGS@@CUM_ARGS@@G_C2F_ARGS@)
 {
     const uint gid = (uint)get_global_id(0);
     if (gid >= ghost_count) return;
@@ -569,7 +569,7 @@ KERNEL void refine_f2c(
     const float tau_f,
     const float trt_lambda,
     const float fc_x, const float fc_y, const float fc_z,
-    const float ff_x, const float ff_y, const float ff_z@CUM_ARGS@@G_F2C_ARGS@)
+    const float ff_x, const float ff_y, const float ff_z@LES_ARGS@@CUM_ARGS@@G_F2C_ARGS@)
 {
     const uint cov_nx = (uint)(HI_X - LO_X);
     const uint cov_ny = (uint)(HI_Y - LO_Y);
@@ -781,6 +781,7 @@ KERNEL void refine_f2c(
     splice_line(src, "@CUM_C2F_TRACE@", trace("tau2_f / (2.0f * tau2_c)"));
     splice_line(src, "@CUM_F2C_TRACE@", trace("(2.0f * tau2_c) / tau2_f"));
     splice_inline(src, "@CUM_TERM@", sp.cumulant ? " + cum_iso * W[k] * (float)(CX[k] * CX[k] + CY[k] * CY[k] + CZ[k] * CZ[k] - 1)" : "");
+    splice_inline(src, "@LES_ARGS@", sp.les_mode == LesMode::smagorinsky ? ",\n    const float les_cs2" : "");
     splice_inline(src, "@CUM_ARGS@", sp.cumulant ? ",\n    const float tau2_c, const float tau2_f" : "");
 
     splice_inline(src, "@MW_SNAP_ARGS@", sp.moving_wall ? ",\n    const GLOBAL u_c_t* restrict u_c" : "");
@@ -907,6 +908,7 @@ void set_relaxation_args(backend::Kernel& k, const CouplerSpec& spec) {
     k.set("ff_x", static_cast<float>(spec.force_f[0]));
     k.set("ff_y", static_cast<float>(spec.force_f[1]));
     k.set("ff_z", static_cast<float>(spec.force_f[2]));
+    if (spec.les_mode == LesMode::smagorinsky) k.set("les_cs2", static_cast<float>(spec.les_cs * spec.les_cs));
     if (spec.cumulant) {
         k.set("tau2_c", static_cast<float>(spec.tau2_c));
         k.set("tau2_f", static_cast<float>(spec.tau2_f));
@@ -1133,6 +1135,9 @@ RefinementCoupler::RefinementCoupler(backend::Device& dev, CouplerSpec spec) : s
           {"ff_y", A::f32},
           {"ff_z", A::f32}}},
     };
+    if (spec_.les_mode == LesMode::smagorinsky) {
+        for (const std::size_t s : {std::size_t{1}, std::size_t{2}}) sigs[s].args.push_back({"les_cs2", A::f32});
+    }
     if (spec_.cumulant) {
         for (const std::size_t s : {std::size_t{1}, std::size_t{2}}) sigs[s].args.insert(sigs[s].args.end(), {{"tau2_c", A::f32}, {"tau2_f", A::f32}});
     }
@@ -1172,6 +1177,10 @@ void RefinementCoupler::set_taus_T(double tauT_c, double tauT_f) {
 
 void RefinementCoupler::set_trt_lambda(double lambda) {
     spec_.trt_lambda = lambda;
+}
+
+void RefinementCoupler::set_les_cs(double les_cs) {
+    spec_.les_cs = les_cs;
 }
 
 backend::Event RefinementCoupler::snap_coarse(

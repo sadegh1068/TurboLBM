@@ -520,3 +520,68 @@ def test_patch_over_the_edges_of_moving_walls_keeps_the_mass(walls, order):
     before = mass()
     sim.run(300)
     assert abs(mass() / before - 1.0) < 1e-6
+
+
+def _smagorinsky_run(lattice, collision, patches, constant, at_rest=False, checkpoint=None):
+    shape = (28, 24) if lattice == "D2Q9" else (16, 16, 14)
+    sim = lb.Simulation(shape=shape, lattice=lattice, collision=collision, devices=_dev())
+    sim.add(lb.Subgrid("smagorinsky", constant))
+    if at_rest:
+        sim.add(lb.BodyForce((0.0, 0.0, 0.0)))
+        sim.boundary("y-", lb.Wall())
+        sim.boundary("y+", lb.Wall())
+    else:
+        sim.init("u", "0.08*sin(2*pi*y/Ny), 0.05*sin(2*pi*x/Nx)" + ("" if lattice == "D2Q9" else ", 0.04*sin(2*pi*x/Nx)"))
+    for lo, hi, parent in patches:
+        sim.add_refinement(lo, hi, parent=parent)
+    if checkpoint is not None:
+        sim.checkpoint(checkpoint, every=1000)
+    return sim
+
+def _all_fields(sim):
+    return [np.array(sim.field(name, patch=i)) for i in range(len(sim.patches)) for name in ("rho", "u")]
+
+_SMAGORINSKY_CASES = [
+    ("D2Q9", lb.TRT(viscosity=0.002), [((6, 4), (22, 20), 0), ((8, 8), (24, 24), 1)]),
+    ("D3Q19", lb.Regularised(viscosity=0.002, sigma=0.9), [((3, 3, 3), (8, 12, 10), 0), ((8, 3, 3), (13, 12, 10), 0)]),
+]
+
+@pytest.mark.parametrize("lattice,collision,patches", _SMAGORINSKY_CASES)
+def test_les_cs_set_at_step_0_equals_a_run_built_with_it(lattice, collision, patches):
+    built = _smagorinsky_run(lattice, collision, patches, 0.25)
+    changed = _smagorinsky_run(lattice, collision, patches, 0.05)
+    changed.finalize()
+    changed.set_parameter("les_cs", 0.25)
+    for sim in (built, changed):
+        sim.run(6)
+    for a, b in zip(_all_fields(built), _all_fields(changed)):
+        np.testing.assert_array_equal(a, b)
+
+def test_les_cs_set_before_a_checkpoint_holds_after_the_restart(tmp_path):
+    lattice, collision, patches = _SMAGORINSKY_CASES[0]
+    built = _smagorinsky_run(lattice, collision, patches, 0.25)
+    changed = _smagorinsky_run(lattice, collision, patches, 0.05, checkpoint=str(tmp_path / "ck"))
+    changed.finalize()
+    changed.set_parameter("les_cs", 0.25)
+    changed.run(6)
+    changed.write_checkpoint()
+    restarted = lb.Simulation.restart(str(tmp_path / "ck"))
+    built.run(12)
+    restarted.run(6)
+    for a, b in zip(_all_fields(built), _all_fields(restarted)):
+        np.testing.assert_array_equal(a, b)
+
+def test_les_cs_set_during_a_run_reaches_the_patch_exchange():
+    lattice, collision, patches = _SMAGORINSKY_CASES[0]
+    built = _smagorinsky_run(lattice, collision, patches, 0.25, at_rest=True)
+    changed = _smagorinsky_run(lattice, collision, patches, 0.05, at_rest=True)
+    for sim in (built, changed):
+        sim.run(7)
+    for a, b in zip(_all_fields(built), _all_fields(changed)):
+        np.testing.assert_array_equal(a, b)
+    changed.set_parameter("les_cs", 0.25)
+    for sim in (built, changed):
+        sim.set_parameter("body_force", (1e-3, 0.0, 0.0))
+        sim.run(60)
+    for a, b in zip(_all_fields(built), _all_fields(changed)):
+        np.testing.assert_array_equal(a, b)
