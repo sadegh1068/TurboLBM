@@ -7,6 +7,10 @@ file(GLOB TURBOLBM_PY_EXT_SRC CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/_ext
 nanobind_add_module(_turbolbm NB_STATIC ${TURBOLBM_PY_EXT_SRC})
 target_link_libraries(_turbolbm PRIVATE turbolbm_sim)
 target_compile_definitions(_turbolbm PRIVATE TURBOLBM_VERSION_STRING="${PROJECT_VERSION}")
+if(MSVC AND CMAKE_MSVC_RUNTIME_LIBRARY STREQUAL "MultiThreaded")
+  # Use the same C runtime (ucrtbase.dll) as Python. With a copy of its own, the module does not see a Ctrl+C that Python handles.
+  target_link_options(_turbolbm PRIVATE /NODEFAULTLIB:libucrt.lib /DEFAULTLIB:ucrt.lib)
+endif()
 
 if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
   foreach(tgt _turbolbm nanobind-static)
@@ -52,7 +56,7 @@ file(GENERATE OUTPUT ${TURBOLBM_PY_PKG_DIR}/_paths.py CONTENT
 dll_dirs = [${TURBOLBM_PY_DLL_DIRS}]
 ")
 
-if(WIN32)
+if(WIN32 AND NOT VCPKG_TARGET_TRIPLET MATCHES "static")
   add_custom_command(TARGET _turbolbm POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:_turbolbm> $<TARGET_FILE_DIR:_turbolbm>
     COMMAND_EXPAND_LISTS)

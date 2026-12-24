@@ -11,6 +11,7 @@
 #include "turbolbm/turbolbm.hpp"
 #include "sim/api/support.hpp"
 #include "sim/case/case.hpp"
+#include "sim/core/run/version.hpp"
 
 namespace {
 
@@ -32,6 +33,7 @@ std::string usage_text() {
                     "  --device D      auto, cpu, gpu or <platform>:<device> (not with --restart: a restart uses the device stored in the checkpoint)\n"
                     "  --restart PATH  continue from the checkpoint at PATH; everything but the steps comes from the checkpoint. Without a case file --steps is required.\n"
                     "  --allow-changed-case  continue although the case file differs from the one of the checkpoint (a warning; the stored declaration continues)\n"
+                    "  --version       print the version\n"
                     "exit codes: 0 completed, 1 case or configuration error, 2 usage error, 3 stopped (STOP file or interrupt; a checkpoint was written), 4 numerical failure\n");
 }
 
@@ -78,6 +80,9 @@ int run_main(const std::vector<fs::path>& args) {
             restart = *v;
         } else if (a == "--help" || a == "-h") {
             put(stdout, usage_text());
+            return kDone;
+        } else if (a == "--version") {
+            put(stdout, std::string("turbolbm-run ") + turbolbm::sim::run::kCodeVersion + "\n");
             return kDone;
         } else if (a == "--allow-changed-case") {
             allow_changed = true;

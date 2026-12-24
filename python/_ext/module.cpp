@@ -186,6 +186,7 @@ nb::object diagnostic_values(turbolbm::Simulation& s, const std::string& name) {
 NB_MODULE(_turbolbm, m) {
     m.def("_schema_keys", []() { return turbolbm::sim::cases::schema_keys(); });
     m.attr("graphics") = TURBOLBM_GRAPHICS != 0;
+    m.attr("__version__") = TURBOLBM_VERSION_STRING;
     m.def("_build_info", []() { return std::string("turbolbm ") + TURBOLBM_VERSION_STRING + " (" + turbolbm::sim::layer_name() + ")"; });
 
     g_configuration = nb::exception<ConfigurationTag>(m, "ConfigurationError", PyExc_RuntimeError).ptr();

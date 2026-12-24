@@ -24,6 +24,7 @@ def _find_modules_dir():
     return None
 
 from . import _api  # noqa: E402
+from ._turbolbm import __version__  # noqa: E402
 _api._DEFAULT_MODULES_DIR = _find_modules_dir()
 
 from ._api import (  # noqa: E402

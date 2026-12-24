@@ -41,6 +41,16 @@
       }
     },
     {
+      "name": "package",
+      "inherits": "release",
+      "binaryDir": "${sourceDir}/build/package",
+      "cacheVariables": {
+        "VCPKG_TARGET_TRIPLET": "x64-windows-static",
+        "VCPKG_INSTALL_OPTIONS": "--x-buildtrees-root=${sourceDir}/build/vcpkg/b;--x-packages-root=${sourceDir}/build/vcpkg/p",
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded"
+      }
+    },
+    {
       "name": "clang",
       "inherits": "base",
       "binaryDir": "${sourceDir}/build/clang",
@@ -99,6 +109,7 @@
   "buildPresets": [
     { "name": "dev", "configurePreset": "dev" },
     { "name": "release", "configurePreset": "release" },
+    { "name": "package", "configurePreset": "package" },
     { "name": "clang", "configurePreset": "clang" },
     { "name": "nographics", "configurePreset": "nographics" },
     { "name": "linux-gcc", "configurePreset": "linux-gcc" },
