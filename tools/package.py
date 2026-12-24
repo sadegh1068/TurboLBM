@@ -146,7 +146,7 @@ def main():
     write_zip(DIST / f"{top}.zip", {f"{top}/{name}": data for name, data in files.items()})
 
     info = f"turbolbm-{v}.dist-info"
-    files = {f"turbolbm/{p.name}": p.read_bytes() for p in (ROOT / "python" / "turbolbm" / "__init__.py", ROOT / "python" / "turbolbm" / "_api.py", pyd)}
+    files = {f"turbolbm/{p.name}": p.read_bytes() for p in (ROOT / "python" / "turbolbm" / "__init__.py", ROOT / "python" / "turbolbm" / "_api.py", ROOT / "python" / "turbolbm" / "py.typed", pyd)}
     files |= {f"turbolbm/{name}": data for name, data in modules().items()}
     files |= {f"{info}/licenses/LICENSE": license_text, f"{info}/licenses/THIRD_PARTY_LICENSES.txt": third_party_licenses(True).encode(),
               f"{info}/METADATA": METADATA.format(version=v, url=URL).encode(), f"{info}/WHEEL": WHEEL.encode()}
