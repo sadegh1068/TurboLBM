@@ -495,6 +495,29 @@ The late column height is sensitive to rounding. In four more runs with the visc
 | n^2 = 2: column height H where it differs most | 0.2508 | 0.22 | +13.99 % | Martin and Moyce 1952 (experiment) |
 <!-- end -->
 
+### Moving drops with surface tension
+
+The free-surface model gives small, slow drops a wrong speed. Without a force, a drop must keep its speed. With surface tension it usually slows down and can stop in free flight; sometimes it gets faster. With `sigma=0` the speed is exact.
+
+Compute one of these numbers before the run (rho: density of the liquid, R: drop radius, u: speed, sigma: surface tension, g: gravity, all in consistent units):
+
+| Drop | Number | Smallest usable value | Error of the speed after a distance of 4 R |
+|---|---|---|---|
+| starts with speed u | We = rho u^2 R / sigma | 5, or half of R in cells if that is larger | up to 10 % |
+| falls from rest | Bo = rho g R^2 / sigma | the same | up to 3 % |
+
+For a drop with a starting speed, the error grows with the distance. A drop that falls from rest is up to 7 % too slow at first, and the error shrinks as it gets faster. A drop that moves obliquely to the grid also drifts sideways, by up to 4 % of its speed. Well below the smallest value the speed is useless: at We = 0.2 the drops stopped.
+
+**A finer grid does not help.** It usually makes the error larger.
+
+**Viscosity:** for a drop with a starting speed, keep Re = u R / nu below about 50. In our tests at We = 5 to 14, drops above Re = 100 lost their round shape, and from about 450 the runs stopped with an error.
+
+**Example: a water drop of 2 mm diameter** (R = 1 mm, sigma = 0.072 N/m). If it falls from rest, Bo = 0.14, so the free-surface model can't be used. If it starts with 1 m/s, We = 14, which is enough with up to 28 cells per radius. But Re = 1000 is far too high. Use the phase-field model in both cases.
+
+**What to use instead:** `PhaseField` (in 3D only with D3Q19), which also computes the gas around the drop. We tested a drop that moves together with the gas, density ratio 1000, `xi=4`. The water drop at 1 m/s (R = 24 cells) kept its speed within 0.4 % over 4 R. At We = 0.05 to 0.3 the error was up to about 10 %, and the drop stayed round. For this, keep `sigma` at or below 0.02 in lattice units and `mobility` between 0.02 and 0.05. A larger `sigma` gave errors up to 32 % or stopped the run.
+
+Tested with the free surface: single drops in flight, R = 6 to 40 cells, 0.005 to 0.1 cells per step, D3Q19 and D3Q27. Impact, spreading and rebound were not tested.
+
 ## 17. Grid refinement
 
 <img src="images/validation/cylinder_refined.webp" width="720" alt="Animation: vortex street on nested refined patches with the grid drawn on top">

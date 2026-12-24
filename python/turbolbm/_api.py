@@ -229,6 +229,8 @@ class FreeSurface:
     """Free-surface model, for modules=[...] or sim.add.
 
     sigma, mark_epsilon and velocity_clamp are the initial values of the run parameters of the same names. curvature=True adds the module free_surface.curvature (field `curvature`). init_repair is "demote" (default) or "promote".
+
+    Surface tension on moving drops has a limit: a small, slow drop gets a wrong speed and can stop in free flight, also on a fine grid. Use sigma > 0 for drops only if We = rho u^2 R / sigma (from rest: Bo = rho g R^2 / sigma) is at least 5 and at least half the drop radius R in cells, and, for a drop with a starting speed, u R / nu is below about 50. Otherwise use PhaseField. Numbers and an example: docs/VALIDATION.md, "Moving drops with surface tension".
     """
 
     def __init__(self, sigma=0.0, mark_epsilon=0.01, velocity_clamp=0.57735027, curvature=False, init_repair="demote"):
