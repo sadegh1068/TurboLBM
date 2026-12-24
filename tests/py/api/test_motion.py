@@ -281,3 +281,54 @@ def test_callable_exception_propagates_and_rows_survive(lb, device):
     rows = np.asarray(diag.values())
     assert rows.shape[0] >= 4, f"only {rows.shape[0]} force rows survived"
     assert rows[:, 0].max() <= 29
+
+SPLITS = {
+    "x": ((24, 10, 10), (2, 1, 1), (17.0, 5.0, 5.0), (0.08, 0.0, 0.0)),
+    "y": ((10, 24, 10), (1, 2, 1), (5.0, 17.0, 5.0), (0.0, 0.08, 0.0)),
+    "z": ((10, 10, 24), (1, 1, 2), (5.0, 5.0, 17.0), (0.0, 0.0, 0.08)),
+}
+MOVE_STEP = 8
+
+def box_in_second_block(lb, device, split, blocks, out=None, **kw):
+    shape, _, c, v = SPLITS[split]
+    sim = lb.Simulation(shape=shape, lattice="D3Q19", collision=lb.TRT(viscosity=0.1), storage="f32", devices=device, blocks=blocks, **kw)
+    m = lb.Motion(position=([0.0, 100.0], [(0.0, 0.0, 0.0), tuple(100.0 * x for x in v)]), point=c)
+    sim.geometry.add(lb.Box([x - 1.6 for x in c], [x + 1.6 for x in c]), kind="moving_wall", motion=m)
+    if out is not None:
+        sim.output.add(lb.Fields(str(out), fields=["rho", "u"], every=MOVE_STEP))
+    return sim
+
+@pytest.mark.parametrize("output", [True, False])
+@pytest.mark.parametrize("split", ["x", "y", "z"])
+def test_fields_at_the_step_of_a_move_do_not_depend_on_the_blocks(lb, device, tmp_path, split, output):
+    one = box_in_second_block(lb, device, split, (1, 1, 1), tmp_path / "one" if output else None)
+    several = box_in_second_block(lb, device, split, SPLITS[split][1], tmp_path / "several" if output else None)
+    masks = {}
+    for steps in (MOVE_STEP - 1, 1, 1):
+        one.run(steps)
+        several.run(steps)
+        a, b = state(one), state(several)
+        masks[one.time] = a[2]
+        for x, y, what in zip(a, b, ("rho", "u", "body mask")):
+            n = int(np.count_nonzero(x != y))
+            assert n == 0, f"step {one.time}: {n} values of {what} differ between one block and {SPLITS[split][1]}"
+        assert one.fields["u"].valid_time == several.fields["u"].valid_time == one.time
+    assert not np.array_equal(masks[MOVE_STEP - 1], masks[MOVE_STEP]), "precondition: the body moved at the step of the output"
+
+@pytest.mark.parametrize("blocks", [(1, 1, 1), (2, 1, 1)])
+def test_strict_read_at_the_step_of_a_move_is_refused(lb, device, tmp_path, blocks):
+    sim = box_in_second_block(lb, device, "x", blocks, tmp_path / "f", policy="strict")
+    sim.run(MOVE_STEP)
+    for name in ("rho", "u"):
+        with pytest.raises(ValueError, match="strict read"):
+            sim.fields[name].host()
+
+@pytest.mark.parametrize("blocks", [(1, 1, 1), (2, 1, 1)])
+def test_checkpoint_at_the_step_of_a_move_restarts_on_other_blocks(lb, device, tmp_path, blocks):
+    sim = box_in_second_block(lb, device, "x", blocks, tmp_path / "f")
+    sim.checkpoint(str(tmp_path / "ck"), 10 ** 6)
+    sim.run(MOVE_STEP)
+    sim.write_checkpoint()
+    r = lb.Simulation.restart(tmp_path / "ck", blocks=(1, 2, 1))
+    for x, y, what in zip(state(sim), state(r), ("rho", "u", "body mask")):
+        assert np.array_equal(x, y), f"{what} differs after the restart"

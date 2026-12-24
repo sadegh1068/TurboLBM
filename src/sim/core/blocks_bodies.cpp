@@ -251,7 +251,10 @@ void BlockGroup::move_body(PreparedGroupMove&& prepared) {
             return ds[static_cast<std::size_t>(std::lower_bound(ls.begin(), ls.end(), loc) - ls.begin())];
         });
         for (std::uint32_t b = 0; b < m.drivers.size(); ++b) {
-            if (d.local_cells[b].empty()) continue;
+            if (d.local_cells[b].empty()) {
+                m.drivers[b]->invalidate_derived();
+                continue;
+            }
             std::vector<float> local_rho;
             for (std::size_t e = 0; e < d.local_cells[b].size(); ++e) {
                 const std::size_t i = d.global_index[b][e];

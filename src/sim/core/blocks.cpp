@@ -398,6 +398,7 @@ void BlockGroup::change_cells(std::span<const std::byte> celltype_global, std::s
             m.drivers[b]->change_cells(local, per_block[b]);
         }
         if (m.split) m.full_ddf_exchange();
+        if (m.split) invalidate_derived();
     } catch (const std::exception& e) {
         m.failure = e.what();
         throw;
