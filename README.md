@@ -14,7 +14,7 @@ All 17 cases next to the published data, on YouTube: [part 1](https://youtu.be/Q
 
 - TurboLBM is for low-speed flow, where the Mach number is small. It can't compute shocks or supersonic flow.
 - It is developed and tested on Windows with NVIDIA GPUs (GeForce RTX 5050 and Quadro RTX 4000). GPUs of other vendors have not been tested yet.
-- Linux support is experimental. GitHub builds and tests every change on Linux, but only on a CPU. It has not been tested on a Linux PC with a GPU yet, and the graphics component is not available on Linux.
+- Linux support is experimental. GitHub builds and tests every change on Linux, but only on a CPU. It was also tested on Ubuntu 24.04 with an NVIDIA L4 GPU. The graphics component is not available on Linux.
 - The project is young, and the Python API may still change.
 
 ## Features
