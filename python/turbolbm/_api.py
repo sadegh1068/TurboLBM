@@ -1464,7 +1464,10 @@ class Simulation:
         self._do(lambda c: c.set_parameter(str(name), v))
 
     def forces(self, body):
-        """Force and torque on a force body now: dict(force=array(3), torque=array(3), links=int, step=int)."""
+        """Force and torque on a force body now: dict(force=array(3), torque=array(3), links=int, step=int).
+
+        In a refined run the whole surface of the body must lie on one grid (one refined patch, or the part without patches), at least one parent cell away from the edge of every patch; otherwise a ConfigurationError says which patch is in the way. Two or more parent cells give a more accurate force.
+        """
         _check_owner(self, body)
         f = self._do(lambda c: c.forces(_cpp_body(body)))
         return {"force": np.array(f.force, dtype=np.float64), "torque": np.array(f.torque, dtype=np.float64), "links": int(f.links), "step": int(f.step)}

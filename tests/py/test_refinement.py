@@ -585,3 +585,68 @@ def test_les_cs_set_during_a_run_reaches_the_patch_exchange():
         sim.run(60)
     for a, b in zip(_all_fields(built), _all_fields(changed)):
         np.testing.assert_array_equal(a, b)
+
+def _square_in_periodic_box(patches, lo=8.6, checkpoint=None):
+    sim = lb.Simulation(shape=(24, 24), lattice="D2Q9", collision=lb.TRT(viscosity=1 / 6), devices=_dev())
+    body = sim.geometry.add(lb.Box((lo, lo), (14.4, 14.4)), force=True)
+    sim.add(lb.BodyForce((2e-6, 0.0, 0.0)))
+    for lo, hi, parent in patches:
+        sim.add_refinement(lo, hi, parent=parent)
+    if checkpoint is not None:
+        sim.checkpoint(checkpoint, every=100000)
+    return sim, body, 2e-6 * (24 * 24 - 6 * 6)
+
+@pytest.mark.parametrize("patches,links", [
+    ([((8, 8), (16, 16), 0)], 140),
+    ([((8, 6), (18, 22), 0), ((15, 4), (18, 28), 1)], 140),
+    ([((6, 6), (18, 18), 0), ((4, 4), (20, 20), 1)], 284),
+    ([((4, 16), (20, 22), 0)], 68),
+], ids=["inside a patch", "beside the inner patch", "inside the inner patch", "beside a patch"])
+def test_force_in_a_refined_run_balances_the_body_force(patches, links):
+    sim, body, exact = _square_in_periodic_box(patches)
+    sim.run(2000)
+    f = sim.forces(body)
+    assert f["links"] == links
+    assert abs(f["force"][0] / exact - 1.0) < 0.01
+    assert abs(f["force"][1] / exact) < 0.001
+
+@pytest.mark.parametrize("patches,lo,reason", [
+    ([((4, 4), (12, 20), 0)], 8.6, "partly in the unrefined part and partly in refined patch 1"),
+    ([((4, 4), (12, 20), 0), ((12, 4), (20, 20), 0)], 8.6, "partly in refined patch 1 and partly in refined patch 2"),
+    ([((4, 4), (20, 20), 0), ((4, 4), (16, 28), 1)], 8.6, "partly in refined patch 1 and partly in refined patch 2"),
+    ([((8, 8), (18, 18), 0)], 8.1, "less than one parent cell away from the edge of refined patch 1"),
+], ids=["half in a patch", "two patches", "half in the inner patch", "too close to the edge"])
+def test_force_of_a_body_across_the_edge_of_a_patch_is_refused(patches, lo, reason):
+    sim, body, _ = _square_in_periodic_box(patches, lo)
+    with pytest.raises(lb.ConfigurationError, match="IO-13: .*" + reason):
+        sim.forces(body)
+
+def test_force_on_a_floor_body_in_a_patch_needs_a_wall_on_the_face_below():
+    def floor_force(faces):
+        sim = lb.Simulation(shape=(16, 20), lattice="D2Q9", collision=lb.TRT(viscosity=1 / 6), devices=_dev())
+        body = sim.geometry.add(lb.Box((-0.4, -0.4), (15.4, 3.4)), force=True)
+        sim.add(lb.BodyForce((2e-6, 0.0, 0.0)))
+        for face in faces:
+            sim.boundary(face, lb.Wall())
+        sim.add_refinement((0, 0), (16, 10))
+        sim.run(3000 if len(faces) == 2 else 1)
+        return sim.forces(body)["force"][0]
+
+    assert abs(floor_force(("y-", "y+")) / (2e-6 * 16 * 15 / 2) - 1.0) < 0.01
+    with pytest.raises(lb.ConfigurationError, match=r"declare a body that covers an outer face of the box with boundary\(\)"):
+        floor_force(("y+",))
+
+def test_force_after_a_restart_with_a_patch(tmp_path):
+    for name, patches in (("inside", [((6, 6), (18, 18), 0)]), ("across", [((4, 4), (12, 20), 0)])):
+        sim, body, _ = _square_in_periodic_box(patches, checkpoint=str(tmp_path / name))
+        sim.run(20)
+        sim.write_checkpoint()
+        again = lb.Simulation.restart(str(tmp_path / name))
+        if name == "across":
+            with pytest.raises(lb.ConfigurationError, match="partly in refined patch 1"):
+                again.forces(lb.Body(1))
+            continue
+        want, got = sim.forces(body), again.forces(lb.Body(1))
+        assert want["links"] == got["links"] and want["links"] > 0
+        np.testing.assert_array_equal(want["force"], got["force"])
+        np.testing.assert_array_equal(want["torque"], got["torque"])
