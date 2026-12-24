@@ -8,6 +8,8 @@
 #include "obc_2_rig.hpp"
 #include "sim/io/checkpoint/checkpoint.hpp"
 
+TEST_SUITE_BEGIN("open boundaries on the CPU runtime" * doctest::skip(turbolbm_test::no_cpu()));
+
 using namespace turbolbm_obc2;
 
 namespace {
@@ -155,3 +157,5 @@ TEST_CASE("checkpoint round trip, odd step: a checkpoint after 101 steps restart
         }
     }
 }
+
+TEST_SUITE_END();

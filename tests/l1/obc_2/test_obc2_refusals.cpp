@@ -9,6 +9,8 @@
 
 #include "jet_box.hpp"
 
+TEST_SUITE_BEGIN("open boundaries on the CPU runtime" * doctest::skip(turbolbm_test::no_cpu()));
+
 using namespace turbolbm_obc2;
 
 namespace {
@@ -102,3 +104,5 @@ TEST_CASE("positive control: the plates and the inlet column of the jet-like box
         CHECK_MESSAGE(!r.thrown, storage << ": refused: " << r.message);
     }
 }
+
+TEST_SUITE_END();

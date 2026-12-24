@@ -9,6 +9,8 @@
 
 #include "obc_2_rig.hpp"
 
+TEST_SUITE_BEGIN("open boundaries on the CPU runtime" * doctest::skip(turbolbm_test::no_cpu()));
+
 using namespace turbolbm_obc2;
 
 namespace {
@@ -299,3 +301,5 @@ TEST_CASE("stability at a three-face corner under outflow: u_n = 0.1 on x+, y+, 
     MESSAGE("corner x+/y+/z+: largest |rho - 1| " << rho_dev << ", largest |u| " << speed << " (initial |u| 0.173); first sample out of bounds: step " << first_bad);
     CHECK_MESSAGE(first_bad < 0, "the three-face corner left the bounds |rho - 1| < 0.05, |u| < 0.25 (or became non-finite) at step " << first_bad);
 }
+
+TEST_SUITE_END();

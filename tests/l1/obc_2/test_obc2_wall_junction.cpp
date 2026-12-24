@@ -6,6 +6,8 @@
 
 #include "obc_2_rig.hpp"
 
+TEST_SUITE_BEGIN("open boundaries on the CPU runtime" * doctest::skip(turbolbm_test::no_cpu()));
+
 using namespace turbolbm_obc2;
 
 namespace {
@@ -61,3 +63,5 @@ TEST_CASE("OPEN wall junction, row B: inlet (0.05, 0, 0), tau = 0.8, 5000 steps 
     CHECK_MESSAGE(rmin > 0.9, "min rho = " << rmin);
     CHECK_MESSAGE(rmax < 1.1, "max rho = " << rmax);
 }
+
+TEST_SUITE_END();

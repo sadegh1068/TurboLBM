@@ -107,7 +107,7 @@ TEST_CASE("a Thermal with alpha and tau, a wrong kernel and an unknown module ki
     CHECK_MESSAGE(has(k.message, "IO-29"), k.message);
 }
 
-TEST_CASE("turbolbm-run on a thermal case: the output holds T, the hot wall is at its temperature and warms the fluid next to it") {
+TEST_CASE("turbolbm-run on a thermal case: the output holds T, the hot wall is at its temperature and warms the fluid next to it" * doctest::skip(turbolbm_test::no_cpu())) {
     const fs::path d = turbolbm_api::out_dir("m410_run_thermal");
     write_text(d / "case.toml", read_text(data_dir() / "m4_10_thermal_run.toml"));
     const Child r = run_runner({(d / "case.toml").wstring()}, d, d / "log");
@@ -136,7 +136,7 @@ TEST_CASE("turbolbm-run on a thermal case: the output holds T, the hot wall is a
     CHECK_MESSAGE(has(rb.err, "line "), rb.err);
 }
 
-TEST_CASE("turbolbm-run on a particle case: particles of [[particles]] are created in order and advect with the flow (read back from the checkpoint)") {
+TEST_CASE("turbolbm-run on a particle case: particles of [[particles]] are created in order and advect with the flow (read back from the checkpoint)" * doctest::skip(turbolbm_test::no_cpu())) {
     const fs::path d = turbolbm_api::out_dir("m410_run_particles");
     write_text(d / "case.toml", read_text(data_dir() / "m4_10_particles_run.toml"));
     const Child r = run_runner({(d / "case.toml").wstring()}, d, d / "log");
@@ -221,7 +221,7 @@ TEST_CASE("each module kind accepts its own keys only: a key of another kind is 
     CHECK_MESSAGE(refused >= 4 * 5, "only " << refused << " foreign keys were tried");
 }
 
-TEST_CASE("turbolbm-run with [[output]] kind = ParticlesOutput writes the files of the API declaration") {
+TEST_CASE("turbolbm-run with [[output]] kind = ParticlesOutput writes the files of the API declaration" * doctest::skip(turbolbm_test::no_cpu())) {
     const fs::path d = turbolbm_api::out_dir("m410_run_pout");
     write_text(d / "case.toml", read_text(data_dir() / "m4_10_particles_out.toml"));
     const Child r = run_runner({(d / "case.toml").wstring()}, d, d / "log");

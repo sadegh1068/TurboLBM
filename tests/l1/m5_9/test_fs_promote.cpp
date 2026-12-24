@@ -142,7 +142,7 @@ TEST_CASE("init_repair accepts demote and promote and refuses anything else") {
     }
 }
 
-TEST_CASE("the case-file key init_repair selects the repair") {
+TEST_CASE("the case-file key init_repair selects the repair" * doctest::skip(turbolbm_test::no_cpu())) {
     std::string text = oc::replace_all(oc::replace_all(oc::read_text(oc::data_dir() / "m5_9_drop_on_wall.toml"), "\r", ""), "@MODULES@", (fs::path(TURBOLBM_SOURCE_DIR) / "modules").generic_string());
     const std::string drop = "min(max(0.5 - (sqrt((x-3.5)**2 + (y-3.5)**2 + (z-1.5)**2) - 2.6), 0), 1)";
     REQUIRE(has(text, drop));

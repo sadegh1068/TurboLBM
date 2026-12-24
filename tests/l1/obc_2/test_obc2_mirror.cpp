@@ -7,6 +7,8 @@
 
 #include "obc_2_rig.hpp"
 
+TEST_SUITE_BEGIN("open boundaries on the CPU runtime" * doctest::skip(turbolbm_test::no_cpu()));
+
 using namespace turbolbm_obc2;
 
 namespace {
@@ -88,3 +90,5 @@ TEST_CASE("mirror symmetry, negative control: a different sigma on y+ breaks the
     CHECK_MESSAGE(r.err[1] > 1e-4, "the y mirror error is only " << r.err[1]);
     CHECK_MESSAGE(r.err[0] <= 1e-5, "the x mirror maps y+ to itself and stays a symmetry of the box with one different sigma on y+: " << r.err[0]);
 }
+
+TEST_SUITE_END();

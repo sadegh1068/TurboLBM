@@ -13,6 +13,8 @@
 #include "model/modules/manifest.hpp"
 #include "model/modules/registry.hpp"
 
+TEST_SUITE_BEGIN("open boundaries on the CPU runtime" * doctest::skip(turbolbm_test::no_cpu()));
+
 using namespace turbolbm_obc2;
 
 namespace {
@@ -232,3 +234,5 @@ TEST_CASE("pass lines are derived from the pass declarations: every declared dom
     ol::Simulation sim1 = make(jet_box("f32"));
     CHECK_FALSE(txt_has(line_of(sim1.describe(), "open_target"), "P.omega"));
 }
+
+TEST_SUITE_END();

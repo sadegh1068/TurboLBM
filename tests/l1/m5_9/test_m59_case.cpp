@@ -118,7 +118,7 @@ TEST_CASE("H8 every free-surface key: accepted, misspelt and mistyped keys refus
         }
 }
 
-TEST_CASE("H8 value refusals name the key path") {
+TEST_CASE("H8 value refusals name the key path" * doctest::skip(turbolbm_test::no_cpu())) {
     const fs::path d = scratch("m59_case_values");
     const std::string base = oc::join_lines(oc::split_lines(keys_text()));
     const auto edit = [&](const std::string& from, const std::string& to) {
@@ -152,7 +152,7 @@ TEST_CASE("H8 value refusals name the key path") {
     }
 }
 
-TEST_CASE("H8 case file equals the C++ API") {
+TEST_CASE("H8 case file equals the C++ API" * doctest::skip(turbolbm_test::no_cpu())) {
     const fs::path d = scratch("m59_case_vs_api");
     oc::write_text(d / "case.toml", keys_text());
     auto l = cs::load_case(d / "case.toml");
@@ -173,7 +173,7 @@ TEST_CASE("H8 case file equals the C++ API") {
     CHECK(mc.n_i == ma.n_i);
 }
 
-TEST_CASE("H8 turbolbm-run on the drop-on-wall case writes readable output") {
+TEST_CASE("H8 turbolbm-run on the drop-on-wall case writes readable output" * doctest::skip(turbolbm_test::no_cpu())) {
     const fs::path d = scratch("m59_case_run");
     std::string text = oc::read_text(oc::data_dir() / "m5_9_drop_on_wall.toml");
     text = oc::replace_all(text, "\r", "");

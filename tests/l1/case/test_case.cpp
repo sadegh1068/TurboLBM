@@ -49,7 +49,7 @@ struct ApiCase {
 
 }
 
-TEST_CASE("case equals API (cavity32)") {
+TEST_CASE("case equals API (cavity32)" * doctest::skip(turbolbm_test::no_cpu())) {
     const fs::path d = out_dir("arch26_cavity32");
     fs::copy_file(data_dir() / "cavity32.toml", d / "cavity32.toml");
     auto loaded = cs::load_case(d / "cavity32.toml");
@@ -75,7 +75,7 @@ TEST_CASE("case equals API (cavity32)") {
     CHECK_FALSE(same_bytes(a, other.field_host("u").bytes));
 }
 
-TEST_CASE("case equals API") {
+TEST_CASE("case equals API" * doctest::skip(turbolbm_test::no_cpu())) {
     const fs::path d = out_dir("arch26_case_equals_api");
     fs::create_directories(d / "A");
     fs::copy_file(data_dir() / "case_vs_api.toml", d / "A" / "case.toml");
@@ -469,7 +469,7 @@ TEST_CASE("long values are cut") {
     CHECK(typed.message.size() < 1000);
 }
 
-TEST_CASE("si on a geometry entry converts its velocity") {
+TEST_CASE("si on a geometry entry converts its velocity" * doctest::skip(turbolbm_test::no_cpu())) {
     const fs::path d = out_dir("arch26_si_velocity");
     const auto text = [&](bool si, const char* velocity) {
         return std::string("[simulation]\nshape = [12, 10, 8]\nlattice = \"D3Q19\"\ndevices = \"cpu\"\nsteps = 10\n[simulation.collision]\nkind = \"TRT\"\nviscosity = 0.1\n"
@@ -490,7 +490,7 @@ TEST_CASE("si on a geometry entry converts its velocity") {
     const std::vector<float> f = turbolbm_api::floats(lat);
     CHECK(std::any_of(f.begin(), f.end(), [](float x) { return x != 0.0f; }));
 }
-TEST_CASE("case with a mesh equals API") {
+TEST_CASE("case with a mesh equals API" * doctest::skip(turbolbm_test::no_cpu())) {
     const fs::path d = out_dir("io4_case_mesh");
     write_body(d / "A");
     write_text(d / "A" / "case.toml",

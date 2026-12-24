@@ -205,7 +205,7 @@ TEST_CASE("open passes: every field bit-identical to the build before the launch
     }
 }
 
-TEST_CASE("negative control: the outflow box with sigma 0.3 instead of 0.25 on x+ gives other digests than the reference") {
+TEST_CASE("negative control: the outflow box with sigma 0.3 instead of 0.25 on x+ gives other digests than the reference" * doctest::skip(turbolbm_test::no_cpu())) {
     std::vector<Case> all = cases();
     Case c = all[1];
     c.box.faces[1].second = open_face(0.3, 41.0);

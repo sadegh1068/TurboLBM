@@ -31,7 +31,7 @@ bool same(const std::vector<float>& a, const std::vector<float>& b) { return !a.
 
 }
 
-TEST_CASE("runner") {
+TEST_CASE("runner" * doctest::skip(turbolbm_test::no_cpu())) {
     const fs::path d = out_dir("io24_runner");
 
     write_text(d / "ref" / "case.toml", cavity_text());
@@ -83,7 +83,7 @@ TEST_CASE("runner") {
     CHECK(same(u_of(d / "short" / "out", 100), ref100));
 }
 
-TEST_CASE("runner errors and usage") {
+TEST_CASE("runner errors and usage" * doctest::skip(turbolbm_test::no_cpu())) {
     const fs::path d = out_dir("arch26_runner_errors");
     const fs::path folder = d / fs::path(L"\uD55C\uAE00");
 
@@ -126,7 +126,7 @@ TEST_CASE("runner errors and usage") {
     }
 }
 
-TEST_CASE("runner records the case file") {
+TEST_CASE("runner records the case file" * doctest::skip(turbolbm_test::no_cpu())) {
     const fs::path d = out_dir("io25_runner");
     write_text(d / "case.toml", cavity_text());
     const Child r = run_runner({(d / "case.toml").wstring(), L"--steps", L"100"}, d, d / "log");
@@ -137,7 +137,7 @@ TEST_CASE("runner records the case file") {
     CHECK(fs::exists(d / "out" / "case" / "case.toml"));
 }
 
-TEST_CASE("runner numerical failure, usage text, long values") {
+TEST_CASE("runner numerical failure, usage text, long values" * doctest::skip(turbolbm_test::no_cpu())) {
     const fs::path d = out_dir("arch26_runner_exit4");
     write_text(d / "blowup.toml",
                "[simulation]\nshape = [8, 8]\nlattice = \"D2Q9\"\ndevices = \"cpu\"\nsteps = 1000\n[simulation.collision]\nkind = \"TRT\"\nviscosity = 0.1\n[[init]]\nfield = \"u\"\nexpression = \"0.9, 0\"\n");
@@ -159,7 +159,7 @@ TEST_CASE("runner numerical failure, usage text, long values") {
     CHECK(has(l.err, "simulation.lattice"));
 }
 
-TEST_CASE("restart and a changed case file") {
+TEST_CASE("restart and a changed case file" * doctest::skip(turbolbm_test::no_cpu())) {
     const fs::path d = out_dir("io24_changed_case");
     const auto stopped = [&](const char* sub) {
         write_text(d / sub / "case.toml", cavity_text());

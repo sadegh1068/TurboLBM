@@ -56,7 +56,7 @@ The test labels:
 
 Device tests run on the first usable GPU, or on the OpenCL CPU runtime if there is none. To choose another device, set `TURBOLBM_TEST_DEVICE` to part of its name (for example `RTX`) or to `cpu` for the C++ tests, and `TURBOLBM_DEVICE` to `gpu` or `cpu` for the Python tests.
 
-The tests are slow on the first run, because every test program compiles its own kernels. A few tests outside the quick check need a CPU OpenCL driver even if you have a GPU.
+The tests are slow on the first run, because every test program compiles its own kernels. Some tests outside the quick check need a CPU OpenCL driver even if you have a GPU. Without one they are skipped.
 
 ## Where things are
 

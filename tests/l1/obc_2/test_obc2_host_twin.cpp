@@ -7,6 +7,8 @@
 
 #include "obc_2_rig.hpp"
 
+TEST_SUITE_BEGIN("open boundaries on the CPU runtime" * doctest::skip(turbolbm_test::no_cpu()));
+
 using namespace turbolbm_obc2;
 
 namespace {
@@ -163,3 +165,5 @@ TEST_CASE("device against host twin: targets and rebuilt populations of every fa
         }
     }
 }
+
+TEST_SUITE_END();

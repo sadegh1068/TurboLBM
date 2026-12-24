@@ -9,6 +9,8 @@
 
 #include "obc_2_rig.hpp"
 
+TEST_SUITE_BEGIN("open boundaries on the CPU runtime" * doctest::skip(turbolbm_test::no_cpu()));
+
 using namespace turbolbm_obc2;
 
 namespace {
@@ -92,3 +94,5 @@ TEST_CASE("OPEN plane wave reflection (3D): the reflection of a normal wave is b
         if (row.limit_u > 0.0) CHECK_MESSAGE(R_u < row.limit_u, "R_u = " << R_u << " (limit " << row.limit_u << ")");
     }
 }
+
+TEST_SUITE_END();

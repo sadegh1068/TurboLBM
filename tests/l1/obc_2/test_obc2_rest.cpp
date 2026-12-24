@@ -4,6 +4,8 @@
 
 #include "obc_2_rig.hpp"
 
+TEST_SUITE_BEGIN("open boundaries on the CPU runtime" * doctest::skip(turbolbm_test::no_cpu()));
+
 using namespace turbolbm_obc2;
 
 namespace {
@@ -63,3 +65,5 @@ TEST_CASE("rest state on the device, negative control: rho = 1 + 1e-3 in one cel
         CHECK_MESSAGE(nonzero_slots(raw) > 100u, "only " << nonzero_slots(raw) << " slots differ from zero after the pulse");
     }
 }
+
+TEST_SUITE_END();

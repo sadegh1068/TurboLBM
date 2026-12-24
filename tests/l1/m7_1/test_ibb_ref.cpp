@@ -185,7 +185,7 @@ TEST_CASE("refusals with mesh refinement") {
     }
 }
 
-TEST_CASE("D3Q19 interpolated sphere on the CPU runtime") {
+TEST_CASE("D3Q19 interpolated sphere on the CPU runtime" * doctest::skip(turbolbm_test::no_cpu())) {
     ol::Options o = opts({192, 64, 64}, "D3Q19", 0.04);
     o.devices = turbolbm_test::test_devices(true);
     ol::Simulation sim(o);

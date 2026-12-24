@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdlib>
+#include <exception>
 #include <string>
 #include <vector>
 
@@ -36,6 +37,25 @@ inline std::string resolve_devices(const std::string& wanted, const std::vector<
 
 inline std::string test_devices(bool cpu_required = false) {
     return resolve_devices(wanted_test_device(), turbolbm::backend::enumerate(), cpu_required);
+}
+
+inline bool lacks_cpu(const std::string& wanted, const std::vector<turbolbm::backend::DeviceInfo>& all) {
+    if (wanted == "cpu") return false;
+    for (const turbolbm::backend::DeviceInfo& d : all)
+        if (d.is_cpu) return false;
+    return true;
+}
+
+// For doctest::skip on tests that need the CPU runtime. It runs before main(), so it must not throw.
+inline bool no_cpu() {
+    static const bool none = [] {
+        try {
+            return lacks_cpu(wanted_test_device(), turbolbm::backend::enumerate());
+        } catch (const std::exception&) {
+            return false;
+        }
+    }();
+    return none;
 }
 
 }

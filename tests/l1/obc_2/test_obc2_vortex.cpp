@@ -9,6 +9,8 @@
 
 #include "obc_2_rig.hpp"
 
+TEST_SUITE_BEGIN("open boundaries on the CPU runtime" * doctest::skip(turbolbm_test::no_cpu()));
+
 using namespace turbolbm_obc2;
 
 namespace {
@@ -68,3 +70,5 @@ TEST_CASE("OPEN vortex leaving through the face: the error against the 3 times l
     CHECK_MESSAGE(e_max <= 0.30, "max error " << e_max << " u0");
     CHECK_MESSAGE(e_end <= 0.03, "error at t = 1100: " << e_end << " u0");
 }
+
+TEST_SUITE_END();

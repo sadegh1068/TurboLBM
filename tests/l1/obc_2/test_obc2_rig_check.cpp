@@ -6,6 +6,8 @@
 
 #include "obc_2_rig.hpp"
 
+TEST_SUITE_BEGIN("open boundaries on the CPU runtime" * doctest::skip(turbolbm_test::no_cpu()));
+
 using namespace turbolbm_obc2;
 
 TEST_CASE("rig: moments of the decoded incoming view equal the fields the device writes (periodic box, no open face)") {
@@ -40,3 +42,5 @@ TEST_CASE("rig: moments of the decoded incoming view equal the fields the device
         CHECK(nonzero_slots(raw) > 0u);
     }
 }
+
+TEST_SUITE_END();

@@ -229,7 +229,7 @@ TEST_CASE("health stop") {
     }
 }
 
-TEST_CASE("manifest from the API") {
+TEST_CASE("manifest from the API" * doctest::skip(turbolbm_test::no_cpu())) {
     const fs::path d = out_dir("io25_manifest_from_the_api");
     const std::array<std::uint32_t, 3> S{10, 8, 6};
     const fs::path out = d / "out", ck = d / "ck";

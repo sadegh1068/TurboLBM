@@ -9,6 +9,8 @@
 
 #include "jet_box.hpp"
 
+TEST_SUITE_BEGIN("open boundaries on the CPU runtime" * doctest::skip(turbolbm_test::no_cpu()));
+
 using namespace turbolbm_obc2;
 
 TEST_CASE("OPEN jet-like box with backflow: 12000 steps stay bounded, the inflow branch is exercised on y- and y+, the mass drifts by less than 1 %") {
@@ -94,3 +96,5 @@ TEST_CASE("OPEN jet-like box with backflow: 12000 steps stay bounded, the inflow
         CHECK_MESSAGE(std::fabs(m_end / m0 - 1.0) < 1e-2, "mass drift " << (m_end / m0 - 1.0));
     }
 }
+
+TEST_SUITE_END();

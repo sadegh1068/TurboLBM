@@ -16,7 +16,7 @@ using turbolbm::test::hex;
 
 }
 
-TEST_CASE("Smagorinsky with open faces unchanged: program text and step sequence of the test 9 configuration are byte for byte as before the package (f32, f16s)") {
+TEST_CASE("Smagorinsky with open faces unchanged: program text and step sequence of the test 9 configuration are byte for byte as before the package (f32, f16s)" * doctest::skip(turbolbm_test::no_cpu())) {
     const std::uint64_t kProgram[2] = {0xb7b34a22e73035acull, 0xa3b3fc2499637ccaull};
     const std::uint64_t kSequence[2] = {0xc704dcd9c7b0b656ull, 0xbe93a6149f5f4e35ull};
     const char* storage[2] = {"f32", "f16s"};

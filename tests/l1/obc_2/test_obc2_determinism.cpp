@@ -6,6 +6,8 @@
 
 #include "obc_2_rig.hpp"
 
+TEST_SUITE_BEGIN("open boundaries on the CPU runtime" * doctest::skip(turbolbm_test::no_cpu()));
+
 using namespace turbolbm_obc2;
 
 namespace {
@@ -98,3 +100,5 @@ TEST_CASE("reference variant: streaming.two_array gives bit-identical incoming v
         CHECK_MESSAGE(views_diff(va, vb) > 0u, "with an equilibrium face instead of the open face the views are still bit-identical: the comparison cannot fail");
     }
 }
+
+TEST_SUITE_END();

@@ -74,6 +74,14 @@ TEST_CASE("the value cpu selects the CPU runtime") {
     CHECK(turbolbm_test::test_devices() == "cpu");
 }
 
+TEST_CASE("tests that need the CPU runtime are skipped without one, unless the variable asks for it") {
+    const std::vector<DeviceInfo> gpus(kAll.begin() + 1, kAll.end());
+    CHECK_FALSE(turbolbm_test::lacks_cpu("", kAll));
+    CHECK(turbolbm_test::lacks_cpu("", gpus));
+    CHECK(turbolbm_test::lacks_cpu("RTX 5050", gpus));
+    CHECK_FALSE(turbolbm_test::lacks_cpu("cpu", gpus));
+}
+
 TEST_CASE("a test that requires the CPU runtime stays on it whatever the variable names") {
     CHECK(turbolbm_test::resolve_devices("RTX 5050", kAll, true) == "cpu");
     CHECK(turbolbm_test::resolve_devices("NOSUCHDEVICE", kAll, true) == "cpu");
