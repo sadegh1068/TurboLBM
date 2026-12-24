@@ -149,8 +149,16 @@ std::shared_ptr<backend::Device> open_device(const std::string& spec_in) {
     }
     if (spec == "cpu" || spec == "gpu") {
         const bool want_cpu = spec == "cpu";
-        for (const backend::DeviceInfo& d : all)
-            if (d.is_cpu == want_cpu) return open_cached(d);
+        std::string why;
+        for (const backend::DeviceInfo& d : all) {
+            if (d.is_cpu != want_cpu) continue;
+            try {
+                return open_cached(d);
+            } catch (const Error& e) {
+                why += std::string(why.empty() ? "" : "; ") + d.name + ": " + e.what();
+            }
+        }
+        if (!why.empty()) throw Error(ErrorKind::Device, "ARCH-49: no " + spec + " device could be opened (" + why + ")");
         throw Error(ErrorKind::InvalidArgument, "ARCH-49: no " + spec + " device among the " + std::to_string(all.size()) + " enumerated");
     }
     const std::size_t colon = spec.find(':');
