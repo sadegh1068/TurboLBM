@@ -262,7 +262,7 @@ Finest grid of every case. A difference without a sign is an rms difference alon
 
 </details>
 
-[docs/VALIDATION.md](docs/VALIDATION.md) has an animation, the figures, all differences and the sources for each case, and discusses the largest differences. To check a case on your own machine (this needs matplotlib and Python 3.13, so `py -3.13` on Windows):
+[docs/VALIDATION.md](docs/VALIDATION.md) has an animation, the figures, all differences and the sources for each case, and discusses the largest differences. To check a case on your own machine (this needs matplotlib, SciPy and Python 3.13, so `py -3.13` on Windows):
 
 ```bash
 python benchmarks/validation/validate.py cavity2d

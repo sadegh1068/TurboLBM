@@ -7,7 +7,7 @@ How to read the tables: "Difference" is (TurboLBM - reference) / reference. A ro
 **Check a case yourself.** One command runs a small version of a case, compares it with the published data, draws the comparison and says PASS or FAIL. PASS means that no difference from the reference has moved by more than a small tolerance since the stored run; it does not mean that the small run agrees with the paper as well as the results below.
 
 ```powershell
-pip install matplotlib
+pip install matplotlib scipy
 python benchmarks/validation/validate.py              # list of the cases with their run times
 python benchmarks/validation/validate.py cavity2d     # table, plot, PASS or FAIL
 python benchmarks/validation/validate.py all
