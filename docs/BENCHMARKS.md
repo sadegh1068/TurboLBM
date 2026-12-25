@@ -6,7 +6,13 @@ Everything here was measured on an NVIDIA Quadro RTX 4000 (8 GB, driver 621.14) 
 
 ## Speed
 
-TRT collision in a periodic box, median of 5 timed runs, in MLUPS (million lattice cell updates per second):
+TRT collision in a periodic box, median of 5 timed runs, in MLUPS (million lattice cell updates per second). Three GPUs with 256^3 cells:
+
+![Speed of three GPUs with 256^3 cells](images/speed_gpus.png)
+
+With both storage formats, the speed grows with the memory bandwidth of the card, which is 320 GB/s for the RTX 5050, 416 GB/s for the Quadro RTX 4000 and 1597 GB/s for the RTX PRO 6000.
+
+More grids on the Quadro RTX 4000:
 
 | Lattice, grid | `f32` | `f16s` | `f16c` |
 |---|---|---|---|
@@ -14,7 +20,7 @@ TRT collision in a periodic box, median of 5 timed runs, in MLUPS (million latti
 | D3Q19, 256^3 | 2394 | 4562 | 1913 |
 | D3Q27, 256^3 | 1620 | 3387 | 1294 |
 
-The three columns are storage formats of the populations:
+`f32`, `f16s` and `f16c` are storage formats of the populations:
 
 - `f32`: 32-bit numbers. These three runs move 84 to 88 % of the peak memory bandwidth of the card.
 - `f16s`: 16-bit numbers that the GPU converts itself. Over all grids it is 1.4 to 2.1 times as fast as `f32`.
@@ -22,7 +28,7 @@ The three columns are storage formats of the populations:
 
 The GPU ran at reduced clocks (thermal limit) during the measurement.
 
-![Throughput](images/speed.png)
+![Speed of the Quadro RTX 4000 on different grids](images/speed.png)
 
 The same benchmark on an NVIDIA GeForce RTX 5050 (desktop, 8 GB, driver 617.14), 256^3 cells:
 
@@ -82,6 +88,8 @@ python benchmarks/sphere.py --device gpu
 python benchmarks/plot.py
 python benchmarks/plot_fields.py
 ```
+
+`plot.py` reads every `speed*.csv` in `benchmarks/results`, so a file with the results of another GPU adds that GPU to the first chart.
 
 The RTX 5050 table comes from:
 

@@ -3,7 +3,7 @@
 Usage:
     python benchmarks/plot.py [--results benchmarks/results] [--out docs/images]
 
-Reads speed.csv, cavity_*.csv, tgv2d.csv, duct*.csv and abc3d.csv and writes speed.png, cavity_ghia.png, convergence.png and duct_profile.png.
+Reads speed*.csv, cavity_*.csv, tgv2d.csv, duct*.csv and abc3d.csv and writes speed_gpus.png (one speed*.csv per GPU), speed.png, cavity_ghia.png, convergence.png and duct_profile.png.
 """
 import argparse
 import sys
@@ -74,6 +74,33 @@ def plot_speed(res, out):
     ax.grid(axis="y", alpha=0.3)
     fig.suptitle(f"Throughput, periodic box ({device_line(df)})", fontsize=12)
     save(fig, out / "speed.png")
+
+def plot_speed_gpus(res, out, n=256):
+    df = pd.concat([pd.read_csv(f) for f in sorted(res.glob("speed*.csv"))])
+    df = df[(df["nx"] == n) & (df["nz"] == n) & (df["collision"] == "trt") & (df["status"] == "ok")].drop_duplicates(["device", "lattice", "storage"])
+    gpus = list(df[(df["lattice"] == "D3Q19") & (df["storage"] == "f32")].sort_values("mlups_median")["device"])
+    if len(gpus) < 2:
+        print("skipped plot_speed_gpus: it needs the results of two or more GPUs")
+        return
+    names = [g.replace("NVIDIA ", "").replace("GeForce ", "").replace(" Blackwell Server Edition", "\nServer Edition") for g in gpus]
+    fig, axes = plt.subplots(1, 2, figsize=(10, 0.8 * len(gpus) + 1.6), sharex=True, sharey=True, constrained_layout=True)
+    h = 0.36
+    for ax, lattice in zip(axes, ("D3Q19", "D3Q27")):
+        for k, st in enumerate(("f32", "f16s")):
+            d = df[(df["lattice"] == lattice) & (df["storage"] == st)].set_index("device")["mlups_median"].reindex(gpus)
+            bars = ax.barh(np.arange(len(gpus)) + (k - 0.5) * h, d, h, color=STORAGE_COLOURS[st], edgecolor="white", linewidth=1.5, label=st)
+            ax.bar_label(bars, labels=["" if np.isnan(v) else str(int(v + 0.5)) for v in d], padding=3, fontsize=9)
+        ax.set_yticks(range(len(gpus)), names)
+        ax.set_title(f"{lattice}, {n}$^3$ cells")
+        ax.set_xlabel("MLUPS")
+        ax.grid(axis="x", alpha=0.3)
+        ax.set_axisbelow(True)
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[0].invert_yaxis()
+    axes[0].locator_params(axis="x", nbins=5)
+    axes[0].set_xlim(0, df[df["storage"] != "f16c"]["mlups_median"].max() * 1.12)
+    axes[1].legend(title="storage", loc="upper right", framealpha=0.9)
+    save(fig, out / "speed_gpus.png")
 
 def plot_cavity(res, out):
     s = pd.read_csv(res / "cavity_summary.csv")
@@ -153,7 +180,7 @@ def main():
     args = ap.parse_args()
     res, out = Path(args.results), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    for name, fn in (("speed.csv", plot_speed), ("cavity_summary.csv", plot_cavity), ("tgv2d.csv", plot_convergence), ("duct_profiles.csv", plot_duct)):
+    for name, fn in (("speed.csv", plot_speed), ("speed.csv", plot_speed_gpus), ("cavity_summary.csv", plot_cavity), ("tgv2d.csv", plot_convergence), ("duct_profiles.csv", plot_duct)):
         if (res / name).exists():
             fn(res, out)
         else:
