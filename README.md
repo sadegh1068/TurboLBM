@@ -104,6 +104,8 @@ It prints about -0.215. Ghia et al. (1982) published -0.211.
 
 `devices="auto"` uses the first GPU, or the CPU if there is none. `"gpu"`, `"cpu"` or `"<platform>:<device>"` choose one. If you built TurboLBM yourself, first [tell Python where the package is](docs/BUILD.md#use-your-build).
 
+For your own flow, read the [user guide](docs/GUIDE.md): how to choose the cells, the speed and the viscosity, work in real units, save fields and restart a run.
+
 ### With a case file
 
 The program `turbolbm-run` needs no Python. This is the same case as `cavity.toml`, which is also in the zip file. It writes the density and velocity every 5000 steps:

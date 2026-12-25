@@ -116,7 +116,7 @@ GitHub builds every pull request on Ubuntu 24.04 with GCC 14 and Python 3.13. It
 | `benchmarks` | speed and accuracy benchmark scripts and their results |
 | `examples` | short scripts for new users |
 | `tools` | set-up script for Windows, package builder, plot scripts of the tests |
-| `docs` | build instructions, validation and benchmark pages with their figures |
+| `docs` | user guide, build instructions, validation and benchmark pages with their figures |
 
 ## Taking an issue
 
