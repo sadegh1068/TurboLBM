@@ -31,9 +31,10 @@ print(f"Nusselt number: {nusselt:.3f}, published: 2.661")
 
 x, y = (np.arange(2 * W) + 0.5) / H, (np.arange(H) + 0.5) / H
 T, velocity = np.tile(T, (2, 1)), np.tile(velocity, (2, 1, 1))      # the flow is periodic: draw it twice
-fig, ax = plt.subplots(figsize=(8, 2.7), layout="constrained")
+fig, ax = plt.subplots(figsize=(6, 2), layout="constrained")
 image = ax.pcolormesh(x, y, T.T, cmap="inferno", vmin=-0.5, vmax=0.5, shading="gouraud", rasterized=True)
-ax.streamplot(x, y, velocity[..., 0].T, velocity[..., 1].T, color="white", linewidth=0.7, arrowsize=0.8, density=(2, 0.8))
-ax.set(aspect="equal", xlabel="x / H", ylabel="y / H", xlim=(x[0], x[-1]), ylim=(y[0], y[-1]))
-fig.colorbar(image, label="temperature", shrink=0.7, ticks=[-0.5, 0, 0.5])
-fig.savefig("rayleigh_benard.png", dpi=150)
+stream = np.cumsum(velocity[..., 0], axis=1)      # stream function: the flow follows its contour lines
+ax.contour(x, y, stream.T, stream.max() * np.linspace(-0.9, 0.9, 10), colors="white", linewidths=0.8, linestyles="solid")
+ax.set(aspect="equal", xlabel="x / H", ylabel="y / H", xlim=(0, 4), ylim=(0, 1), xticks=range(5), yticks=[0, 0.5, 1])
+fig.colorbar(image, label="temperature", shrink=0.9, ticks=[-0.5, 0, 0.5])
+fig.savefig("rayleigh_benard.png", dpi=200)

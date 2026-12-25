@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import turbolbm as lb
 
-a = 96                              # width and height of the water column, in cells
+a = 160                             # width and height of the water column, in cells
 u = 0.057                           # sqrt(gravity * a), in cells per step
 gravity = u**2 / a
 time_unit = a / u                   # sqrt(a / gravity), in steps
@@ -30,17 +30,17 @@ for n in range(161):
     water = np.asarray(sim.fields["fill_level"].host()).mean(axis=2)[1:-1, 1:-1]
     times.append(sim.time / time_unit)
     fronts.append((np.where(water[:, :4].max(axis=1) > 0.5)[0].max() + 1) / a)
-    if n % 40 == 0:
+    if n % 80 == 0:
         pictures.append(water)
 
 spread = np.interp(6, fronts, times) - np.interp(1.44, fronts, times)
 print(f"front from 1.44 to 6 column widths: {spread:.2f} sqrt(a/g), measured: 2.87 and 3.10")
 
-fig, axes = plt.subplots(len(pictures), 1, figsize=(8, 8.4), layout="constrained")
+fig, axes = plt.subplots(len(pictures), 1, figsize=(6, 3.6), layout="constrained")
 for n, (ax, water) in enumerate(zip(axes, pictures)):
     x, y = [(np.arange(size) + 0.5) / a for size in water.shape]
     ax.contourf(x, y, water.T, levels=[0.5, 2], colors=["#257de0"])
-    ax.set(xlim=(0, 7), ylim=(0, 1.2), aspect="equal", xticks=[] if n < 4 else range(8), yticks=[0, 1])
-    ax.text(6.9, 1.05, f"t = {n} sqrt(a/g)", ha="right", va="top")
+    ax.set(xlim=(0, 7), ylim=(0, 1.15), aspect="equal", ylabel="y / a", xticks=range(8) if n == 2 else [], yticks=[0, 1])
+    ax.text(6.9, 1.05, f"t = {2 * n} sqrt(a/g)", ha="right", va="top")
 axes[-1].set_xlabel("x / a")
-fig.savefig("dam_break.png", dpi=150)
+fig.savefig("dam_break.png", dpi=200)

@@ -1,6 +1,7 @@
 """Rising bubble: a light bubble rises in a heavier liquid and flattens (two-phase model, density ratio 10).
 
 Prints the height of the bubble at t = 3 and draws its outline and the speed of the flow in rising_bubble.png.
+Lengths, times and speeds are in the units of the benchmark.
 Benchmark of S. Hysing et al., Int. J. Numer. Methods Fluids 60, 1259 (2009), case 1; three codes give 1.080 to 1.082.
 """
 import matplotlib.pyplot as plt
@@ -27,19 +28,20 @@ steps = round(8 * 2 * N * np.sqrt(3) / 64)
 for level in np.cumsum(ramp) / ramp.sum():
     sim.set_parameter("gravity", (0, -gravity * level, 0))
     sim.run(steps)
-start = 0.5 * steps * 63            # effective start, in steps
+start = 0.5 * steps * 63            # effective start, in steps; gravity is half on, so the bubble already moves slowly
 
 x, y = (np.arange(N) + 0.5) / N, (np.arange(2 * N) + 0.5) / N
-fig, axes = plt.subplots(1, 4, figsize=(8, 4.3), layout="constrained", sharey=True)
+fig, axes = plt.subplots(1, 4, figsize=(6, 3.2), layout="constrained", sharey=True)
 for t, ax in enumerate(axes):
     sim.run(max(0, round(start + t / dt) - sim.time))
     phi = np.asarray(sim.fields["phi"].host(), dtype=float)[:, 1:-1, 0]
     speed = np.linalg.norm(np.asarray(sim.fields["u"].host())[:, 1:-1, 0], axis=-1) / dt / N
-    image = ax.pcolormesh(x, y, speed.T, cmap="Blues", vmin=0, vmax=0.4, rasterized=True)
+    image = ax.pcolormesh(x, y, speed.T, cmap="Blues", vmin=0, vmax=0.55, rasterized=True)
     ax.contour(x, y, phi.T, levels=[0.5], colors="#d95f0e", linewidths=2)
-    ax.set(title=f"t = {t}", aspect="equal", xticks=[0, 1], yticks=[0, 1, 2])
-fig.colorbar(image, ax=axes, label="speed", shrink=0.75)
-fig.savefig("rising_bubble.png", dpi=150)
+    ax.set(title=f"t = {t}", aspect="equal", xlabel="x", xticks=[0, 1], yticks=[0, 1, 2])
+axes[0].set_ylabel("y")
+fig.colorbar(image, ax=axes, label="speed", shrink=0.8, ticks=[0, 0.25, 0.5])
+fig.savefig("rising_bubble.png", dpi=200)
 
 gas = np.clip(1.5 - 2 * phi, 0, 1)
 print(f"height of the bubble at t = 3: {(gas * y).sum() / gas.sum():.3f}, published: 1.080 to 1.082")

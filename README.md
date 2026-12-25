@@ -129,15 +129,15 @@ In the unpacked zip folder:
 
 ## Examples
 
-Each script is one page long, runs in less than two minutes on a Quadro RTX 4000, draws a picture and prints one number next to its published value. The package does not contain them: open a script, choose "Download raw file" and run it like `cavity.py`. They need matplotlib: `py -3.13 -m pip install matplotlib`.
+Each script is one page long, draws a picture and prints one number next to its published value. The runs took 2 to 8 seconds on an RTX PRO 6000; smaller GPUs need longer. The package does not contain them: open a script, choose "Download raw file" and run it like `cavity.py`. They need matplotlib: `py -3.13 -m pip install matplotlib`.
 
-| [Dam break](examples/dam_break.py) | [Rayleigh-Benard convection](examples/rayleigh_benard.py) |
+| [Dam break](examples/dam_break.py) | [Rising bubble](examples/rising_bubble.py) |
 |---|---|
-| <img src="docs/images/examples/dam_break.png" width="440" alt="Water column at five times while it collapses and spreads over the floor"> | <img src="docs/images/examples/rayleigh_benard.png" width="440" alt="Temperature and streamlines of convection rolls between a hot floor and a cold ceiling"> |
-| free surface, turbulence model | thermal model |
-| **[Rising bubble](examples/rising_bubble.py)** | **[Sphere on a refined grid](examples/sphere_refined.py)** |
-| <img src="docs/images/examples/rising_bubble.png" width="440" alt="Outline of a rising bubble at four times"> | <img src="docs/images/examples/sphere_refined.png" width="440" alt="Speed and streamlines behind a sphere, with the edges of two refined patches"> |
-| two-phase model | 3D, curved wall, two refined patches |
+| <img src="docs/images/examples/dam_break.png" width="440" alt="Water column at three times while it collapses and spreads over the floor"> | <img src="docs/images/examples/rising_bubble.png" width="440" alt="Outline of a rising bubble at four times"> |
+| free surface, turbulence model | two-phase model |
+| **[Rayleigh-Benard convection](examples/rayleigh_benard.py)** | **[Sphere on a refined grid](examples/sphere_refined.py)** |
+| <img src="docs/images/examples/rayleigh_benard.png" width="440" alt="Temperature and flow lines of convection rolls between a hot floor and a cold ceiling"> | <img src="docs/images/examples/sphere_refined.png" width="440" alt="Speed behind a sphere, dashed edges of two refined patches, and streamlines in the inner one"> |
+| thermal model | 3D, curved wall, two refined patches |
 
 On Windows, [`live_window_demo.py`](examples/live_window_demo.py) shows the 3D flow past a sphere in a live window.
 
