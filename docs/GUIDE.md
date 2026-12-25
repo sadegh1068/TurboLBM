@@ -145,12 +145,12 @@ drag 0.686 mN per metre, coefficient 1.37
 one pair of vortices every 5.96 s, Strouhal number 0.168
 ```
 
-The published values are 1.33 and 0.164. This run takes about 4 seconds on an RTX 5050, and about a minute on a desktop processor.
+The published values are 1.33 and 0.164. The whole script, with section 4, takes about 10 seconds on an RTX 5050 and about 1.5 minutes on a desktop processor.
 
 - **Before you start the script again,** delete the folders `output` and `checkpoints`, or use other names. TurboLBM refuses to start if the folder already holds checkpoints of another run.
 - **For your own case,** change the four real values and `D`. The times (120 s, 60 s, 10 s and 20 s) belong to this flow: the water passes one diameter per second. Plot `lift` against `seconds` to see when your flow has settled. Here the sudden start sends pressure waves through the box, which disturb the forces for about 50 s. Below Re = 47 no vortices form, and the printed frequency means nothing.
 - `sim.warnings()` lists what TurboLBM finds doubtful in your set-up, and `sim.describe()` returns the memory per cell and other details. After either call, the set-up can't be changed, so keep them right before `sim.run`.
-- In 3D, the force in N is `rows[:, 1:4] * units.kg * units.m / units.s**2`.
+- In 3D, the force in N is `rows[:, 1:4] * units.kg * units.m / units.s**2`. For the drag coefficient, divide by the area that the flow meets, here `diameter * nz * units.m` for `nz` layers of cells, instead of `diameter`.
 
 ## 4. Save fields
 
@@ -217,7 +217,7 @@ It prints `continues at 140 s`. The first script ran to 150 s, and the newest ch
 
 If the numbers grow without limit, TurboLBM stops with a `NumericalError`. The usual reason is a high Reynolds number on too few cells. Look at Re / cells, which is the same as speed / viscosity in lattice units. In the example above it is 5.
 
-This table shows how far we could raise it for the cylinder, with 20 cells, a speed of 0.1 and a box of 30 x 16 diameters. We tried 10, 25, 50, 100 and 500, for 12000 steps each. The table gives the highest value that worked:
+This table shows how far we could raise it for the cylinder, with 20 cells, a speed of 0.1 and a box of 30 x 16 diameters. We tried 10, 25, 50, 100 and 500, for 12000 steps each. The table gives the highest value before the first failure. Some runs failed only near the end, so stay below these limits for long runs:
 
 | Collision model | Boundaries as above | `EquilibriumBoundary` on all four sides |
 |---|---|---|
