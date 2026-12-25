@@ -1,6 +1,6 @@
 # Benchmarks
 
-Speed and accuracy of TurboLBM on two GPUs. The scripts are in [benchmarks](../benchmarks), the data in [benchmarks/results](../benchmarks/results). The comparison with published data is on its own page, [VALIDATION.md](VALIDATION.md).
+Speed of TurboLBM on three GPUs and accuracy. The scripts are in [benchmarks](../benchmarks), the data in [benchmarks/results](../benchmarks/results). The comparison with published data is on its own page, [VALIDATION.md](VALIDATION.md).
 
 Everything here was measured on an NVIDIA Quadro RTX 4000 (8 GB, driver 621.14) unless the text names another GPU.
 
@@ -33,7 +33,19 @@ The same benchmark on an NVIDIA GeForce RTX 5050 (desktop, 8 GB, driver 617.14),
 | D3Q27 | f32 | 1325 | 286 GB/s | 89 % |
 | D3Q27 | f16s | 2604 | 281 GB/s | 88 % |
 
-Memory traffic counts one read and one write of every population per cell and step. The share is relative to the peak of the card, 320 GB/s (128-bit bus, 20 Gbit/s per pin). Other collision models, boundaries and free-surface flow change these numbers.
+On an NVIDIA RTX PRO 6000 Blackwell Server Edition (96 GB, driver 580.196.07, Ubuntu 24.04, rented from Google Cloud):
+
+| Lattice, grid | `f32` | `f16s` | `f16c` |
+|---|---|---|---|
+| D2Q9, 4096^2 | 20096 | 39216 | 30128 |
+| D3Q19, 256^3 | 9535 | 18767 | 18980 |
+| D3Q19, 512^3 | 9359 | 18813 | 18980 |
+| D3Q27, 256^3 | 6701 | 13265 | 13388 |
+| D3Q27, 512^3 | 6570 | 13259 | 13493 |
+
+The `f32` runs move 89 to 91 % of the peak of 1597 GB/s (512-bit bus, 25 Gbit/s per pin). The largest D3Q19 grids that we ran on this card are 960^3 cells with `f32` (9520 MLUPS, 80 GB) and 1152^3 cells with `f16s` (18987 MLUPS, 82 GB). Both were split into three parts with `blocks=(1, 1, 3)`.
+
+Memory traffic counts one read and one write of every population per cell and step. In the RTX 5050 table, the share is relative to the peak of that card, 320 GB/s (128-bit bus, 20 Gbit/s per pin). Other collision models, boundaries and free-surface flow change these numbers.
 
 ## Accuracy
 
@@ -75,4 +87,10 @@ The RTX 5050 table comes from:
 
 ```bash
 python benchmarks/speed.py --device gpu --lattices D3Q19,D3Q27 --sizes3d 256 --storages f32,f16s --no-extra --out benchmarks/results/speed_rtx5050.csv
+```
+
+The RTX PRO 6000 table comes from:
+
+```bash
+python benchmarks/speed.py --device gpu --sizes2d 4096 --sizes3d 256,512 --storages f32,f16s,f16c --no-extra --out benchmarks/results/speed_rtxpro6000.csv
 ```

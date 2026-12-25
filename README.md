@@ -152,8 +152,11 @@ Million lattice cell updates per second (MLUPS), with TRT collision in a periodi
 | Quadro RTX 4000 | D3Q19 | 256^3 | 2394 | 4562 |
 | Quadro RTX 4000 | D3Q27 | 256^3 | 1620 | 3387 |
 | Quadro RTX 4000 | D2Q9 | 4096^2 | 5102 | 9547 |
+| RTX PRO 6000 Server Edition | D3Q19 | 256^3 | 9535 | 18767 |
+| RTX PRO 6000 Server Edition | D3Q27 | 256^3 | 6701 | 13265 |
+| RTX PRO 6000 Server Edition | D2Q9 | 4096^2 | 20096 | 39216 |
 
-These `f32` runs use 84 to 89 % of the memory bandwidth of the card, which is the limit for this method. The 16-bit storage halves the memory for the populations and is about twice as fast. Boundaries, other collision models and free surfaces change these numbers. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has more grids, the third storage format and the commands to repeat the runs.
+These `f32` runs use 84 to 91 % of the memory bandwidth of the card, which is the limit for this method. The 16-bit storage halves the memory for the populations and is about twice as fast. Boundaries, other collision models and free surfaces change these numbers. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has more grids, the third storage format and the commands to repeat the runs.
 
 ## Accuracy
 
