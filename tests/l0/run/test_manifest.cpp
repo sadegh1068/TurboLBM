@@ -256,7 +256,7 @@ TEST_CASE("manifest keys of a running minimal manifest") {
     run::write_manifest(dir, m);
     const toml::table t = load(dir);
     CHECK(get<std::string>(t, "run", "code_version") == std::string(run::kCodeVersion));
-    CHECK(std::string(run::kCodeVersion) == "0.1.0");
+    CHECK(std::string(run::kCodeVersion) == "0.1.1");
     CHECK(get<std::string>(t, "run", "status") == "running");
     CHECK(get<std::int64_t>(t, "run", "last_step") == 0);
     CHECK_FALSE(has(t, "run", "ended_utc"));

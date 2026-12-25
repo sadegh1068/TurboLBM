@@ -16,7 +16,7 @@ All 17 cases next to the published data, on YouTube: [part 1](https://youtu.be/Q
 
 - TurboLBM is for low-speed flow, where the Mach number is small. It can't compute shocks or supersonic flow.
 - It is developed and tested on Windows with NVIDIA GPUs (GeForce RTX 5050 and Quadro RTX 4000). AMD GPUs have not been tested yet. TurboLBM checks each driver at the start and refuses one that compiles wrong code, such as that of an Intel UHD 770. `devices="auto"` then takes the next device, which can be the CPU.
-- Linux support is experimental. GitHub builds and tests every change on Linux, but only on a CPU. It was also tested on Ubuntu 24.04 with an NVIDIA L4 GPU. The graphics component is not available on Linux.
+- Linux support is experimental. GitHub builds and tests every change on Linux, but only on a CPU. It was also tested on Ubuntu 24.04 with two NVIDIA GPUs, an L4 and an RTX PRO 6000. The graphics component is not available on Linux.
 - The project is young, and the Python API may still change.
 - Some known problems give a wrong result without a message. Read the [list of known problems](https://github.com/sadegh1068/TurboLBM/releases) before you rely on a result.
 
@@ -40,12 +40,12 @@ You need 64-bit Windows and a current driver for your GPU (it must support OpenC
 **For Python 3.13:**
 
 ```powershell
-py -3.13 -m pip install https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.0/turbolbm-0.1.0-cp313-cp313-win_amd64.whl
+py -3.13 -m pip install https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.1/turbolbm-0.1.1-cp313-cp313-win_amd64.whl
 ```
 
-**Without Python:** download [turbolbm-0.1.0-windows-x64.zip](https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.0/turbolbm-0.1.0-windows-x64.zip) and unpack it. It contains the program `turbolbm-run`, which reads a case from a text file.
+**Without Python:** download [turbolbm-0.1.1-windows-x64.zip](https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.1/turbolbm-0.1.1-windows-x64.zip) and unpack it. It contains the program `turbolbm-run`, which reads a case from a text file.
 
-On Linux, you have to [build it from source](#linux-experimental).
+On Linux, follow [these steps](#linux-experimental).
 
 ## Quick start
 
@@ -199,13 +199,30 @@ python benchmarks/validation/validate.py cavity2d
 
 It draws the comparison and says PASS or FAIL. Without a GPU, add `--device cpu`.
 
+## Linux (experimental)
+
+You need a 64-bit Linux with glibc 2.28 or newer, Python 3.13 and the OpenCL driver of your GPU. The package was tested on Ubuntu 24.04. There, with an NVIDIA GPU, install Python and the driver with:
+
+```bash
+sudo add-apt-repository ppa:deadsnakes/ppa
+sudo apt update
+sudo apt install python3.13-venv
+sudo ubuntu-drivers install    # then restart the PC
+```
+
+Install TurboLBM in a Python environment:
+
+```bash
+python3.13 -m venv ~/turbolbm-venv
+source ~/turbolbm-venv/bin/activate
+python -m pip install https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.1/turbolbm-0.1.1-cp313-cp313-manylinux_2_28_x86_64.whl
+```
+
+Then run the [quick start](#in-python) with `python cavity.py`. Without a GPU, install [PoCL](docs/BUILD.md#linux-experimental), which runs OpenCL on the CPU. The package does not contain `turbolbm-run`, the program for case files; for that, build TurboLBM from source.
+
 ## Build from source
 
-You need this on Linux, or if you want to change the solver: [docs/BUILD.md](docs/BUILD.md) has the steps for [Windows](docs/BUILD.md#windows) and Linux.
-
-### Linux (experimental)
-
-You need GCC 13 or newer, CMake, Ninja, Python 3.13 and an OpenCL driver. [docs/BUILD.md](docs/BUILD.md#linux-experimental) lists the commands for Ubuntu 24.04 and explains how to run TurboLBM without a GPU.
+You need this if you want to change the solver, or to run case files on Linux. [docs/BUILD.md](docs/BUILD.md) has the steps for [Windows](docs/BUILD.md#windows) and [Linux](docs/BUILD.md#linux-experimental).
 
 ## Questions and contributions
 

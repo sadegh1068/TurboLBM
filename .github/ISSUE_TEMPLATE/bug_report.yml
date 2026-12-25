@@ -22,7 +22,7 @@ body:
     attributes:
       label: Version of TurboLBM
       description: The release, or the output of `git rev-parse --short HEAD` if you built it yourself. The [release page](https://github.com/sadegh1068/TurboLBM/releases) lists the known problems.
-      placeholder: "0.1.0"
+      placeholder: "0.1.1"
     validations:
       required: true
   - type: input
