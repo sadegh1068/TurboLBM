@@ -96,6 +96,11 @@
       }
     },
     {
+      "name": "package-linux",
+      "inherits": "linux-release",
+      "binaryDir": "${sourceDir}/build/package"
+    },
+    {
       "name": "linux-clang",
       "inherits": "linux-base",
       "binaryDir": "${sourceDir}/build/linux-clang",
@@ -114,6 +119,7 @@
     { "name": "nographics", "configurePreset": "nographics" },
     { "name": "linux-gcc", "configurePreset": "linux-gcc" },
     { "name": "linux-release", "configurePreset": "linux-release" },
+    { "name": "package-linux", "configurePreset": "package-linux" },
     { "name": "linux-clang", "configurePreset": "linux-clang" }
   ],
   "testPresets": [
