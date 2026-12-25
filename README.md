@@ -35,7 +35,7 @@ All 17 cases next to the published data, on YouTube: [part 1](https://youtu.be/Q
 
 ## Install
 
-There is a package for Python 3.13 on Windows and on Linux. The commands further down are written for Windows; on Linux, use `python` instead of `py -3.13`.
+The package is on [PyPI](https://pypi.org/project/turbolbm/) for Python 3.13 on 64-bit Windows and Linux. With another Python version, pip says "No matching distribution found". The commands further down are written for Windows; on Linux, use `python` instead of `py -3.13`.
 
 ### Windows
 
@@ -44,7 +44,7 @@ You need 64-bit Windows and a current driver for your GPU (it must support OpenC
 **For Python 3.13:**
 
 ```powershell
-py -3.13 -m pip install https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.1/turbolbm-0.1.1-cp313-cp313-win_amd64.whl
+py -3.13 -m pip install turbolbm
 ```
 
 **Without Python:** download [turbolbm-0.1.1-windows-x64.zip](https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.1/turbolbm-0.1.1-windows-x64.zip) and unpack it. It contains the program `turbolbm-run`, which reads a case from a text file.
@@ -65,10 +65,14 @@ Install TurboLBM in a Python environment:
 ```bash
 python3.13 -m venv ~/turbolbm-venv
 source ~/turbolbm-venv/bin/activate
-python -m pip install https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.1/turbolbm-0.1.1-cp313-cp313-manylinux_2_28_x86_64.whl
+python -m pip install turbolbm
 ```
 
 Without a GPU, install [PoCL](docs/BUILD.md#linux-experimental), which runs OpenCL on the CPU. The package does not contain `turbolbm-run`, the program for case files; for that, build TurboLBM from source.
+
+### Update
+
+To get a newer version later, use the same command with `--upgrade`: `py -3.13 -m pip install --upgrade turbolbm`.
 
 ## Quick start
 

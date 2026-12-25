@@ -11,7 +11,7 @@ body:
         **On Windows** you don't have to build anything. With [Python 3.13](https://www.python.org/downloads/), run these three lines in PowerShell:
 
         ```powershell
-        py -3.13 -m pip install https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.1/turbolbm-0.1.1-cp313-cp313-win_amd64.whl
+        py -3.13 -m pip install --upgrade turbolbm
         curl.exe -LO https://raw.githubusercontent.com/sadegh1068/TurboLBM/main/benchmarks/gpu_report.py
         py -3.13 gpu_report.py
         ```
@@ -20,7 +20,7 @@ body:
 
         ```bash
         python3.13 -m venv turbolbm-venv
-        turbolbm-venv/bin/python -m pip install https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.1/turbolbm-0.1.1-cp313-cp313-manylinux_2_28_x86_64.whl
+        turbolbm-venv/bin/python -m pip install --upgrade turbolbm
         curl -LO https://raw.githubusercontent.com/sadegh1068/TurboLBM/main/benchmarks/gpu_report.py
         turbolbm-venv/bin/python gpu_report.py
         ```
