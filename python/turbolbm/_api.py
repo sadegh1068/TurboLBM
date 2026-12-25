@@ -1363,6 +1363,10 @@ class Simulation:
         return fn(self._c)
 
     def add(self, module: Any) -> None:
+        """Add physics to the simulation, before the first run().
+
+        module: BodyForce(vector), Subgrid(model, constant), FreeSurface(...), PhaseField(...), Thermal(...), Particles(...), SyntheticTurbulence(...) or the name of a module.
+        """
         if isinstance(module, BodyForce):
             if module.vector is None:
                 raise TypeError("sim.add(BodyForce(body)) is a diagnostic: use sim.diagnostics.add; sim.add takes BodyForce(vector)")
@@ -1406,12 +1410,22 @@ class Simulation:
         self._rebuild()
 
     def boundary(self, face: str, condition: _Condition) -> None:
+        """Set the condition on one face of the box, before the first run().
+
+        face: "x-", "x+", "y-", "y+", "z-" or "z+". condition: Wall, MovingWall, VelocityInlet, EquilibriumBoundary, PressureOutlet, CharacteristicBoundary, RegularisedInlet, RegularisedOutlet, FreeSlip, Outflow or Periodic. In a refined run, declare plain walls after inlets and outlets.
+        """
         if not isinstance(condition, _Condition):
             raise TypeError("sim.boundary needs a condition: Wall, MovingWall, VelocityInlet, EquilibriumBoundary, PressureOutlet, CharacteristicBoundary, RegularisedInlet, RegularisedOutlet, FreeSlip, Outflow or Periodic")
         cc = condition._to_cpp()
         self._declare(lambda c: c.boundary(str(face), cc))
 
     def init(self, field: str, expression: str, si: bool = False, **constants: float) -> None:
+        """Set the initial values of a field with a formula, before the first run().
+
+        field: "rho", "u", "T" (with Thermal), "fill_level" (with FreeSurface) or "phi" (with PhaseField).
+        expression: for example "1 + 0.01*sin(2*pi*x/Nx)"; for "u" one formula per direction, separated by commas. x, y and z are the indices of the cell, starting at 0; Nx, Ny and Nz are the numbers of cells. It can use pi, e, + - * / ** (not ^), comparisons, where(condition, a, b), sqrt, exp, log, log10, abs, floor, ceil, min, max, pow, atan2 and the trigonometric and hyperbolic functions.
+        si: True for SI units (needs units). constants: further names in the formula, for example amplitude=0.01.
+        """
         consts = {k: float(v) for k, v in constants.items()}
         self._declare(lambda c: c.init(str(field), str(expression), consts, bool(si)))
 
@@ -1542,18 +1556,27 @@ class Simulation:
         return ParticleHandle(self, name)
 
     @property
-    def geometry(self) -> _Geometry: return _Geometry(self)
+    def geometry(self) -> _Geometry:
+        """Bodies in the flow: sim.geometry.add(shape, ...)."""
+        return _Geometry(self)
 
     @property
-    def diagnostics(self) -> _Diagnostics: return _Diagnostics(self)
+    def diagnostics(self) -> _Diagnostics:
+        """Time series: sim.diagnostics.add(lb.BodyForce(body, ...)) records the force on a body."""
+        return _Diagnostics(self)
 
     @property
-    def output(self) -> _Output: return _Output(self)
+    def output(self) -> _Output:
+        """Files and pictures written during the run: sim.output.add(lb.Fields(...)), Images, Window or ParticlesOutput."""
+        return _Output(self)
 
     @property
-    def fields(self) -> _FieldMap: return _FieldMap(self)
+    def fields(self) -> _FieldMap:
+        """The present fields: sim.fields["u"].host() returns a numpy array of shape (Nx, Ny, Nz) or (Nx, Ny, Nz, components). In a refined run this is the coarse grid; field() reads a patch."""
+        return _FieldMap(self)
 
     def finalize(self) -> None:
+        """Build the kernels and the initial state now. The first run() does this by itself; afterwards the setup can't change."""
         self._do(lambda c: c.finalize())
 
     def run(self, steps: int | None = None, until: int | None = None) -> None:
@@ -1577,9 +1600,11 @@ class Simulation:
             raise KeyboardInterrupt()
 
     def write_checkpoint(self) -> None:
+        """Write a checkpoint now, into the folder set with checkpoint()."""
         self._do(lambda c: c.write_checkpoint())
 
     def set_parameter(self, name: str, value: float | Iterable[float]) -> None:
+        """Change a parameter between two calls of run(), for example "gravity" with Thermal or PhaseField, or "alpha" (thermal diffusivity). Invalid values are not always refused."""
         v = [float(value)] if isinstance(value, numbers.Real) else [float(x) for x in value]
         self._do(lambda c: c.set_parameter(str(name), v))
 
@@ -1593,7 +1618,9 @@ class Simulation:
         return {"force": np.array(f.force, dtype=np.float64), "torque": np.array(f.torque, dtype=np.float64), "links": int(f.links), "step": int(f.step)}
 
     @property
-    def time(self) -> int: return self._c.time
+    def time(self) -> int:
+        """Number of steps since the start."""
+        return self._c.time
 
     def show(self) -> None:
         """Show the present time in the live window until it is closed; no step is taken.
@@ -1611,7 +1638,9 @@ class Simulation:
         return self._finalised and self._c.window_open()
 
     @property
-    def stopped(self) -> bool: return self._c.stopped
+    def stopped(self) -> bool:
+        """True if the last run() stopped early; stop_reason says why."""
+        return self._c.stopped
 
     @property
     def stop_reason(self) -> str:
@@ -1619,10 +1648,13 @@ class Simulation:
         return self._c.stop_reason
 
     def describe(self) -> str:
+        """A text about the finished setup: modules, fields, memory per cell and the kernels of each step."""
         return self._do(lambda c: c.describe())
 
     def warnings(self) -> list[str]:
+        """The warnings about this setup, as a list of texts."""
         return self._do(lambda c: c.warnings())
 
     def reinitialize(self, *args: Any, **kwargs: Any) -> Any:
+        """Reserved, not available yet."""
         raise _reserved("ARCH-25", "sim.reinitialize")

@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: If you use TurboLBM in your work, please cite it as below.
+type: software
+title: "TurboLBM: a lattice Boltzmann flow solver for GPUs"
+authors:
+  - given-names: Sadegh
+    family-names: Tafakor
+  - name: The TurboLBM contributors
+version: 0.1.0
+date-released: 2026-12-24
+license: MIT
+repository-code: https://github.com/sadegh1068/TurboLBM
+keywords:
+  - lattice Boltzmann method
+  - computational fluid dynamics
+  - GPU
+  - OpenCL

@@ -4,15 +4,15 @@ Thanks for helping. Bug reports, test cases, documentation fixes, ports to other
 
 ## Reporting a bug
 
-Open an issue with:
+Use the [bug report](https://github.com/sadegh1068/TurboLBM/issues/new?template=bug_report.yml) form. It asks for:
 
 - what you ran (a short Python script or case file that reproduces the problem),
 - what you expected and what happened (error text, or a plot of the wrong result),
-- your OpenCL device and driver version (for example from `clinfo`), your operating system and compiler version, and the commit you built.
+- the version of TurboLBM, your GPU and its driver version, and your operating system.
 
 ## Getting set up
 
-Install the requirements in [README.md](README.md) and, for the Python tests, `pip install pytest matplotlib h5py vtk`. Then use the presets below instead of `release` or `linux-release`: they also build all tests, with debug information. Before you send a change, run the host tests and the quick check. On Linux:
+Install the requirements in [docs/BUILD.md](docs/BUILD.md) and, for the Python tests, `pip install pytest matplotlib h5py vtk`. Then use the presets below instead of `release` or `linux-release`: they also build all tests, with debug information. Before you send a change, run the host tests and the quick check. On Linux:
 
 ```bash
 cmake --preset linux-gcc; cmake --build --preset linux-gcc
@@ -74,7 +74,14 @@ The tests are slow on the first run, because every test program compiles its own
 | `tests` | test tiers `l0` to `l3` and `py` |
 | `bench` | benchmark harness |
 | `benchmarks` | speed and accuracy benchmark scripts and their results |
-| `docs` | validation and benchmark pages with their figures |
+| `examples` | short scripts for new users |
+| `docs` | build instructions, validation and benchmark pages with their figures |
+
+## Taking an issue
+
+Issues marked [good first issue](https://github.com/sadegh1068/TurboLBM/labels/good%20first%20issue) name the files and say when the work is done. Write a comment on the issue before you start. It is then yours for two weeks, or longer if you ask, and nobody else will work on it.
+
+You don't need a GPU for most of them. TurboLBM also runs on the CPU, with the Intel OpenCL runtime on Windows or PoCL on Linux.
 
 ## Making a change
 
