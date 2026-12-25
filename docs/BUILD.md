@@ -1,6 +1,6 @@
 # Build TurboLBM from source
 
-You need this on Linux, or if you want to change the solver. On Windows you can also [install the released package](../README.md#install-on-windows).
+You need this if you want to change the solver, or to run case files with `turbolbm-run` on Linux. Otherwise install the released package on [Windows](../README.md#install-on-windows) or [Linux](../README.md#linux-experimental).
 
 ## Windows
 

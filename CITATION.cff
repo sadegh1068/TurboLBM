@@ -6,8 +6,8 @@ authors:
   - given-names: Sadegh
     family-names: Tafakor
   - name: The TurboLBM contributors
-version: 0.1.0
-date-released: 2026-12-24
+version: 0.1.1
+date-released: 2026-12-25
 license: MIT
 repository-code: https://github.com/sadegh1068/TurboLBM
 keywords:
