@@ -2,6 +2,8 @@
 
 Declarations are recorded and handed to the C++ Simulation in declaration order at the first call that needs the finalised simulation. A BodyForce(body) diagnostic marks its body as a force body whatever the call order.
 """
+from __future__ import annotations
+
 import contextlib
 import copy as _copy
 import errno
