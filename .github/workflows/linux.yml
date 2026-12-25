@@ -31,7 +31,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y g++-14 ccache ninja-build
-          python -m pip install nanobind numpy pytest
+          python -m pip install nanobind numpy pytest h5py
 
       - name: Install PoCL 7.2, a CPU OpenCL device
         run: |
@@ -84,3 +84,12 @@ jobs:
       - name: Quick check on the CPU OpenCL device
         timeout-minutes: 20
         run: cmake --build --preset linux-gcc -t quick
+
+      - name: Python API tests on the CPU OpenCL device
+        timeout-minutes: 20
+        env:
+          TURBOLBM_DEVICE: cpu
+          PYTHONPATH: ${{ github.workspace }}/build/linux-gcc/python
+        run: |
+          python -c "import turbolbm"
+          python -m pytest tests/py/api -m "not full" -q
