@@ -112,10 +112,10 @@ class SRT:
     viscosity: kinematic viscosity in lattice units (cells^2 per step), > 0 (required). projected (default False) selects the projected variant, which cannot be used with free surface.
     """
 
-    def __init__(self, viscosity, projected=False):
+    def __init__(self, viscosity: float, projected: bool = False) -> None:
         self.viscosity, self.projected = viscosity, projected
 
-    def _to_cpp(self):
+    def _to_cpp(self) -> Any:
         c = _ext._Collision()
         c.kind, c.viscosity = "SRT_PROJECTED" if self.projected else "SRT", float(self.viscosity)
         return c
@@ -126,10 +126,10 @@ class TRT:
     viscosity: kinematic viscosity in lattice units (cells^2 per step), > 0 (required). magic (default 3/16) is the dimensionless magic parameter Lambda, in the open range (0, 100); None keeps the library default, also 3/16. projected (default False) selects the projected variant, which cannot be used with free surface.
     """
 
-    def __init__(self, viscosity, magic=3 / 16, projected=False):
+    def __init__(self, viscosity: float, magic: float | None = 3 / 16, projected: bool = False) -> None:
         self.viscosity, self.magic, self.projected = viscosity, magic, projected
 
-    def _to_cpp(self):
+    def _to_cpp(self) -> Any:
         c = _ext._Collision()
         c.kind, c.viscosity = "TRT_PROJECTED" if self.projected else "TRT", float(self.viscosity)
         if self.magic is not None:
@@ -142,10 +142,10 @@ class MRT:
     viscosity: kinematic viscosity in lattice units (cells^2 per step), > 0 (default 0.1). preset (default "trt") sets the other relaxation rates: "trt", "unity", "kr-d3q19-shearwave" (D3Q19 only) or "kr-d3q15-cavity" (D3Q15 only). bulk_viscosity (lattice units, default None: the rate of the preset) sets the bulk viscosity.
     """
 
-    def __init__(self, preset="trt", viscosity=0.1, bulk_viscosity=None):
+    def __init__(self, preset: str = "trt", viscosity: float = 0.1, bulk_viscosity: float | None = None) -> None:
         self.preset, self.viscosity, self.bulk_viscosity = preset, viscosity, bulk_viscosity
 
-    def _to_cpp(self):
+    def _to_cpp(self) -> Any:
         c = _ext._Collision()
         c.kind, c.viscosity, c.preset = "MRT", float(self.viscosity), str(self.preset)
         if self.bulk_viscosity is not None:
@@ -158,10 +158,10 @@ class Regularised:
     viscosity: kinematic viscosity in lattice units (cells^2 per step), > 0 (required). sigma (default 0.9) is the dimensionless hybrid parameter, 0 < sigma <= 1; 1 selects RR, a smaller value HRR (one block only).
     """
 
-    def __init__(self, viscosity, sigma=0.9):
+    def __init__(self, viscosity: float, sigma: float = 0.9) -> None:
         self.viscosity, self.sigma = viscosity, sigma
 
-    def _to_cpp(self):
+    def _to_cpp(self) -> Any:
         c = _ext._Collision()
         c.viscosity = float(self.viscosity)
         if float(self.sigma) == 1.0:
@@ -176,10 +176,10 @@ class Cumulant:
     viscosity: kinematic viscosity in lattice units (cells^2 per step), > 0 (required). bulk_rate (default 1.0, also used for None) is the dimensionless bulk relaxation rate, 0 < bulk_rate < 2.
     """
 
-    def __init__(self, viscosity, bulk_rate=1.0):
+    def __init__(self, viscosity: float, bulk_rate: float | None = 1.0) -> None:
         self.viscosity, self.bulk_rate = viscosity, bulk_rate
 
-    def _to_cpp(self):
+    def _to_cpp(self) -> Any:
         c = _ext._Collision()
         c.kind, c.viscosity = "CUMULANT", float(self.viscosity)
         if self.bulk_rate is not None:
@@ -1618,10 +1618,10 @@ class Simulation:
         """Why the last run stopped early: "none", "signal" (Ctrl+C) or "file" (a STOP file)."""
         return self._c.stop_reason
 
-    def describe(self) -> Any:
+    def describe(self) -> str:
         return self._do(lambda c: c.describe())
 
-    def warnings(self) -> Any:
+    def warnings(self) -> list[str]:
         return self._do(lambda c: c.warnings())
 
     def reinitialize(self, *args: Any, **kwargs: Any) -> Any:
