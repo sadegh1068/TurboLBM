@@ -1,7 +1,7 @@
 """Grid refinement: the vortex street of a free cylinder at Re = 100 on a coarse grid, on the same grid with two nested 2:1 patches around the cylinder, and on a uniform grid as fine as the finest patch.
 
 References: the uniform fine grid of this script, and the published values of cylinder_free.py (Williamson 1989, Park et al. 1998).
-D2Q9, regularised collision, interpolated bounce-back; box and time as in cylinder_free.py, but with the free stream prescribed on all four sides (equilibrium boundary), because velocity inlets and pressure outlets cannot be combined with refinement yet. The patches --inner and --outer are given in diameters from the cylinder centre: x from, x to, half height.
+D2Q9, regularised collision, interpolated bounce-back; box and time as in cylinder_free.py, but with the free stream prescribed on all four sides (equilibrium boundary), because free slip cannot be combined with refinement yet. The patches --inner and --outer are given in diameters from the cylinder centre: x from, x to, half height.
 """
 import time
 
