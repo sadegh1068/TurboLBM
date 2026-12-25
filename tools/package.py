@@ -1,6 +1,7 @@
-"""Build the Windows release files in dist/: a zip with turbolbm-run and a wheel for Python 3.13.
+"""Build the release files in dist/. Windows: a zip with turbolbm-run and a wheel for Python 3.13. Linux: only the wheel.
 
-Run it in PowerShell after `. .\\tools\\env.ps1`:  py -3.13 tools\\package.py
+On Windows, run it in PowerShell after `. .\\tools\\env.ps1`:  py -3.13 tools\\package.py
+On Linux, run it in the container quay.io/pypa/manylinux_2_28_x86_64, so that the wheel works on other distributions; .github/workflows/package-linux.yml has the commands.
 The preset "package" links the libraries and the Microsoft runtime into the files, so they need no DLL that Windows does not have. The script stops if a file needs another DLL or contains the path of the user folder or the name of the PC.
 """
 import argparse
@@ -12,12 +13,16 @@ import re
 import socket
 import subprocess
 import sys
+import sysconfig
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build" / "package"
 DIST = ROOT / "dist"
+WINDOWS = sys.platform == "win32"
+PRESET, TRIPLET, PLATFORM = ("package", "x64-windows-static", "win_amd64") if WINDOWS else ("package-linux", "x64-linux", "linux_x86_64")
+MANYLINUX = "manylinux_2_28_x86_64"
 LIBRARIES = {"opencl": "OpenCL ICD loader and headers", "hdf5": "HDF5", "libaec": "libaec (szip)", "zlib": "zlib", "xxhash": "xxHash", "tomlplusplus": "toml++"}
 URL = "https://github.com/sadegh1068/TurboLBM"
 
@@ -49,7 +54,7 @@ Project-URL: Issues, {url}/issues
 Keywords: lattice Boltzmann,LBM,CFD,fluid dynamics,GPU,OpenCL
 Classifier: Development Status :: 3 - Alpha
 Classifier: Intended Audience :: Science/Research
-Classifier: Operating System :: Microsoft :: Windows
+Classifier: Operating System :: {system}
 Classifier: Programming Language :: C++
 Classifier: Programming Language :: Python :: 3.13
 Classifier: Topic :: Scientific/Engineering :: Physics
@@ -62,7 +67,7 @@ TurboLBM simulates fluid flow on the GPU with the lattice Boltzmann method. You 
 It needs a GPU driver with OpenCL 1.2 or newer, or an OpenCL runtime for the CPU. Examples, validation and documentation: {url}
 """
 
-WHEEL = "Wheel-Version: 1.0\nGenerator: turbolbm tools/package.py\nRoot-Is-Purelib: false\nTag: cp313-cp313-win_amd64\n"
+WHEEL = f"Wheel-Version: 1.0\nGenerator: turbolbm tools/package.py\nRoot-Is-Purelib: false\nTag: cp313-cp313-{PLATFORM}\n"
 
 
 def run(*cmd):
@@ -79,7 +84,7 @@ def version():
 
 
 def third_party_licenses(with_nanobind):
-    parts = [(name, (BUILD / "vcpkg_installed" / "x64-windows-static" / "share" / port / "copyright").read_text("utf-8")) for port, name in LIBRARIES.items()]
+    parts = [(name, (BUILD / "vcpkg_installed" / TRIPLET / "share" / port / "copyright").read_text("utf-8")) for port, name in LIBRARIES.items()]
     if with_nanobind:
         import nanobind
         dist = importlib.metadata.distribution("nanobind")
@@ -126,33 +131,52 @@ def main():
     if sys.version_info[:2] != (3, 13):
         sys.exit("run this script with Python 3.13")
     v = version()
-    run("cmake", "--preset", "package", f"-DPython_EXECUTABLE={Path(sys.executable).as_posix()}")
-    run("cmake", "--build", "--preset", "package", "-j", args.jobs, "-t", "turbolbm-run", "_turbolbm")
+    run("cmake", "--preset", PRESET, f"-DPython_EXECUTABLE={Path(sys.executable).as_posix()}")
+    run("cmake", "--build", "--preset", PRESET, "-j", args.jobs, "-t", "_turbolbm", *(["turbolbm-run"] if WINDOWS else []))
+    DIST.mkdir(exist_ok=True)
+    module = BUILD / "python" / "turbolbm" / f"_turbolbm{sysconfig.get_config_var('EXT_SUFFIX')}"
+    if not WINDOWS:
+        write_linux_wheel(v, module)
+        return
 
     exe = BUILD / "apps" / "turbolbm-run" / "turbolbm-run.exe"
-    package = BUILD / "python" / "turbolbm"
-    pyd = package / "_turbolbm.cp313-win_amd64.pyd"
     check_binary(exe)
-    check_binary(pyd, allowed={"python313.dll"})
+    check_binary(module, allowed={"python313.dll"})
     if output(exe, "--version").strip() != f"turbolbm-run {v}":
         sys.exit("turbolbm-run reports another version")
 
-    DIST.mkdir(exist_ok=True)
     license_text = (ROOT / "LICENSE").read_bytes()
     case = re.search(r"```toml\n(.*?)```", (ROOT / "README.md").read_text("utf-8"), re.S)[1]
     top = f"turbolbm-{v}-windows-x64"
     files = {"turbolbm-run.exe": exe.read_bytes(), "cavity.toml": case.encode(), "README.txt": README_TXT.format(version=v, url=URL).replace("\n", "\r\n").encode(),
              "LICENSE.txt": license_text, "THIRD_PARTY_LICENSES.txt": third_party_licenses(False).encode(), **modules()}
     write_zip(DIST / f"{top}.zip", {f"{top}/{name}": data for name, data in files.items()})
+    write_wheel(DIST, v, module)
 
+
+def write_linux_wheel(v, module):
+    """Write the wheel to build/package and let auditwheel check that it needs only system libraries of manylinux_2_28. Stop if it had to add a library."""
+    raw = write_wheel(BUILD, v, module)
+    run("auditwheel", "repair", "--plat", MANYLINUX, "-w", DIST, raw)
+    path = next(DIST.glob(f"turbolbm-{v}-cp313-cp313-*{MANYLINUX}*.whl"))
+    with zipfile.ZipFile(path) as z:
+        if added := [name for name in z.namelist() if ".libs/" in name]:
+            sys.exit(f"auditwheel added {', '.join(added)}: link it into the module instead")
+    print(f"{path.relative_to(ROOT)}  {path.stat().st_size / 1e6:.1f} MB  sha256 {hashlib.sha256(path.read_bytes()).hexdigest()}")
+
+
+def write_wheel(folder, v, module):
+    license_text = (ROOT / "LICENSE").read_bytes()
     info = f"turbolbm-{v}.dist-info"
-    files = {f"turbolbm/{p.name}": p.read_bytes() for p in (ROOT / "python" / "turbolbm" / "__init__.py", ROOT / "python" / "turbolbm" / "_api.py", ROOT / "python" / "turbolbm" / "py.typed", pyd)}
+    files = {f"turbolbm/{p.name}": p.read_bytes() for p in (ROOT / "python" / "turbolbm" / "__init__.py", ROOT / "python" / "turbolbm" / "_api.py", ROOT / "python" / "turbolbm" / "py.typed", module)}
     files |= {f"turbolbm/{name}": data for name, data in modules().items()}
     files |= {f"{info}/licenses/LICENSE": license_text, f"{info}/licenses/THIRD_PARTY_LICENSES.txt": third_party_licenses(True).encode(),
-              f"{info}/METADATA": METADATA.format(version=v, url=URL).encode(), f"{info}/WHEEL": WHEEL.encode()}
+              f"{info}/METADATA": METADATA.format(version=v, url=URL, system="Microsoft :: Windows" if WINDOWS else "POSIX :: Linux").encode(), f"{info}/WHEEL": WHEEL.encode()}
     record = "".join(f"{name},sha256={base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b'=').decode()},{len(data)}\n" for name, data in files.items())
     files[f"{info}/RECORD"] = (record + f"{info}/RECORD,,\n").encode()
-    write_zip(DIST / f"turbolbm-{v}-cp313-cp313-win_amd64.whl", files)
+    path = folder / f"turbolbm-{v}-cp313-cp313-{PLATFORM}.whl"
+    write_zip(path, files)
+    return path
 
 
 if __name__ == "__main__":

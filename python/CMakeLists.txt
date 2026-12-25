@@ -11,6 +11,10 @@ if(MSVC AND CMAKE_MSVC_RUNTIME_LIBRARY STREQUAL "MultiThreaded")
   # Use the same C runtime (ucrtbase.dll) as Python. With a copy of its own, the module does not see a Ctrl+C that Python handles.
   target_link_options(_turbolbm PRIVATE /NODEFAULTLIB:libucrt.lib /DEFAULTLIB:ucrt.lib)
 endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  # Keep the linked OpenCL loader and HDF5 private, so that they don't mix with the copies of other Python packages (pyopencl, h5py).
+  target_link_options(_turbolbm PRIVATE -Wl,--exclude-libs,ALL)
+endif()
 
 if(MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
   foreach(tgt _turbolbm nanobind-static)
