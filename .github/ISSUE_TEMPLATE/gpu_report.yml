@@ -1,0 +1,46 @@
+name: GPU report
+description: Run TurboLBM on your GPU and post the result. It takes about five minutes and no code.
+title: "GPU report: "
+labels: ["hardware report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        TurboLBM has been tested on three NVIDIA cards so far. Reports from AMD and Intel GPUs, and from Linux with any GPU, are the most useful. A report that something fails helps as much as a good one.
+
+        **On Windows** you don't have to build anything. With [Python 3.13](https://www.python.org/downloads/), run these three lines in PowerShell:
+
+        ```powershell
+        py -3.13 -m pip install https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.0/turbolbm-0.1.0-cp313-cp313-win_amd64.whl
+        curl.exe -LO https://raw.githubusercontent.com/sadegh1068/TurboLBM/main/benchmarks/gpu_report.py
+        py -3.13 gpu_report.py
+        ```
+
+        **On Linux**, [build TurboLBM](https://github.com/sadegh1068/TurboLBM/blob/main/docs/BUILD.md#linux-experimental) first. Then, in its folder:
+
+        ```bash
+        export PYTHONPATH=build/linux-release/python
+        python benchmarks/gpu_report.py
+        ```
+
+        The script takes the first GPU. If your PC has two, choose one with `gpu_report.py 0:0`, `gpu_report.py 1:0` and so on (platform and device number). Close other programs that use the GPU first.
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU and driver version
+      placeholder: "Radeon RX 7800 XT, driver ..."
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output of gpu_report.py
+      description: All of it, or the error message. TurboLBM refuses a driver that compiles wrong code. Please report that too.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Problems and remarks
+      description: For example, anything in the instructions that was unclear.

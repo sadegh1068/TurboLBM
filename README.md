@@ -4,6 +4,8 @@
 
 TurboLBM simulates fluid flow on the GPU with the lattice Boltzmann method. You describe a case in a Python script or a short text file; the solver assembles OpenCL kernels for exactly that case and runs them. The core is written in C++20.
 
+It is meant for students and researchers in fluid mechanics who have one GPU and want to set up a flow in Python rather than in C++. It runs on one computer. For clusters, look at [OpenLB](https://www.openlb.net), [Palabos](https://palabos.unige.ch) or [waLBerla](https://www.walberla.net).
+
 <img src="docs/images/flows.webp" width="960" alt="Six validation cases computed with TurboLBM: vortex street on a refined grid, wake of a sphere, Taylor-Green vortex, Rayleigh-Benard convection, vortex dipole at a wall, rising bubble">
 
 Six of the 17 [validation cases](docs/VALIDATION.md), all computed with TurboLBM. The white boxes are refined patches of the grid, blue and orange are opposite directions of rotation, and the orange outline is the surface of a bubble. The sphere wake and the Taylor-Green vortex were drawn with Blender.
@@ -13,9 +15,10 @@ All 17 cases next to the published data, on YouTube: [part 1](https://youtu.be/Q
 ## Before you start
 
 - TurboLBM is for low-speed flow, where the Mach number is small. It can't compute shocks or supersonic flow.
-- It is developed and tested on Windows with NVIDIA GPUs (GeForce RTX 5050 and Quadro RTX 4000). GPUs of other vendors have not been tested yet.
+- It is developed and tested on Windows with NVIDIA GPUs (GeForce RTX 5050 and Quadro RTX 4000). AMD GPUs have not been tested yet. TurboLBM checks each driver at the start and refuses one that compiles wrong code, such as that of an Intel UHD 770. `devices="auto"` then takes the next device, which can be the CPU.
 - Linux support is experimental. GitHub builds and tests every change on Linux, but only on a CPU. It was also tested on Ubuntu 24.04 with an NVIDIA L4 GPU. The graphics component is not available on Linux.
 - The project is young, and the Python API may still change.
+- Some known problems give a wrong result without a message. Read the [list of known problems](https://github.com/sadegh1068/TurboLBM/releases) before you rely on a result.
 
 ## Features
 
@@ -32,7 +35,7 @@ All 17 cases next to the published data, on YouTube: [part 1](https://youtu.be/Q
 
 ## Install on Windows
 
-You need 64-bit Windows and a current driver for your GPU (it must support OpenCL 1.2 or newer). Without a GPU, install the Intel OpenCL CPU runtime.
+You need 64-bit Windows and a current driver for your GPU (it must support OpenCL 1.2 or newer). Without a GPU, install the [Intel OpenCL CPU runtime](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-cpu-runtime-for-opencl-applications-with-sycl-support.html).
 
 **For Python 3.13:**
 
@@ -42,95 +45,7 @@ py -3.13 -m pip install https://github.com/sadegh1068/TurboLBM/releases/download
 
 **Without Python:** download [turbolbm-0.1.0-windows-x64.zip](https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.0/turbolbm-0.1.0-windows-x64.zip) and unpack it. It contains the program `turbolbm-run`, which reads a case from a text file.
 
-Then go to the [quick start](#quick-start). The [release page](https://github.com/sadegh1068/TurboLBM/releases) lists the known problems.
-
-## Build from source
-
-You need this on Linux, or if you want to change the solver.
-
-### Windows
-
-Install these first:
-
-- Visual Studio 2022 with the "Desktop development with C++" workload, which includes CMake and Ninja
-- Git and [Python 3.13](https://www.python.org/downloads/)
-- [vcpkg](https://github.com/microsoft/vcpkg), if your Visual Studio does not include it
-- a current driver for your GPU (it must support OpenCL 1.2 or newer), or the Intel OpenCL CPU runtime if you have no GPU
-
-Then, in PowerShell:
-
-```powershell
-git clone https://github.com/sadegh1068/TurboLBM
-cd TurboLBM
-py -3.13 -m pip install nanobind numpy
-. .\tools\env.ps1
-cmake --preset release
-cmake --build --preset release
-cmake --build --preset release -t quick
-```
-
-`env.ps1` finds Visual Studio, vcpkg and Python for this PowerShell window. The first `cmake` command also downloads and builds the libraries that TurboLBM needs. The last command runs a quick check of 14 short tests on your GPU, or on the CPU if there is none. If they pass, TurboLBM works on your machine.
-
-- If PowerShell refuses to run `env.ps1`, allow scripts in this window: `Set-ExecutionPolicy -Scope Process RemoteSigned`.
-- If `env.ps1` does not find vcpkg, set `VCPKG_ROOT` to its folder. To use another Python 3.13, set `TURBOLBM_PYTHON_EXE`.
-
-### Linux (experimental)
-
-Install these first:
-
-- GCC 13 or newer, CMake 3.25 or newer and Ninja
-- Python 3.13 with its headers and `venv` (on Debian 13: `python3.13-dev` and `python3.13-venv`)
-- git, curl, zip, unzip, tar and pkg-config
-- the OpenCL driver of your GPU; without a GPU, see the note on PoCL below
-
-On Ubuntu 24.04 with an NVIDIA GPU, these commands install all of it. Ubuntu 24.04 has no Python 3.13, so it comes from the [deadsnakes](https://launchpad.net/~deadsnakes/+archive/ubuntu/ppa) archive:
-
-```bash
-sudo add-apt-repository ppa:deadsnakes/ppa
-sudo apt update
-sudo apt install g++ cmake ninja-build git curl zip unzip tar pkg-config python3.13-dev python3.13-venv clinfo
-sudo ubuntu-drivers install
-```
-
-Restart the PC after installing the driver. `clinfo -l` must then list your GPU.
-
-Then build TurboLBM:
-
-```bash
-# vcpkg, once
-git clone https://github.com/microsoft/vcpkg ~/vcpkg
-~/vcpkg/bootstrap-vcpkg.sh
-
-# a Python environment, once
-python3.13 -m venv ~/turbolbm-venv
-~/turbolbm-venv/bin/python -m pip install nanobind numpy
-
-# TurboLBM
-git clone https://github.com/sadegh1068/TurboLBM
-cd TurboLBM
-source ~/turbolbm-venv/bin/activate
-export VCPKG_ROOT=~/vcpkg TURBOLBM_PYTHON_EXE=$(command -v python)
-cmake --preset linux-release
-cmake --build --preset linux-release
-cmake --build --preset linux-release -t quick
-```
-
-The last command is the same quick check as on Windows. After it, `./build/linux-release/tests/l1/turbolbm_l1_devices` lists the OpenCL devices that TurboLBM finds. If `g++` is older than 13, name a newer one: `cmake --preset linux-release -DCMAKE_CXX_COMPILER=g++-13`.
-
-<details>
-<summary>Linux without a GPU: install PoCL 7 or newer</summary>
-
-[PoCL](https://portablecl.org) runs OpenCL on the CPU. TurboLBM refuses versions older than 7, because they give wrong results or hang. Ubuntu 24.04 and Debian 13 ship older versions; there, install PoCL from conda-forge:
-
-```bash
-conda create -p ~/pocl --override-channels -c conda-forge pocl
-sudo mkdir -p /etc/OpenCL/vendors
-ls ~/pocl/lib/libpocl.so | sudo tee /etc/OpenCL/vendors/pocl.icd
-```
-
-</details>
-
-If you don't have Python 3.13, build without the Python package: add `-DTURBOLBM_PYTHON=OFF` to the first `cmake` command (Windows and Linux). To change the solver itself, use the presets in [CONTRIBUTING.md](CONTRIBUTING.md), which also build all tests.
+On Linux, you have to [build it from source](#linux-experimental).
 
 ## Quick start
 
@@ -162,21 +77,9 @@ Run it:
 py -3.13 cavity.py
 ```
 
-If you built TurboLBM yourself, first tell Python where the package is. In the `TurboLBM` folder, on Windows:
-
-```powershell
-$env:PYTHONPATH = "build\release\python"
-```
-
-or on Linux, where the last command is `python cavity.py`:
-
-```bash
-export PYTHONPATH=build/linux-release/python
-```
-
 It prints about -0.215. Ghia et al. (1982) published -0.211.
 
-`devices="auto"` uses the first GPU, or the CPU if there is none. `"gpu"`, `"cpu"` or `"<platform>:<device>"` choose one. On Windows, `examples/live_window_demo.py` shows the 3D flow past a sphere in a live window.
+`devices="auto"` uses the first GPU, or the CPU if there is none. `"gpu"`, `"cpu"` or `"<platform>:<device>"` choose one. If you built TurboLBM yourself, first [tell Python where the package is](docs/BUILD.md#use-your-build).
 
 ### With a case file
 
@@ -222,9 +125,21 @@ In the unpacked zip folder:
 .\turbolbm-run.exe cavity.toml
 ```
 
-In your own build, the program is `build\release\apps\turbolbm-run\turbolbm-run.exe` on Windows and `build/linux-release/apps/turbolbm-run/turbolbm-run` on Linux.
+[ParaView](https://www.paraview.org) opens the `.vtkhdf` files in `output`. `turbolbm-run --help` lists the options, including restart from a checkpoint. [This file](tests/data/case/all_keys.toml) shows every key that a case file can have.
 
-[ParaView](https://www.paraview.org) opens the `.vtkhdf` files in `output`. `turbolbm-run --help` lists the options, including restart from a checkpoint.
+## Examples
+
+Each script is one page long, runs in less than two minutes on a Quadro RTX 4000, draws a picture and prints one number next to its published value. The package does not contain them: open a script, choose "Download raw file" and run it like `cavity.py`. They need matplotlib: `py -3.13 -m pip install matplotlib`.
+
+| [Dam break](examples/dam_break.py) | [Rayleigh-Benard convection](examples/rayleigh_benard.py) |
+|---|---|
+| <img src="docs/images/examples/dam_break.png" width="440" alt="Water column at five times while it collapses and spreads over the floor"> | <img src="docs/images/examples/rayleigh_benard.png" width="440" alt="Temperature and streamlines of convection rolls between a hot floor and a cold ceiling"> |
+| free surface, turbulence model | thermal model |
+| **[Rising bubble](examples/rising_bubble.py)** | **[Sphere on a refined grid](examples/sphere_refined.py)** |
+| <img src="docs/images/examples/rising_bubble.png" width="440" alt="Outline of a rising bubble at four times"> | <img src="docs/images/examples/sphere_refined.png" width="440" alt="Speed and streamlines behind a sphere, with the edges of two refined patches"> |
+| two-phase model | 3D, curved wall, two refined patches |
+
+On Windows, [`live_window_demo.py`](examples/live_window_demo.py) shows the 3D flow past a sphere in a live window.
 
 ## Speed
 
@@ -242,7 +157,7 @@ These `f32` runs use 84 to 89 % of the memory bandwidth of the card, which is th
 
 ## Accuracy
 
-TurboLBM is compared with published data in 17 cases, from the lid-driven cavity to turbulent channel flow and a dam break. In 14 of them the median difference is below 2 %. The largest single difference is 19 %, for the height of the water column in the dam break, which is compared with an experiment.
+TurboLBM is compared with published data in 17 cases, from the lid-driven cavity to turbulent channel flow and a dam break. In 14 of them the median difference on the finest grid is below 2 %. The largest single difference is 19 %, for the height of the water column in the dam break, which is compared with an experiment.
 
 <details>
 <summary>Table of all 17 cases</summary>
@@ -273,7 +188,7 @@ Finest grid of every case. A difference without a sign is an rms difference alon
 
 </details>
 
-[docs/VALIDATION.md](docs/VALIDATION.md) has an animation, the figures, all differences and the sources for each case, and discusses the largest differences. To check a case on your own machine (this needs matplotlib, SciPy and Python 3.13, so `py -3.13` on Windows):
+[docs/VALIDATION.md](docs/VALIDATION.md) has an animation, the figures, all differences and the sources for each case, and discusses the largest differences. To check a case on your own machine, install TurboLBM, matplotlib and SciPy, and download this repository ("Code", "Download ZIP"). Then run this in its folder, on Windows with `py -3.13` instead of `python`:
 
 ```bash
 python benchmarks/validation/validate.py cavity2d
@@ -281,13 +196,42 @@ python benchmarks/validation/validate.py cavity2d
 
 It draws the comparison and says PASS or FAIL. Without a GPU, add `--device cpu`.
 
+## Build from source
+
+You need this on Linux, or if you want to change the solver: [docs/BUILD.md](docs/BUILD.md) has the steps for [Windows](docs/BUILD.md#windows) and Linux.
+
+### Linux (experimental)
+
+You need GCC 13 or newer, CMake, Ninja, Python 3.13 and an OpenCL driver. [docs/BUILD.md](docs/BUILD.md#linux-experimental) lists the commands for Ubuntu 24.04 and explains how to run TurboLBM without a GPU.
+
 ## Questions and contributions
 
-Ask questions in the [Discussions](https://github.com/sadegh1068/TurboLBM/discussions) and report bugs as an [issue](https://github.com/sadegh1068/TurboLBM/issues). Contributions are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) explains the source folders, the tests and how to send a change, and some issues are marked as [good first issues](https://github.com/sadegh1068/TurboLBM/labels/good%20first%20issue). Results from other GPUs, or from Linux with a GPU, help a lot.
+Ask questions in the [Discussions](https://github.com/sadegh1068/TurboLBM/discussions) and report bugs as an [issue](https://github.com/sadegh1068/TurboLBM/issues). Contributions are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) explains the source folders, the tests and how to send a change, and some issues are marked as [good first issues](https://github.com/sadegh1068/TurboLBM/labels/good%20first%20issue). Results from other GPUs, or from Linux with a GPU, help a lot: a [GPU report](https://github.com/sadegh1068/TurboLBM/issues/new?template=gpu_report.yml) takes about five minutes and no code.
+
+## Citing TurboLBM
+
+If you use TurboLBM in your work, please cite it. "Cite this repository" on the [GitHub page](https://github.com/sadegh1068/TurboLBM) gives the reference in APA and BibTeX format, from [CITATION.cff](CITATION.cff).
 
 ## How it was built
 
 TurboLBM was written from scratch from a written specification and published papers, with much of the code produced by AI coding assistants under human review and an extensive test suite.
+
+<details>
+<summary>Papers behind the models</summary>
+
+| Part | Source |
+|---|---|
+| Method in general, TRT, MRT, thermal model | [Krüger et al. 2017](https://doi.org/10.1007/978-3-319-44649-3) (book) |
+| Regularised collision (RR, HRR) | [Latt and Chopard 2006](https://doi.org/10.1016/j.matcom.2006.05.017), [Coreixas et al. 2017](https://doi.org/10.1103/PhysRevE.96.033306), [Jacob et al. 2018](https://doi.org/10.1080/14685248.2018.1540879) |
+| Cumulant collision | [Geier et al. 2015](https://doi.org/10.1016/j.camwa.2015.05.001) |
+| Smagorinsky and WALE models | [Hou et al. 1994](https://arxiv.org/abs/comp-gas/9401004), [Nicoud and Ducros 1999](https://doi.org/10.1023/A:1009995426001) |
+| Curved walls, force on moving bodies | [Bouzidi et al. 2001](https://doi.org/10.1063/1.1399290), [Wen et al. 2014](https://doi.org/10.1016/j.jcp.2014.02.018) |
+| Open boundaries, sponge layers | [Latt et al. 2008](https://doi.org/10.1103/PhysRevE.77.056703), [Wissocq et al. 2017](https://doi.org/10.1016/j.jcp.2016.11.037), [Xu and Sagaut 2013](https://doi.org/10.1016/j.jcp.2013.02.051) |
+| Free surface | [Körner et al. 2005](https://doi.org/10.1007/s10955-005-8879-8), [Lehmann and Gekle 2022](https://doi.org/10.3390/computation10020021) |
+| Two-phase model | [Geier et al. 2015](https://doi.org/10.1103/PhysRevE.91.063309), [Fakhari et al. 2017](https://doi.org/10.1103/PhysRevE.96.053301), [Mitchell et al. 2018](https://doi.org/10.1016/j.ijmultiphaseflow.2018.05.004) |
+| In-place streaming, 16-bit storage | [Lehmann 2022](https://doi.org/10.3390/computation10060092), [Lehmann et al. 2022](https://doi.org/10.1103/PhysRevE.106.015308) |
+
+</details>
 
 ## License
 

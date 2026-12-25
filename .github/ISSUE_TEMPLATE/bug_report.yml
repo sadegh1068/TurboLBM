@@ -1,0 +1,41 @@
+name: Bug report
+description: Something crashes, gives a wrong result, or does not install or build
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Paste the error text, or attach a plot of the wrong result.
+    validations:
+      required: true
+  - type: textarea
+    id: case
+    attributes:
+      label: Script or case file
+      description: The shortest one that still shows the problem. For an installation or build error, the commands that you ran.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of TurboLBM
+      description: The release, or the output of `git rev-parse --short HEAD` if you built it yourself. The [release page](https://github.com/sadegh1068/TurboLBM/releases) lists the known problems.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: GPU or CPU, and driver version
+      placeholder: "GeForce RTX 5050, driver 617.14"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system, and the compiler if you built TurboLBM yourself
+      placeholder: "Windows 11"
+    validations:
+      required: true
