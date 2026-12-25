@@ -33,7 +33,11 @@ All 17 cases next to the published data, on YouTube: [part 1](https://youtu.be/Q
 - **Output:** fields (HDF5, for ParaView), checkpoints and restart. In Python also single planes, vertical lines and turbulence statistics from the GPU.
 - **Graphics (optional):** in-situ images (raster and ray-traced free surface), slices, Q-criterion surfaces, and a live window on Windows.
 
-## Install on Windows
+## Install
+
+There is a package for Python 3.13 on Windows and on Linux. The commands further down are written for Windows; on Linux, use `python` instead of `py -3.13`.
+
+### Windows
 
 You need 64-bit Windows and a current driver for your GPU (it must support OpenCL 1.2 or newer). Without a GPU, install the [Intel OpenCL CPU runtime](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-cpu-runtime-for-opencl-applications-with-sycl-support.html).
 
@@ -45,7 +49,26 @@ py -3.13 -m pip install https://github.com/sadegh1068/TurboLBM/releases/download
 
 **Without Python:** download [turbolbm-0.1.1-windows-x64.zip](https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.1/turbolbm-0.1.1-windows-x64.zip) and unpack it. It contains the program `turbolbm-run`, which reads a case from a text file.
 
-On Linux, follow [these steps](#linux-experimental).
+### Linux (experimental)
+
+You need a 64-bit Linux with glibc 2.28 or newer, Python 3.13 and the OpenCL driver of your GPU. The package was tested on Ubuntu 24.04. There, with an NVIDIA GPU, install Python and the driver with:
+
+```bash
+sudo add-apt-repository ppa:deadsnakes/ppa
+sudo apt update
+sudo apt install python3.13-venv
+sudo ubuntu-drivers install    # then restart the PC
+```
+
+Install TurboLBM in a Python environment:
+
+```bash
+python3.13 -m venv ~/turbolbm-venv
+source ~/turbolbm-venv/bin/activate
+python -m pip install https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.1/turbolbm-0.1.1-cp313-cp313-manylinux_2_28_x86_64.whl
+```
+
+Without a GPU, install [PoCL](docs/BUILD.md#linux-experimental), which runs OpenCL on the CPU. The package does not contain `turbolbm-run`, the program for case files; for that, build TurboLBM from source.
 
 ## Quick start
 
@@ -191,34 +214,13 @@ Finest grid of every case. A difference without a sign is an rms difference alon
 
 </details>
 
-[docs/VALIDATION.md](docs/VALIDATION.md) has an animation, the figures, all differences and the sources for each case, and discusses the largest differences. To check a case on your own machine, install TurboLBM, matplotlib and SciPy, and download this repository ("Code", "Download ZIP"). Then run this in its folder, on Windows with `py -3.13` instead of `python`:
+[docs/VALIDATION.md](docs/VALIDATION.md) has an animation, the figures, all differences and the sources for each case, and discusses the largest differences. To check a case on your own machine, install TurboLBM, matplotlib and SciPy, and download this repository ("Code", "Download ZIP"). Then run this in its folder:
 
-```bash
-python benchmarks/validation/validate.py cavity2d
+```powershell
+py -3.13 benchmarks/validation/validate.py cavity2d
 ```
 
 It draws the comparison and says PASS or FAIL. Without a GPU, add `--device cpu`.
-
-## Linux (experimental)
-
-You need a 64-bit Linux with glibc 2.28 or newer, Python 3.13 and the OpenCL driver of your GPU. The package was tested on Ubuntu 24.04. There, with an NVIDIA GPU, install Python and the driver with:
-
-```bash
-sudo add-apt-repository ppa:deadsnakes/ppa
-sudo apt update
-sudo apt install python3.13-venv
-sudo ubuntu-drivers install    # then restart the PC
-```
-
-Install TurboLBM in a Python environment:
-
-```bash
-python3.13 -m venv ~/turbolbm-venv
-source ~/turbolbm-venv/bin/activate
-python -m pip install https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.1/turbolbm-0.1.1-cp313-cp313-manylinux_2_28_x86_64.whl
-```
-
-Then run the [quick start](#in-python) with `python cavity.py`. Without a GPU, install [PoCL](docs/BUILD.md#linux-experimental), which runs OpenCL on the CPU. The package does not contain `turbolbm-run`, the program for case files; for that, build TurboLBM from source.
 
 ## Build from source
 

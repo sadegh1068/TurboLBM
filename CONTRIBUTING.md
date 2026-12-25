@@ -10,7 +10,42 @@ Use the [bug report](https://github.com/sadegh1068/TurboLBM/issues/new?template=
 - what you expected and what happened (error text, or a plot of the wrong result),
 - the version of TurboLBM, your GPU and its driver version, and your operating system.
 
-## Getting set up
+## Changes in Python, examples or documentation
+
+You don't have to build TurboLBM for these. [Install the package](README.md#install) for Python 3.13 and clone your fork. With Matplotlib and SciPy installed too, the examples and validation scripts then run as they are.
+
+If you changed the Python package itself (`python/turbolbm`), copy your files over the installed ones and run the Python API tests, which take a few minutes. In the folder of the repository, on Windows:
+
+```powershell
+py -3.13 -m pip install pytest h5py
+copy python\turbolbm\*.py (py -3.13 -c "from importlib.util import find_spec; print(*find_spec('turbolbm').submodule_search_locations)")
+py -3.13 -m pytest tests/py/api -q -m "not full"
+```
+
+On Linux, in the environment where you installed TurboLBM:
+
+```bash
+python -m pip install pytest h5py
+cp python/turbolbm/*.py "$(python -c "from importlib.util import find_spec; print(*find_spec('turbolbm').submodule_search_locations)")"
+python -m pytest tests/py/api -q -m "not full"
+```
+
+Use Python 3.13, because the package needs it and other versions can hide an error.
+
+### Adding an example
+
+The scripts in [examples](examples) show the style:
+
+- One script of about one page. It needs only TurboLBM, NumPy and Matplotlib, uses `devices="auto"` and finishes within a few minutes on a GPU.
+- The text at the top says which flow it is, what the script prints and draws, and where the published value comes from (authors, journal, year).
+- The parameters come first, each with its meaning and unit, for example `D = 8    # diameter of the sphere, in cells`.
+- It prints one number, next to a published value if there is one.
+- It draws one picture with the name of the script, 6 inches wide and with `dpi=200`. Put a copy into `docs/images/examples` and add the example to the table in the README.
+- If it needs an input file such as a 3D model, let the script create it, or use one that may be shared freely and name its author and licence.
+
+Write the printed output, the run time and your GPU or CPU into the pull request.
+
+## Changes in the solver
 
 Install the requirements in [docs/BUILD.md](docs/BUILD.md) and, for the Python tests, `pip install pytest matplotlib h5py vtk`. Then use the presets below instead of `release` or `linux-release`: they also build all tests, with debug information. Before you send a change, run the host tests and the quick check. On Linux:
 
@@ -58,6 +93,10 @@ Device tests run on the first usable GPU, or on the OpenCL CPU runtime if there 
 
 The tests are slow on the first run, because every test program compiles its own kernels. Some tests outside the quick check need a CPU OpenCL driver even if you have a GPU. Without one they are skipped.
 
+## What GitHub checks
+
+GitHub builds every pull request on Ubuntu 24.04 with GCC 14 and Python 3.13. It runs the host tests, the quick check and the Python API tests on a CPU, which takes about 8 minutes. For your first pull request, the check starts after the maintainer has approved it. It does not cover Windows, Clang, graphics or GPUs.
+
 ## Where things are
 
 | Path | Content |
@@ -69,12 +108,14 @@ The tests are slow on the first run, because every test program compiles its own
 | `src/render` | optional in-situ graphics |
 | `src/sim` | scheduler, driver, units, geometry, refinement, I/O, public API |
 | `modules` | physics modules: a `module.toml` manifest and OpenCL fragments each |
+| `include/turbolbm` | public C++ headers |
 | `python` | nanobind extension and the `turbolbm` Python package |
 | `apps/turbolbm-run` | command-line runner |
 | `tests` | test tiers `l0` to `l3` and `py` |
 | `bench` | benchmark harness |
 | `benchmarks` | speed and accuracy benchmark scripts and their results |
 | `examples` | short scripts for new users |
+| `tools` | set-up script for Windows, package builder, plot scripts of the tests |
 | `docs` | build instructions, validation and benchmark pages with their figures |
 
 ## Taking an issue
