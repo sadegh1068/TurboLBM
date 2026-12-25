@@ -322,12 +322,12 @@ class Body:
 class _Shape:
     type = ""
 
-    def __init__(self, **args):
+    def __init__(self, **args: Any) -> None:
         self._args = {k: v for k, v in args.items() if v is not None}
         self._op = "union"
         self._with = []
 
-    def _combine(self, other, op):
+    def _combine(self, other: _Shape, op: str) -> _Shape:
         if not isinstance(other, _Shape):
             return NotImplemented
         if self._with and self._op != op:
@@ -336,11 +336,11 @@ class _Shape:
         new._op, new._with = op, self._with + [other]
         return new
 
-    def __or__(self, other): return self._combine(other, "union")
-    def __and__(self, other): return self._combine(other, "intersect")
-    def __sub__(self, other): return self._combine(other, "subtract")
+    def __or__(self, other: _Shape) -> _Shape: return self._combine(other, "union")
+    def __and__(self, other: _Shape) -> _Shape: return self._combine(other, "intersect")
+    def __sub__(self, other: _Shape) -> _Shape: return self._combine(other, "subtract")
 
-    def _to_cpp(self, si=False):
+    def _to_cpp(self, si: bool = False) -> Any:
         s = _ext._ShapeSpec()
         s.type = self.type
         s.args = {k: ([float(x) for x in v] if hasattr(v, "__len__") else [float(v)]) for k, v in self._args.items()}
@@ -357,7 +357,7 @@ class Sphere(_Shape):
 
     type = "Sphere"
 
-    def __init__(self, center, radius):
+    def __init__(self, center: Sequence[float], radius: float) -> None:
         super().__init__(center=_vec3(center, "center"), radius=radius)
 
 class Box(_Shape):
@@ -368,7 +368,7 @@ class Box(_Shape):
 
     type = "Box"
 
-    def __init__(self, lo, hi):
+    def __init__(self, lo: Sequence[float], hi: Sequence[float]) -> None:
         super().__init__(lo=_vec3(lo, "lo"), hi=_vec3(hi, "hi"))
 
 class Cylinder(_Shape):
@@ -379,7 +379,7 @@ class Cylinder(_Shape):
 
     type = "Cylinder"
 
-    def __init__(self, center, radius, axis="z", length=None):
+    def __init__(self, center: Sequence[float], radius: float, axis: str | float = "z", length: float | None = None) -> None:
         super().__init__(center=_vec3(center, "center"), radius=radius, axis=_axis(axis), length=length)
 
 class Cone(_Shape):
@@ -390,7 +390,7 @@ class Cone(_Shape):
 
     type = "Cone"
 
-    def __init__(self, base, axis, radius, height):
+    def __init__(self, base: Sequence[float], axis: str | float, radius: float, height: float) -> None:
         super().__init__(base=_vec3(base, "base"), axis=_axis(axis), radius=radius, height=height)
 
 class Torus(_Shape):
@@ -401,7 +401,7 @@ class Torus(_Shape):
 
     type = "Torus"
 
-    def __init__(self, center, axis, major, minor):
+    def __init__(self, center: Sequence[float], axis: str | float, major: float, minor: float) -> None:
         super().__init__(center=_vec3(center, "center"), axis=_axis(axis), major=major, minor=minor)
 
 class HalfSpace(_Shape):
@@ -412,7 +412,7 @@ class HalfSpace(_Shape):
 
     type = "HalfSpace"
 
-    def __init__(self, point, normal):
+    def __init__(self, point: Sequence[float], normal: Sequence[float]) -> None:
         super().__init__(point=_vec3(point, "point"), normal=_vec3(normal, "normal"))
 
 class Mesh(_Shape):
@@ -422,7 +422,7 @@ class Mesh(_Shape):
     """
     type = "Mesh"
 
-    def __init__(self, path, repair=False):
+    def __init__(self, path: str | os.PathLike[str], repair: bool = False) -> None:
         super().__init__()
         if not isinstance(path, (str, os.PathLike)):
             raise TypeError("IO-4: path must be a str or os.PathLike")
@@ -430,14 +430,14 @@ class Mesh(_Shape):
             raise TypeError("IO-5: repair must be True or False")
         self._path, self._repair, self._steps = os.path.abspath(os.fspath(path)), repair, []
 
-    def _then(self, name, values):
+    def _then(self, name: str, values: Sequence[float]) -> Mesh:
         if self._with:
             raise ValueError("IO-4: transform the mesh before combining it with other shapes (a transform of a combination would move the mesh only)")
         new = _copy.copy(self)
         new._steps = self._steps + [(name, [float(v) for v in values])]
         return new
 
-    def scale(self, factor):
+    def scale(self, factor: float) -> Mesh:
         """Scale about the origin by `factor` (> 0)."""
         if isinstance(factor, bool) or not isinstance(factor, numbers.Real):
             raise TypeError("IO-4: scale needs a number")
@@ -445,7 +445,7 @@ class Mesh(_Shape):
             raise ValueError("IO-4: the scale factor must be finite and positive")
         return self._then("scale", [factor])
 
-    def fit(self, extent=None, axis=None, height=None):
+    def fit(self, extent: float | None = None, axis: str | float | None = None, height: float | None = None) -> Mesh:
         """Scale uniformly so that the extent along `axis` (default "z") is `extent`; fit(height=h) is fit(h, axis="z")."""
         if (extent is None) == (height is None):
             raise ValueError("IO-4: fit needs exactly one of extent and height")
@@ -463,7 +463,7 @@ class Mesh(_Shape):
             raise ValueError("IO-4: the axis of fit must be 'x', 'y', 'z', 0, 1 or 2")
         return self._then("fit", [a, extent])
 
-    def rotate(self, axis, angle):
+    def rotate(self, axis: str | Sequence[float], angle: float) -> Mesh:
         """Rotate by `angle` radians about `axis` ('x', 'y', 'z' or a vector) through the centre of the bounds, right-handed."""
         if isinstance(axis, str):
             v = [0.0, 0.0, 0.0]
@@ -476,7 +476,7 @@ class Mesh(_Shape):
             raise ValueError("IO-4: the rotation needs a finite angle and a non-zero axis")
         return self._then("rotate", v + [angle])
 
-    def at(self, center):
+    def at(self, center: Sequence[float]) -> Mesh:
         """Translate so that the centre of the bounds is `center`."""
         if isinstance(center, (str, bytes)) or not hasattr(center, "__len__"):
             raise TypeError("IO-4: center must be a sequence of 2 or 3 numbers")
@@ -487,7 +487,7 @@ class Mesh(_Shape):
             raise ValueError("IO-4: center must be finite")
         return self._then("at", c)
 
-    def _to_cpp(self, si=False):
+    def _to_cpp(self, si: bool = False) -> Any:
         s = super()._to_cpp(si)
         s.path, s.transforms, s.repair = self._path, list(self._steps), self._repair
         return s
@@ -503,10 +503,10 @@ def _temperature(t, what="temperature"):
 class _Condition:
     kind = ""
 
-    def __init__(self, velocity=(0.0, 0.0, 0.0), density=1.0, temperature=None):
+    def __init__(self, velocity: Sequence[float] = (0.0, 0.0, 0.0), density: float = 1.0, temperature: float | None = None) -> None:
         self.velocity, self.density, self.temperature = _vec3(velocity, "velocity"), float(density), _temperature(temperature)
 
-    def _to_cpp(self):
+    def _to_cpp(self) -> Any:
         c = _ext._FaceCondition()
         c.kind, c.velocity, c.density = self.kind, self.velocity, self.density
         if self.temperature is not None:
@@ -517,7 +517,7 @@ class Wall(_Condition):
     """Wall boundary: a given temperature makes the wall cells fixed-temperature cells, none makes them adiabatic."""
     kind = "Wall"
 
-    def __init__(self, temperature=None):
+    def __init__(self, temperature: float | None = None) -> None:
         super().__init__(temperature=temperature)
 
 class MovingWall(_Condition):
@@ -530,28 +530,28 @@ class MovingWall(_Condition):
 
     kind = "MovingWall"
 
-    def __init__(self, velocity, temperature=None):
+    def __init__(self, velocity: Sequence[float], temperature: float | None = None) -> None:
         super().__init__(velocity, temperature=temperature)
 
 class VelocityInlet(_Condition):
     """Velocity inlet; the temperature is required when Thermal is declared."""
     kind = "VelocityInlet"
 
-    def __init__(self, velocity, temperature=None):
+    def __init__(self, velocity: Sequence[float], temperature: float | None = None) -> None:
         super().__init__(velocity, temperature=temperature)
 
 class EquilibriumBoundary(_Condition):
     """Equilibrium boundary at a given density and velocity; the temperature is required when Thermal is declared."""
     kind = "EquilibriumBoundary"
 
-    def __init__(self, density, velocity, temperature=None):
+    def __init__(self, density: float, velocity: Sequence[float], temperature: float | None = None) -> None:
         super().__init__(velocity, density, temperature)
 
 class Outflow(_Condition):
     """Convective outflow face of the phase field (PhaseField only; one face, one block)."""
     kind = "Outflow"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
 
 class PressureOutlet(_Condition):
@@ -562,7 +562,7 @@ class PressureOutlet(_Condition):
 
     kind = "PressureOutlet"
 
-    def __init__(self, density=1.0):
+    def __init__(self, density: float = 1.0) -> None:
         super().__init__(density=density)
 
 class CharacteristicBoundary(_Condition):
@@ -572,14 +572,14 @@ class CharacteristicBoundary(_Condition):
     """
     kind = "CharacteristicBoundary"
 
-    def __init__(self, sigma=0.25, length=None, mach=0.0, density=1.0, tangential_rate=None):
+    def __init__(self, sigma: float = 0.25, length: float | None = None, mach: float = 0.0, density: float = 1.0, tangential_rate: float | None = None) -> None:
         super().__init__(density=density)
         self.sigma = float(sigma)
         self.length = None if length is None else float(length)
         self.mach = float(mach)
         self.tangential_rate = None if tangential_rate is None else float(tangential_rate)
 
-    def _to_cpp(self):
+    def _to_cpp(self) -> Any:
         c = super()._to_cpp()
         c.sigma, c.mach = self.sigma, self.mach
         if self.length is not None:
@@ -595,21 +595,21 @@ class RegularisedInlet(_Condition):
     """
     kind = "RegularisedInlet"
 
-    def __init__(self, velocity):
+    def __init__(self, velocity: Sequence[float]) -> None:
         super().__init__(velocity)
 
 class RegularisedOutlet(_Condition):
     """Regularised pressure face; the normal velocity comes from the known populations, the tangential velocity is 0."""
     kind = "RegularisedOutlet"
 
-    def __init__(self, density=1.0):
+    def __init__(self, density: float = 1.0) -> None:
         super().__init__(density=density)
 
 class FreeSlip(_Condition):
     """On-node free-slip (symmetry) face."""
     kind = "FreeSlip"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
 
 class Periodic(_Condition):
@@ -620,7 +620,7 @@ class Periodic(_Condition):
 
     kind = "Periodic"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
 
 class Thermal:
