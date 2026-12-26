@@ -118,6 +118,8 @@ py -3.13 cavity.py
 
 It prints about -0.215. Ghia et al. (1982) published -0.211.
 
+Run [`python examples/lid_driven_cavity.py`](examples/lid_driven_cavity.py) with Matplotlib installed to compare both centre lines with Ghia et al. at Re = 100. It saves `lid_driven_cavity.png` and `lid_driven_cavity.csv` in the working directory.
+
 `devices="auto"` uses the first GPU, or the CPU if there is none. `"gpu"`, `"cpu"` or `"<platform>:<device>"` choose one. If you built TurboLBM yourself, first [tell Python where the package is](docs/BUILD.md#use-your-build).
 
 For your own flow, read the [user guide](docs/GUIDE.md): how to choose the cells, the speed and the viscosity, work in real units, save fields and restart a run.
@@ -179,9 +181,9 @@ Each script draws a picture and prints one number next to its published value. T
 | **[Rayleigh-Benard convection](examples/rayleigh_benard.py)** | **[Sphere on a refined grid](examples/sphere_refined.py)** |
 | <img src="docs/images/examples/rayleigh_benard.png" width="440" alt="Temperature and flow lines of convection rolls between a hot floor and a cold ceiling"> | <img src="docs/images/examples/sphere_refined.png" width="440" alt="Speed behind a sphere, dashed edges of two refined patches, and streamlines in the inner one"> |
 | thermal model | 3D, curved wall, two refined patches |
-| **[Cylinder in a channel](examples/cylinder_drag.py)** | |
-| <img src="docs/images/examples/cylinder_drag.png" width="440" alt="Speed of the flow past a cylinder in a channel, and the drag coefficient settling at 5.61"> | |
-| curved wall, drag over time | |
+| **[Cylinder in a channel](examples/cylinder_drag.py)** | **[Lid-driven cavity](examples/lid_driven_cavity.py)** |
+| <img src="docs/images/examples/cylinder_drag.png" width="440" alt="Speed of the flow past a cylinder in a channel, and the drag coefficient settling at 5.61"> | <img src="docs/images/examples/lid_driven_cavity.png" width="440" alt="Both centre-line velocity profiles compared with Ghia et al. at Re = 100"> |
+| curved wall, drag over time | moving lid, centre-line velocities |
 
 On Windows, [`live_window_demo.py`](examples/live_window_demo.py) shows the 3D flow past a sphere in a live window.
 
