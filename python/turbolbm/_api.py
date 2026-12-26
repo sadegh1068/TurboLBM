@@ -1319,10 +1319,14 @@ class Simulation:
     @classmethod
     def restart(cls, path: str | os.PathLike[str], script: str | os.PathLike[str] | bool | None = None,
                 motions: Mapping[str, Callable[..., Any]] | None = None, blocks: Sequence[int] | None = None,
-                images: Iterable[Images] | None = None, window: Window | None = None) -> "Simulation":
+                images: Iterable[Images] | None = None, window: Window | None = None,
+                modules_dir: str | os.PathLike[str] | None = None) -> "Simulation":
         """Continue from a checkpoint (a root directory gives the newest, ckpt_<step> that one).
 
         `script` is recorded as for Simulation (None: the running script; False: keep the stored one; a path: that file). `motions` maps the names of the callable motions of the checkpoint to the callables, called exactly as at declaration (a callable declared with si=True is given again in SI, seconds in and metres out; the units are stored in the checkpoint); a missing name is refused. A changed callable cannot be detected (only its name is stored), and a bit-identical restart holds only for a pure function of time. `blocks`: blocks per axis of the restarted run (None keeps the stored partition). `images`: None keeps the image outputs stored in the checkpoint; [] restarts without image outputs; a list of lb.Images replaces them. A restore that changes only the halo width (graphics on in one run, off in the other) needs no `blocks`. `window`: an lb.Window for the restarted run (a window is not stored in a checkpoint).
+
+        Pass the same `modules_dir` used for the original run to keep custom kernels.
+        None uses TURBOLBM_MODULES_DIR if set, otherwise the package modules.
         """
         p = os.fspath(path)
         if not os.path.exists(p):
@@ -1337,7 +1341,8 @@ class Simulation:
         if window is not None and not isinstance(window, Window):
             raise TypeError("GFX-35: window must be an lb.Window or None")
         win = None if window is None else window._to_cpp()
-        sim._init_state(_ext._Simulation.restart(p, _script_path(script) or "", pos, ang, blk, imgs, win, _default_modules_dir()), finalised=True)
+        modules = _default_modules_dir() if modules_dir is None else os.fspath(modules_dir)
+        sim._init_state(_ext._Simulation.restart(p, _script_path(script) or "", pos, ang, blk, imgs, win, modules), finalised=True)
         return sim
 
     def _declare(self, op: Callable[[Any], Any]) -> None:
