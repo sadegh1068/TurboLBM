@@ -6,7 +6,7 @@ TurboLBM simulates fluid flow on the GPU with the lattice Boltzmann method. You 
 
 It imports 3D models from STL and OBJ files, refines the grid where you need detail, and treats curved and moving walls. It computes turbulent flow (large-eddy simulation), free surfaces, two-phase flow, heat transfer and particles. The full list is under [Features](#features).
 
-It is meant for students and researchers in fluid mechanics who have one GPU and want to set up a flow in Python rather than in C++. It runs on one computer. For clusters, look at [OpenLB](https://www.openlb.net), [Palabos](https://palabos.unige.ch) or [waLBerla](https://www.walberla.net).
+It is meant for students and researchers in fluid mechanics who have one GPU and want to set up a flow in Python rather than in C++. It runs on one computer.
 
 <img src="docs/images/flows.webp" width="960" alt="Six validation cases computed with TurboLBM: vortex street on a refined grid, wake of a sphere, Taylor-Green vortex, Rayleigh-Benard convection, vortex dipole at a wall, rising bubble">
 
