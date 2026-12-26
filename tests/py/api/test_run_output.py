@@ -2,7 +2,6 @@ import shutil
 import threading
 import time
 import tomllib
-from pathlib import Path
 
 import h5py
 import numpy as np
@@ -99,7 +98,7 @@ def test_run_matches_the_chunked_run(lb, device):
     assert np.array_equal(a.fields["rho"].host(), b.fields["rho"].host())
 
 def test_restart_with_custom_modules(lb, device, tmp_path):
-    modules = shutil.copytree(Path(lb.__file__).parent / "modules", tmp_path / "modules")
+    modules = shutil.copytree(lb._api._DEFAULT_MODULES_DIR, tmp_path / "modules")
     kernel = modules / "force/uniform/uniform_force.clh"
     kernel.write_text(kernel.read_text().replace("P.body_force[0]", "3.0f * P.body_force[0]"))
 
