@@ -35,13 +35,15 @@ All 17 cases next to the published data, on YouTube: [part 1](https://youtu.be/Q
 - **Output:** fields (HDF5, for ParaView), checkpoints and restart. In Python also single planes, vertical lines and turbulence statistics from the GPU.
 - **Graphics (optional, Windows only):** in-situ images (raster and ray-traced free surface), slices, Q-criterion surfaces, and a live window.
 
-### Not included
+### Not included yet
 
 - Runs on a cluster (MPI).
-- Refinement that follows the flow by itself (adaptive mesh refinement). You place the patches before the run.
+- Refinement that follows the flow by itself (adaptive mesh refinement, in development). For now, you place the patches before the run.
 - Wall functions for turbulent boundary layers.
 - Bodies that the flow moves or bends, and collisions between bodies.
 - Non-Newtonian fluids, porous media, and heat conduction inside solids.
+
+If you want to work on one of these, open an [issue](https://github.com/sadegh1068/TurboLBM/issues) first, so that we can agree on the approach.
 
 ## Install
 
