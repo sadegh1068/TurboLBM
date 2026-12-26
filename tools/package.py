@@ -45,13 +45,15 @@ Documentation and questions: {url}
 METADATA = """Metadata-Version: 2.4
 Name: turbolbm
 Version: {version}
-Summary: Lattice Boltzmann flow solver for GPUs (OpenCL)
+Summary: Fluid simulation on the GPU with Python: lattice Boltzmann solver with STL import, grid refinement, turbulence and two-phase flow
 License-Expression: MIT
 License-File: LICENSE
 License-File: THIRD_PARTY_LICENSES.txt
 Project-URL: Source, {url}
 Project-URL: Issues, {url}/issues
-Keywords: lattice Boltzmann,LBM,CFD,fluid dynamics,GPU,OpenCL
+Project-URL: User guide, {url}/blob/main/docs/GUIDE.md
+Project-URL: Validation, {url}/blob/main/docs/VALIDATION.md
+Keywords: lattice Boltzmann,LBM,CFD,fluid dynamics,GPU,OpenCL,STL,grid refinement,LES,turbulence,free surface,multiphase flow
 Classifier: Development Status :: 3 - Alpha
 Classifier: Intended Audience :: Science/Research
 Classifier: Operating System :: {system}
@@ -64,7 +66,13 @@ Description-Content-Type: text/markdown
 
 TurboLBM simulates fluid flow on the GPU with the lattice Boltzmann method. You describe a case in a Python script; the solver assembles OpenCL kernels for exactly that case and runs them.
 
-It needs a GPU driver with OpenCL 1.2 or newer, or an OpenCL runtime for the CPU. Examples, validation and documentation: {url}
+## Features
+
+{features}
+
+## Requirements
+
+A GPU driver with OpenCL 1.2 or newer, or an OpenCL runtime for the CPU. Examples, validation and documentation: {url}
 """
 
 WHEEL = f"Wheel-Version: 1.0\nGenerator: turbolbm tools/package.py\nRoot-Is-Purelib: false\nTag: cp313-cp313-{PLATFORM}\n"
@@ -81,6 +89,11 @@ def output(*cmd):
 
 def version():
     return re.search(r"project\(turbolbm VERSION ([\d.]+)", (ROOT / "CMakeLists.txt").read_text("utf-8"))[1]
+
+
+def features():
+    section = re.search(r"^## Features\n+(.*?)\n+## ", (ROOT / "README.md").read_text("utf-8"), re.M | re.S)[1]
+    return re.sub(r"\]\((?!https?://)", f"]({URL}/blob/main/", section)
 
 
 def third_party_licenses(with_nanobind):
@@ -171,7 +184,7 @@ def write_wheel(folder, v, module):
     files = {f"turbolbm/{p.name}": p.read_bytes() for p in (ROOT / "python" / "turbolbm" / "__init__.py", ROOT / "python" / "turbolbm" / "_api.py", ROOT / "python" / "turbolbm" / "py.typed", module)}
     files |= {f"turbolbm/{name}": data for name, data in modules().items()}
     files |= {f"{info}/licenses/LICENSE": license_text, f"{info}/licenses/THIRD_PARTY_LICENSES.txt": third_party_licenses(True).encode(),
-              f"{info}/METADATA": METADATA.format(version=v, url=URL, system="Microsoft :: Windows" if WINDOWS else "POSIX :: Linux").encode(), f"{info}/WHEEL": WHEEL.encode()}
+              f"{info}/METADATA": METADATA.format(version=v, url=URL, features=features(), system="Microsoft :: Windows" if WINDOWS else "POSIX :: Linux").encode(), f"{info}/WHEEL": WHEEL.encode()}
     record = "".join(f"{name},sha256={base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b'=').decode()},{len(data)}\n" for name, data in files.items())
     files[f"{info}/RECORD"] = (record + f"{info}/RECORD,,\n").encode()
     path = folder / f"turbolbm-{v}-cp313-cp313-{PLATFORM}.whl"

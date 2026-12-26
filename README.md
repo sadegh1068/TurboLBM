@@ -4,6 +4,8 @@
 
 TurboLBM simulates fluid flow on the GPU with the lattice Boltzmann method. You describe a case in a Python script or a short text file; the solver assembles OpenCL kernels for exactly that case and runs them. The core is written in C++20.
 
+It imports 3D models from STL and OBJ files, refines the grid where you need detail, and treats curved and moving walls. It computes turbulent flow (large-eddy simulation), free surfaces, two-phase flow, heat transfer and particles. The full list is under [Features](#features).
+
 It is meant for students and researchers in fluid mechanics who have one GPU and want to set up a flow in Python rather than in C++. It runs on one computer. For clusters, look at [OpenLB](https://www.openlb.net), [Palabos](https://palabos.unige.ch) or [waLBerla](https://www.walberla.net).
 
 <img src="docs/images/flows.webp" width="960" alt="Six validation cases computed with TurboLBM: vortex street on a refined grid, wake of a sphere, Taylor-Green vortex, Rayleigh-Benard convection, vortex dipole at a wall, rising bubble">
@@ -24,14 +26,14 @@ All 17 cases next to the published data, on YouTube: [part 1](https://youtu.be/Q
 
 - **Lattices:** D2Q9, D3Q15, D3Q19, D3Q27.
 - **Collision models:** SRT (BGK), TRT, MRT (D2Q9, D3Q15, D3Q19), regularised and hybrid recursive regularised, cumulant (D3Q27, D3Q19).
-- **Turbulence:** Smagorinsky and WALE subgrid models, synthetic turbulence inflow.
+- **Turbulence:** large-eddy simulation (LES) with the Smagorinsky and WALE subgrid models, synthetic turbulence inflow.
 - **Boundaries:** walls, moving walls, interpolated bounce-back for curved walls, velocity inlet, pressure outlet, outflow, equilibrium, characteristic and regularised open boundaries, free slip, periodic, sponge layers.
-- **Geometry:** spheres, boxes, cylinders, cones, tori, half-spaces and triangle meshes (STL, OBJ), with boolean combinations; moving bodies and force on bodies.
+- **Geometry:** import of 3D models as triangle meshes (STL, OBJ); spheres, boxes, cylinders, cones, tori and half-spaces; boolean combinations; moving bodies and force on bodies.
 - **Multiphysics:** free surface with surface tension ([limit for small, slow drops](docs/VALIDATION.md#moving-drops-with-surface-tension)), two-phase phase-field model, thermal flow (D2Q5, D3Q7), tracer and two-way coupled particles.
-- **Grid refinement:** nested refined patches.
+- **Grid refinement:** nested refined patches. They can't be combined with the free surface or with buoyancy yet.
 - **Storage:** 32-bit populations, or 16-bit compressed storage to halve memory.
 - **Output:** fields (HDF5, for ParaView), checkpoints and restart. In Python also single planes, vertical lines and turbulence statistics from the GPU.
-- **Graphics (optional):** in-situ images (raster and ray-traced free surface), slices, Q-criterion surfaces, and a live window on Windows.
+- **Graphics (optional, Windows only):** in-situ images (raster and ray-traced free surface), slices, Q-criterion surfaces, and a live window.
 
 ## Install
 
