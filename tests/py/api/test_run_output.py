@@ -2,6 +2,7 @@ import shutil
 import threading
 import time
 import tomllib
+from pathlib import Path
 
 import h5py
 import numpy as np
@@ -96,6 +97,23 @@ def test_run_matches_the_chunked_run(lb, device):
     b.run(20)
     assert np.array_equal(a.fields["u"].host(), b.fields["u"].host())
     assert np.array_equal(a.fields["rho"].host(), b.fields["rho"].host())
+
+def test_restart_with_custom_modules(lb, device, tmp_path):
+    modules = shutil.copytree(Path(lb.__file__).parent / "modules", tmp_path / "modules")
+    kernel = modules / "force/uniform/uniform_force.clh"
+    kernel.write_text(kernel.read_text().replace("P.body_force[0]", "3.0f * P.body_force[0]"))
+
+    sim = lb.Simulation(shape=(16, 16), lattice="D2Q9", collision=lb.TRT(viscosity=0.1),
+                        devices=device, modules_dir=modules)
+    sim.add(lb.BodyForce((1e-4, 0, 0)))
+    checkpoints = tmp_path / "checkpoints"
+    sim.checkpoint(str(checkpoints), every=10)
+    sim.run(10)
+    resumed = lb.Simulation.restart(checkpoints, modules_dir=modules)
+    sim.run(10)
+    resumed.run(10)
+    assert sim.field("u")[..., 0].mean() == pytest.approx(0.006, abs=1e-6)
+    np.testing.assert_array_equal(resumed.field("u"), sim.field("u"))
 
 def test_python_restart(lb, device, tmp_path):
     out_a, out_b, ck_b = tmp_path / "out_a", tmp_path / "out_b", tmp_path / "ck_b"
