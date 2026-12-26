@@ -4,6 +4,8 @@
 
 TurboLBM simulates fluid flow on the GPU with the lattice Boltzmann method. You describe a case in a Python script or a short text file; the solver assembles OpenCL kernels for exactly that case and runs them. The core is written in C++20.
 
+It imports 3D models from STL and OBJ files, refines the grid where you need detail, and treats curved and moving walls. It computes turbulent flow (large-eddy simulation), free surfaces, two-phase flow, heat transfer and particles. The full list is under [Features](#features).
+
 It is meant for students and researchers in fluid mechanics who have one GPU and want to set up a flow in Python rather than in C++. It runs on one computer. For clusters, look at [OpenLB](https://www.openlb.net), [Palabos](https://palabos.unige.ch) or [waLBerla](https://www.walberla.net).
 
 <img src="docs/images/flows.webp" width="960" alt="Six validation cases computed with TurboLBM: vortex street on a refined grid, wake of a sphere, Taylor-Green vortex, Rayleigh-Benard convection, vortex dipole at a wall, rising bubble">
@@ -24,14 +26,24 @@ All 17 cases next to the published data, on YouTube: [part 1](https://youtu.be/Q
 
 - **Lattices:** D2Q9, D3Q15, D3Q19, D3Q27.
 - **Collision models:** SRT (BGK), TRT, MRT (D2Q9, D3Q15, D3Q19), regularised and hybrid recursive regularised, cumulant (D3Q27, D3Q19).
-- **Turbulence:** Smagorinsky and WALE subgrid models, synthetic turbulence inflow.
+- **Turbulence:** large-eddy simulation (LES) with the Smagorinsky and WALE subgrid models, synthetic turbulence inflow.
 - **Boundaries:** walls, moving walls, interpolated bounce-back for curved walls, velocity inlet, pressure outlet, outflow, equilibrium, characteristic and regularised open boundaries, free slip, periodic, sponge layers.
-- **Geometry:** spheres, boxes, cylinders, cones, tori, half-spaces and triangle meshes (STL, OBJ), with boolean combinations; moving bodies and force on bodies.
+- **Geometry:** import of 3D models as triangle meshes (STL, OBJ); spheres, boxes, cylinders, cones, tori and half-spaces; boolean combinations; smooth curved walls for bodies at rest; bodies that move or rotate as you prescribe; force and torque on bodies.
 - **Multiphysics:** free surface with surface tension ([limit for small, slow drops](docs/VALIDATION.md#moving-drops-with-surface-tension)), two-phase phase-field model, thermal flow (D2Q5, D3Q7), tracer and two-way coupled particles.
-- **Grid refinement:** nested refined patches.
-- **Storage:** 32-bit populations, or 16-bit compressed storage to halve memory.
+- **Grid refinement:** nested refined patches that you place where you need detail. They can't be combined with the free surface or with buoyancy yet.
+- **Storage:** 32-bit populations, or 16-bit compressed storage (FP16), which lowers the memory of a D3Q19 run from 93 to 55 bytes per cell.
 - **Output:** fields (HDF5, for ParaView), checkpoints and restart. In Python also single planes, vertical lines and turbulence statistics from the GPU.
-- **Graphics (optional):** in-situ images (raster and ray-traced free surface), slices, Q-criterion surfaces, and a live window on Windows.
+- **Graphics (optional, Windows only):** in-situ images (raster and ray-traced free surface), slices, Q-criterion surfaces, and a live window.
+
+### Not included yet
+
+- Runs on a cluster (MPI).
+- Refinement that follows the flow by itself (adaptive mesh refinement, in development). For now, you place the patches before the run.
+- Wall functions for turbulent boundary layers.
+- Bodies that the flow moves or bends, and collisions between bodies.
+- Non-Newtonian fluids, porous media, and heat conduction inside solids.
+
+If you want to work on one of these, open an [issue](https://github.com/sadegh1068/TurboLBM/issues) first, so that we can agree on the approach.
 
 ## Install
 
@@ -158,7 +170,7 @@ In the unpacked zip folder:
 
 ## Examples
 
-Each script is one page long, draws a picture and prints one number next to its published value. The runs took 2 to 8 seconds on an RTX PRO 6000; smaller GPUs need longer. The package does not contain them: open a script, choose "Download raw file" and run it like `cavity.py`. They need matplotlib: `py -3.13 -m pip install matplotlib`.
+Each script draws a picture and prints one number next to its published value. The cylinder took 6 seconds on an RTX 5050, the others 2 to 8 seconds on an RTX PRO 6000; smaller GPUs need longer. The package does not contain them: open a script, choose "Download raw file" and run it like `cavity.py`. They need matplotlib: `py -3.13 -m pip install matplotlib`.
 
 | [Dam break](examples/dam_break.py) | [Rising bubble](examples/rising_bubble.py) |
 |---|---|
@@ -167,6 +179,9 @@ Each script is one page long, draws a picture and prints one number next to its 
 | **[Rayleigh-Benard convection](examples/rayleigh_benard.py)** | **[Sphere on a refined grid](examples/sphere_refined.py)** |
 | <img src="docs/images/examples/rayleigh_benard.png" width="440" alt="Temperature and flow lines of convection rolls between a hot floor and a cold ceiling"> | <img src="docs/images/examples/sphere_refined.png" width="440" alt="Speed behind a sphere, dashed edges of two refined patches, and streamlines in the inner one"> |
 | thermal model | 3D, curved wall, two refined patches |
+| **[Cylinder in a channel](examples/cylinder_drag.py)** | |
+| <img src="docs/images/examples/cylinder_drag.png" width="440" alt="Speed of the flow past a cylinder in a channel, and the drag coefficient settling at 5.61"> | |
+| curved wall, drag over time | |
 
 On Windows, [`live_window_demo.py`](examples/live_window_demo.py) shows the 3D flow past a sphere in a live window.
 
