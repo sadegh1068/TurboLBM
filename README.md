@@ -158,7 +158,7 @@ In the unpacked zip folder:
 
 ## Examples
 
-Each script is one page long, draws a picture and prints one number next to its published value. The runs took 2 to 8 seconds on an RTX PRO 6000; smaller GPUs need longer. The package does not contain them: open a script, choose "Download raw file" and run it like `cavity.py`. They need matplotlib: `py -3.13 -m pip install matplotlib`.
+Each script draws a picture and prints one number next to its published value. The cylinder took 6 seconds on an RTX 5050, the others 2 to 8 seconds on an RTX PRO 6000; smaller GPUs need longer. The package does not contain them: open a script, choose "Download raw file" and run it like `cavity.py`. They need matplotlib: `py -3.13 -m pip install matplotlib`.
 
 | [Dam break](examples/dam_break.py) | [Rising bubble](examples/rising_bubble.py) |
 |---|---|
@@ -167,6 +167,9 @@ Each script is one page long, draws a picture and prints one number next to its 
 | **[Rayleigh-Benard convection](examples/rayleigh_benard.py)** | **[Sphere on a refined grid](examples/sphere_refined.py)** |
 | <img src="docs/images/examples/rayleigh_benard.png" width="440" alt="Temperature and flow lines of convection rolls between a hot floor and a cold ceiling"> | <img src="docs/images/examples/sphere_refined.png" width="440" alt="Speed behind a sphere, dashed edges of two refined patches, and streamlines in the inner one"> |
 | thermal model | 3D, curved wall, two refined patches |
+| **[Cylinder in a channel](examples/cylinder_drag.py)** | |
+| <img src="docs/images/examples/cylinder_drag.png" width="440" alt="Speed of the flow past a cylinder in a channel, and the drag coefficient settling at 5.61"> | |
+| curved wall, drag over time | |
 
 On Windows, [`live_window_demo.py`](examples/live_window_demo.py) shows the 3D flow past a sphere in a live window.
 
