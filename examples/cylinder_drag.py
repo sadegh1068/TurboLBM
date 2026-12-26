@@ -80,7 +80,7 @@ while sim.time < end_step:
     drag_coefficients.append(cd)
 
     # Print every five flow-through times; retain the full history for the plot.
-    if sample_index % 10 == 0:
+    if (sample_index + 1) % 10 == 0 or sim.time == end_step:
         print(f"t U/D = {t_star:7.2f}   Cd = {cd:9.5f}", flush=True)
     sample_index += 1
 
