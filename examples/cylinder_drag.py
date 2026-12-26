@@ -1,9 +1,12 @@
-"""Steady 2D flow past a circular cylinder in a channel at Re = 20.
+"""Schaefer-Turek (1996) DFG benchmark 2D-1: steady flow past a cylinder at Re = 20.
 
 Uses the Schaefer-Turek channel geometry with D2Q9, TRT collision and
 interpolated bounce-back on the cylinder. Prints the drag coefficient as
 the flow develops and saves the drag history and velocity magnitude to
 cylinder_drag.png.
+
+Published drag coefficient: 5.57953523384.
+Reference: https://wwwold.mathematik.tu-dortmund.de/~featflow/en/benchmarks/cfdbenchmarking/flow/dfg_benchmark1_re20.html
 
 Requires TurboLBM, NumPy and Matplotlib. Run with:
 
@@ -16,9 +19,10 @@ import turbolbm as lb
 
 RE = 20
 D = 20                         # cylinder diameter, in lattice cells
-U = 0.04                       # mean inlet velocity, in lattice units
+U = 0.02                       # mean inlet velocity, in lattice units
 NU = U * D / RE
-DURATION = 200.0               # flow-through times, measured as t * U / D
+PUBLISHED_CD = 5.57953523384
+DURATION = 100.0               # flow-through times, measured as t * U / D
 
 # Channel: length 22D, height 4.1D. The two extra rows are wall cells.
 H = 41 * D // 10
@@ -91,9 +95,13 @@ late = times >= max(0.0, DURATION - 20.0)
 mean_cd = drag_coefficients[late].mean()
 std_cd = drag_coefficients[late].std()
 
+relative_error_pct = 100.0 * (mean_cd - PUBLISHED_CD) / PUBLISHED_CD
+
 print(
     f"Mean Cd over the final {DURATION - times[late][0]:.1f} D/U: "
-    f"{mean_cd:.5f} (standard deviation {std_cd:.5f})",
+    f"{mean_cd:.5f} (published: {PUBLISHED_CD:.5f}, "
+    f"difference: {relative_error_pct:+.2f}%, "
+    f"standard deviation: {std_cd:.5f})",
     flush=True,
 )
 
@@ -102,7 +110,10 @@ velocity = np.asarray(sim.fields["u"].host(), dtype=float)[:, :, 0, :]
 speed = np.hypot(velocity[..., 0], velocity[..., 1])
 
 fig, (ax_flow, ax_drag) = plt.subplots(
-    1, 2, figsize=(12, 4.5), layout="constrained"
+    2, 1,
+    figsize=(6, 4.5),
+    layout="constrained",
+    height_ratios=(1, 1.6),
 )
 
 x = np.arange(NX)
@@ -141,5 +152,5 @@ ax_drag.set(
 ax_drag.grid(True, alpha=0.3)
 ax_drag.legend()
 
-fig.savefig("cylinder_drag.png", dpi=180)
+fig.savefig("cylinder_drag.png", dpi=200)
 print("Saved cylinder_drag.png", flush=True)
