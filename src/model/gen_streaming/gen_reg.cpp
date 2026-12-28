@@ -106,9 +106,7 @@ public:
         args.push_back(KernelArg{"fld_celltype", ArgType::buffer_const, plan.registry.celltypes.elem(), {ArgSource::Kind::field, "celltype", 0}});
         args.push_back(KernelArg{"fld_u", ArgType::buffer_const, plan.registry.fields.find("u")->elem, {ArgSource::Kind::field, "u", 0}});
         args.push_back(KernelArg{"fld_reg_s", ArgType::buffer, Elem::f32, {ArgSource::Kind::field, "reg_s", 0}});
-        args.push_back(KernelArg{"sp_ibb_q_key", ArgType::buffer_const, i64 ? Elem::i64 : Elem::u32, {ArgSource::Kind::sparse_key, "ibb_q", 0}});
-        args.push_back(KernelArg{"sp_ibb_q_val", ArgType::buffer_const, Elem::u32, {ArgSource::Kind::sparse_value, "ibb_q", 0}});
-        args.push_back(KernelArg{"sp_ibb_q_bits", ArgType::u32, Elem::u32, {ArgSource::Kind::sparse_bits, "ibb_q", 0}});
+        args.push_back(KernelArg{"sp_ibb_q_list", ArgType::buffer_const, i64 ? Elem::i64 : Elem::u32, {ArgSource::Kind::sparse_list, "ibb_q", 0}});
         args.push_back(KernelArg{"sp_ibb_q_count", ArgType::u32, Elem::u32, {ArgSource::Kind::sparse_count, "ibb_q", 0}});
         args.push_back(KernelArg{"fld_ibb_q", ArgType::buffer_const, Elem::f32, {ArgSource::Kind::field, "ibb_q", 0}});
         std::string kp, km;
@@ -124,13 +122,11 @@ public:
         emit_wale_class_function(e, plan, true);
         KernelInfo info = emit_gen_pass_head(e, plan, "boundary.interpolated", pass, std::move(args));
         info.shape = LaunchShape::linear;
-        e.line("if (sp_ibb_q_bits == 0u) return;");
-        e.line("if (get_global_id(0) >= ((size_t)1 << sp_ibb_q_bits)) return;");
-        e.line("const index_t n = sp_ibb_q_key[get_global_id(0)];");
-        e.line(std::string("if (n == ") + (i64 ? "0xFFFFFFFFFFFFFFFFul" : "0xFFFFFFFFu") + ") return;");
+        e.line("if (get_global_id(0) >= (size_t)sp_ibb_q_count) return;");
+        e.line("const index_t n = sp_ibb_q_list[get_global_id(0)];");
         e.line("const int ext[3] = { " + p0 + ", " + p1 + ", " + p2 + " };");
         e.line("const int at[3] = { (int)(n % " + p0 + sfx + "), (int)((n / " + p0 + sfx + ") % " + p1 + sfx + "), (int)(n / " + p01 + sfx + ") };");
-        e.line("const ulong w = (ulong)sp_ibb_q_val[get_global_id(0)];");
+        e.line("const ulong w = (ulong)get_global_id(0);");
         e.line("const int kp[3] = { " + kp + " }, km[3] = { " + km + " };");
         e.line("float g[9];");
         e.line("for (int k = 0; k < 9; k++) g[k] = 0.0f;");

@@ -74,7 +74,7 @@ TEST_CASE("without the modules the program text and the step sequence are those 
         s.wale = 0.5;
         rows.push_back({"D3Q19 SRT with open faces and WALE", s});
     }
-    const std::uint64_t kProgram[] = {0x5363760a7c172e8cull, 0x4f572eb3725897b8ull, 0x71ea0a1ce6a0e376ull, 0xdfd8318b3948bd38ull, 0xb478b94b437f179bull, 0x68847f4c1f4a977aull, 0x7b548a411dd30f01ull, 0x8e837a3637d3d9d3ull};
+    const std::uint64_t kProgram[] = {0x5363760a7c172e8cull, 0x4f572eb3725897b8ull, 0x71ea0a1ce6a0e376ull, 0xdfd8318b3948bd38ull, 0xb478b94b437f179bull, 0x68847f4c1f4a977aull, 0xa45c8774311006b5ull, 0x10c3ba372c117f55ull};
     const std::uint64_t kSequence[] = {0xe4eb3aa3a33cc6a0ull, 0xe4eb3aa3a33cc6a0ull, 0xe4eb3aa3a33cc6a0ull, 0xe4eb3aa3a33cc6a0ull, 0xbc8c8fcf909cdb7bull, 0x0fd5630074f2cc24ull, 0x7716eb158186b7caull, 0x52ad6d565d70433aull};
     REQUIRE(rows.size() == sizeof kProgram / sizeof kProgram[0]);
     for (std::size_t i = 0; i < rows.size(); ++i) {

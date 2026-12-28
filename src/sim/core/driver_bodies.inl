@@ -302,9 +302,8 @@ void Driver::Impl::launch_body_velocity(std::uint64_t t) {
         b.velocity.kernel->set(o_names[a], opts.origin[a]);
         b.velocity.kernel->set(g_names[a], static_cast<std::int32_t>(force_extent[a] != 0 ? force_extent[a] : block.owned[a]));
     }
-    const std::uint64_t slots = std::uint64_t{1} << it->second.bits;
     b.velocity.launch.dims = 1;
-    b.velocity.launch.global = {(slots + opts.work_group - 1) / opts.work_group * opts.work_group, 1, 1};
+    b.velocity.launch.global = {(it->second.entries + opts.work_group - 1) / opts.work_group * opts.work_group, 1, 1};
     b.velocity.launch.local = {opts.work_group, 1, 1};
     (void)enqueue(b.velocity, t);
 }

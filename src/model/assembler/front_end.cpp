@@ -39,7 +39,8 @@ std::string arg_text(const KernelArg& a) {
     switch (a.src.kind) {
         case ArgSource::Kind::population: return cv + "GLOBAL pop_" + a.src.name + "_t* restrict " + a.name;
         case ArgSource::Kind::field: return cv + "GLOBAL fld_" + a.src.name + "_t* restrict " + a.name;
-        case ArgSource::Kind::sparse_key: return "const GLOBAL index_t* restrict " + a.name;
+        case ArgSource::Kind::sparse_key:
+        case ArgSource::Kind::sparse_list: return "const GLOBAL index_t* restrict " + a.name;
         case ArgSource::Kind::sparse_value: return "const GLOBAL uint* restrict " + a.name;
         default: return "const GLOBAL float* restrict " + a.name;
     }
