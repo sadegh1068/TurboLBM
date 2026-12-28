@@ -27,6 +27,16 @@ after  = ["boundary.equilibrium", "boundary.sponge"]
 reads  = ["celltype", "nb", "ibb_q", "f.pop"]
 writes = ["f.pop"]
 
+[[pass]]
+name      = "reg_strain_ibb"
+generator = "collision.hrr.strain_ibb"
+domain    = "entries(ibb_q)"
+reads     = ["ibb_q", "u", "celltype"]
+writes    = ["reg_s"]
+phase     = ["step"]
+when      = "reg_fd:f"
+after     = ["fused", "reg_strain"]
+
 [[uses]]
 field = "celltype"
 where = "lattice(f)"

@@ -39,6 +39,7 @@ AssemblerHooks production_hooks(const KernelFrontEnd& front, InitFault fault) {
         if (n == "boundary.open.rebuild") return &open_rebuild_pass_generator();
         if (n == "subgrid.wale.nu") return &wale_nu_pass_generator();
         if (n == "collision.hrr.strain") return &reg_strain_pass_generator();
+        if (n == "collision.hrr.strain_ibb") return &reg_strain_ibb_pass_generator();
         if (n == "boundary.pf_outflow.copy") return &pf_outflow_copy_pass_generator();
         if (n == "free_surface.kappa") return &fs_kappa_pass_generator();
         return n == "particles" ? &particle_pass_generator() : nullptr;

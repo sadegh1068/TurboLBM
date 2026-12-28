@@ -21,6 +21,7 @@ const PassGenerator& open_rebuild_pass_generator();
 const PassGenerator& wale_nu_pass_generator();
 
 const PassGenerator& reg_strain_pass_generator();
+const PassGenerator& reg_strain_ibb_pass_generator();
 
 const PassGenerator& pf_outflow_copy_pass_generator();
 
