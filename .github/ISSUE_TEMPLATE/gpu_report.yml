@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        So far, TurboLBM has only been tested on [four NVIDIA cards](https://github.com/sadegh1068/TurboLBM/issues/25). Reports from AMD and Intel GPUs, and from Linux with any GPU, are the most useful. A report that something fails helps as much as a good one.
+        So far, TurboLBM has only been tested on [seven NVIDIA cards](https://github.com/sadegh1068/TurboLBM/issues/25). Reports from AMD and Intel GPUs, and from Linux with any GPU, are the most useful. A report that something fails helps as much as a good one.
 
         **On Windows** you don't have to build anything. With [Python 3.13](https://www.python.org/downloads/), run these three lines in PowerShell:
 
