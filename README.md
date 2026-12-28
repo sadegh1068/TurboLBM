@@ -59,7 +59,7 @@ You need 64-bit Windows and a current driver for your GPU (it must support OpenC
 py -3.13 -m pip install turbolbm
 ```
 
-**Without Python:** download [turbolbm-0.1.1-windows-x64.zip](https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.1/turbolbm-0.1.1-windows-x64.zip) and unpack it. It contains the program `turbolbm-run`, which reads a case from a text file.
+**Without Python:** download [turbolbm-0.1.2-windows-x64.zip](https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.2/turbolbm-0.1.2-windows-x64.zip) and unpack it. It contains the program `turbolbm-run`, which reads a case from a text file.
 
 ### Linux (experimental)
 
