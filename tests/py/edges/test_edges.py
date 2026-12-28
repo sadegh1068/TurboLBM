@@ -1,9 +1,6 @@
 import numpy as np
 import pytest
 
-def solid(sim, patch=0):
-    return (np.asarray(sim.field("celltype", patch)) & 3) != 0
-
 COLLISIONS = {"hrr": lambda lb, nu: lb.Regularised(nu), "rr": lambda lb, nu: lb.Regularised(nu, sigma=1.0), "srt": lambda lb, nu: lb.SRT(nu)}
 
 @pytest.mark.parametrize("wall", ["resting", "moving"])
@@ -27,21 +24,23 @@ def test_stress_across_the_edge_of_a_patch(lb, device, collision, wall):
     np.testing.assert_allclose(np.diff(coarse[outside]) / s, 1.0, atol=2e-3)
     np.testing.assert_allclose(np.diff(fine[inside]) / (s / 2), 1.0, atol=2e-3)
 
+@pytest.mark.parametrize("lattice", ["D3Q19", "D2Q9"])
 @pytest.mark.parametrize("shift", [-0.35, 0.0, 0.35])
-def test_hrr_next_to_a_shifted_wall(lb, device, shift):
-    """Laminar channel, walls not half a cell from the cells; before the fix the error was 8 to 10 % and small viscosities blew up."""
+def test_hrr_next_to_a_shifted_wall(lb, device, shift, lattice):
+    """Laminar channel, walls not half a cell from the cells; before the fix the error was 4 % at a shift of 0.35, and small viscosities blew up."""
     H, U, nu = 10.0, 0.05, 0.02
     lo = 1.5 + shift
-    n = (8, 24, 8)
-    sim = lb.Simulation(shape=n, lattice="D3Q19", collision=lb.Regularised(nu), storage="f32", devices=device)
+    n = (8, 24, 8) if lattice == "D3Q19" else (8, 24)
+    sim = lb.Simulation(shape=n, lattice=lattice, collision=lb.Regularised(nu), storage="f32", devices=device)
     for a, b in ((-9, lo), (lo + 2 * H, n[1] + 9)):
-        sim.geometry.add(lb.Box((-9, a, -9), (n[0] + 9, b, n[2] + 9)), interpolated=True)
+        sim.geometry.add(lb.Box((-9, a, -9), (17, b, 17)), interpolated=True)
     sim.add(lb.BodyForce((2 * nu * U / H**2, 0, 0)))
-    sim.init("u", f"{U}*max(0, 1 - (y - {lo + H})*(y - {lo + H})/{H * H}), 0, 0")
+    sim.init("u", f"{U}*max(0, 1 - (y - {lo + H})*(y - {lo + H})/{H * H}), 0" + (", 0" if len(n) == 3 else ""))
     sim.run(15000)
-    f = ~solid(sim)[4, :, 4]
     y = np.arange(n[1])
-    u = np.asarray(sim.field("u"), dtype=np.float64)[4, :, 4, 0]
+    f = (y > lo) & (y < lo + 2 * H)
+    u = np.asarray(sim.field("u"), dtype=np.float64)
+    u = u.reshape(8, n[1], -1, u.shape[-1])[4, :, 0, 0]
     assert abs(u - U * (1 - ((y - lo - H) / H)**2))[f].max() < 0.02 * U
 
 @pytest.mark.parametrize("collision", ["hrr", "srt"])
