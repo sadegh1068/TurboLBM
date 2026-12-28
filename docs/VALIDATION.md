@@ -528,21 +528,21 @@ Tested with the free surface: single drops in flight, R = 6 to 40 cells, 0.005 t
 
 The vortex street of case 5 at Re = 100 on three grids: a uniform coarse grid with 10 cells per diameter, the same grid with two nested 2:1 patches (20 and 40 cells per diameter, the cylinder inside the inner one), and a uniform grid with 40 cells per diameter. D2Q9 with regularised collision and interpolated bounce-back, box of 60 x 50 diameters. The free stream is prescribed on all four sides with `EquilibriumBoundary`, because `FreeSlip`, which case 5 has on two sides, does not work with refinement yet. `VelocityInlet` and `PressureOutlet` do. Case 5 has 40 cells per diameter too, but TRT collision and other boundaries; its drag (1.351) and lift (0.233) are therefore not the values of the uniform fine grid here.
 
-The refined grid needs 33 times fewer cell updates than the uniform fine grid. It took 62 s on the RTX 5050 instead of 516 s, a factor of 8, because the small patches run at a quarter of the speed per cell. The uniform coarse grid took 6 s.
+The refined grid needs 33 times fewer cell updates than the uniform fine grid. It took 35 to 55 s in three runs on the RTX 5050 instead of 514 s, a factor of 9 to 15, because the small patches run slower per cell. The uniform coarse grid took 5 s.
 
-The patches remove most of the error of the coarse grid: 2.4 to 0.6 % in the drag, 22 to 4 % in the lift and 3.9 to 0.3 % in the Strouhal number. The rest of the lift error does not come from the size of the inner patch. With an inner patch that ends 10 instead of 5 diameters behind the cylinder and is 6 instead of 4 diameters wide, the lift changes by only 0.7 %.
+The patches remove most of the error of the coarse grid: 4.2 to 0.1 % in the drag, 11 to 0.6 % in the lift and 5.4 to less than 0.1 % in the Strouhal number.
 
 <!-- table: Grid refinement -->
 | Quantity | TurboLBM | Reference | Difference | Source |
 |---|---|---|---|---|
-| refined grid: cD | 1.333 | 1.33 | +0.26 % | Park et al. 1998 |
-| refined against uniform fine: cD | 1.333 | 1.342 | -0.62 % | uniform fine grid |
-| uniform coarse against uniform fine: cD | 1.31 | 1.342 | -2.39 % | uniform fine grid |
-| refined grid: cL rms | 0.218 | 0.2348 | -7.16 % | Park et al. 1998 |
-| refined against uniform fine: cL rms | 0.218 | 0.228 | -4.39 % | uniform fine grid |
-| uniform coarse against uniform fine: cL rms | 0.1777 | 0.228 | -22.08 % | uniform fine grid |
-| refined grid: St | 0.1657 | 0.164 | +1.02 % | Williamson 1989 (experiment) |
-| refined against uniform fine: St | 0.1657 | 0.1662 | -0.26 % | uniform fine grid |
-| uniform coarse against uniform fine: St | 0.1598 | 0.1662 | -3.85 % | uniform fine grid |
+| refined grid: cD | 1.348 | 1.33 | +1.34 % | Park et al. 1998 |
+| refined against uniform fine: cD | 1.348 | 1.349 | -0.09 % | uniform fine grid |
+| uniform coarse against uniform fine: cD | 1.406 | 1.349 | +4.19 % | uniform fine grid |
+| refined grid: cL rms | 0.2302 | 0.2348 | -1.96 % | Park et al. 1998 |
+| refined against uniform fine: cL rms | 0.2302 | 0.2315 | -0.56 % | uniform fine grid |
+| uniform coarse against uniform fine: cL rms | 0.2056 | 0.2315 | -11.19 % | uniform fine grid |
+| refined grid: St | 0.1659 | 0.164 | +1.15 % | Williamson 1989 (experiment) |
+| refined against uniform fine: St | 0.1659 | 0.166 | -0.04 % | uniform fine grid |
+| uniform coarse against uniform fine: St | 0.1571 | 0.166 | -5.38 % | uniform fine grid |
 <!-- end -->
 

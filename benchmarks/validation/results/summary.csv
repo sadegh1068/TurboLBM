@@ -193,12 +193,12 @@ Capillary wave,"density ratio 10, 512 cells: rms of the amplitude",0.00974701,,0
 Capillary wave,"density ratio 1000, 128 cells: rms of the amplitude",0.0905773,,9.06,Prosperetti 1981 (exact)
 Capillary wave,"density ratio 1000, 256 cells: rms of the amplitude",0.0406127,,4.06,Prosperetti 1981 (exact)
 Capillary wave,"density ratio 1000, 512 cells: rms of the amplitude",0.0187457,,1.87,Prosperetti 1981 (exact)
-Grid refinement,refined grid: cD,1.33344,1.33,0.259,Park et al. 1998
-Grid refinement,refined against uniform fine: cD,1.33344,1.34171,-0.616,uniform fine grid
-Grid refinement,uniform coarse against uniform fine: cD,1.30962,1.34171,-2.39,uniform fine grid
-Grid refinement,refined grid: cL rms,0.217994,0.2348,-7.16,Park et al. 1998
-Grid refinement,refined against uniform fine: cL rms,0.217994,0.227992,-4.39,uniform fine grid
-Grid refinement,uniform coarse against uniform fine: cL rms,0.177658,0.227992,-22.1,uniform fine grid
-Grid refinement,refined grid: St,0.165722,0.164042,1.02,Williamson 1989 (experiment)
-Grid refinement,refined against uniform fine: St,0.165722,0.166152,-0.258,uniform fine grid
-Grid refinement,uniform coarse against uniform fine: St,0.159763,0.166152,-3.85,uniform fine grid
+Grid refinement,refined grid: cD,1.34782,1.33,1.34,Park et al. 1998
+Grid refinement,refined against uniform fine: cD,1.34782,1.34899,-0.0867,uniform fine grid
+Grid refinement,uniform coarse against uniform fine: cD,1.40555,1.34899,4.19,uniform fine grid
+Grid refinement,refined grid: cL rms,0.230196,0.2348,-1.96,Park et al. 1998
+Grid refinement,refined against uniform fine: cL rms,0.230196,0.2315,-0.563,uniform fine grid
+Grid refinement,uniform coarse against uniform fine: cL rms,0.205591,0.2315,-11.2,uniform fine grid
+Grid refinement,refined grid: St,0.165929,0.164042,1.15,Williamson 1989 (experiment)
+Grid refinement,refined against uniform fine: St,0.165929,0.165988,-0.0352,uniform fine grid
+Grid refinement,uniform coarse against uniform fine: St,0.157059,0.165988,-5.38,uniform fine grid

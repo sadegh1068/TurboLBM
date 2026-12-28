@@ -89,6 +89,6 @@ dam_break,"n^2 = 2: relative rms of the arrival time T(Z), a = 1.125 in",Martin 
 dam_break,"n^2 = 2: relative rms of the arrival time T(Z), a = 2.25 in",Martin and Moyce 1952 (experiment),1.9297
 dam_break,"n^2 = 2: rms of the column height H(t), in initial heights",Martin and Moyce 1952 (experiment),1.7477
 dam_break,n^2 = 2: column height H where it differs most,Martin and Moyce 1952 (experiment),13.9929
-cylinder_refined,refined grid: cD,Park et al. 1998,0.2588
-cylinder_refined,refined grid: cL rms,Park et al. 1998,-7.1576
-cylinder_refined,refined grid: St,Williamson 1989 (experiment),1.0245
+cylinder_refined,refined grid: cD,Park et al. 1998,1.3395
+cylinder_refined,refined grid: cL rms,Park et al. 1998,-1.9609
+cylinder_refined,refined grid: St,Williamson 1989 (experiment),1.1507

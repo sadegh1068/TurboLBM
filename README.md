@@ -230,7 +230,7 @@ TurboLBM is compared with published data in 17 cases, from the lid-driven cavity
 | Rayleigh-Taylor | 8 | 1.8 % | 2.6 % | bubble front at Re = 1000, rms | Guermond and Quartapelle 2000 |
 | Dam break | 8 | 4.9 % | +19.2 % | height of the column at late times | Martin and Moyce 1952 (experiment) |
 | Capillary wave | 3 | 1.2 % | 1.9 % | amplitude at density ratio 1000, rms | Prosperetti 1981 (exact) |
-| Grid refinement | 6 | 0.8 % | -7.2 % | lift fluctuation | Park et al. 1998 |
+| Grid refinement | 6 | 0.9 % | -2.0 % | lift fluctuation | Park et al. 1998 |
 <!-- end -->
 
 Finest grid of every case. A difference without a sign is an rms difference along a curve. The dam-break value is sensitive to rounding: repeated runs gave 14 to 20 %.

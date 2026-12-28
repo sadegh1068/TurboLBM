@@ -210,7 +210,7 @@ def cylinder_refined(a, b):
         v = pick(r, c, source="Park1998", Re=100.0)
         for s in ((-1, 1) if q == "cL" else (1,)):
             ax.axhline(s * v * (2 ** 0.5 if q == "cL" else 1), color="#191919", ls="--", lw=1.2, label="Park et al. 1998" + (", amplitude" if q == "cL" else ", mean") if s == 1 else None)
-        ax.set(title=title, xlabel="t U / D", ylabel=q, ylim=(-0.36, 0.62) if q == "cL" else (1.29, 1.37))
+        ax.set(title=title, xlabel="t U / D", ylabel=q, ylim=(-0.36, 0.62) if q == "cL" else (1.29, 1.45))
 
 # case: (plot, parameters of the short run, tolerance in percentage points, seconds on an RTX 5050)
 CASES = {
