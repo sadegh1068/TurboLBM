@@ -71,7 +71,7 @@ If you changed the solver, also run the tests of that part:
 | You changed | Add to `ctest --test-dir <build folder> -j 4 --output-on-failure` |
 |---|---|
 | collision, lattices, streaming, storage | `-R "l1_collision"` |
-| boundary conditions, STL geometry | `-R "l1_boundary\|obc_2"` |
+| boundary conditions, STL geometry | `-R "l1_boundary\|open_boundary_l1"` |
 | forces, probes, statistics | `-R "l1_observe"` |
 | checkpoint and restart | `-R "checkpoint\|m37b"` |
 | the Python package | `-L "^py$"` |

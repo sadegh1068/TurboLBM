@@ -1,8 +1,8 @@
-# Every free-surface key of the case-file schema set once, one key per line, so that the test (tests/l1/m5_9/test_m59_case.cpp) can misspell or retype each line.
+# Every free-surface key of the case-file schema set once, one key per line, so that the test (tests/l1/free_surface_api/test_m59_case.cpp) can misspell or retype each line.
 # The free-surface keys are: simulation.modules.{kind = "FreeSurface", sigma, mark_epsilon, velocity_clamp, curvature, init_repair} and the table fill (fill.{shape, center, radius, lo, hi, op, si} and fill.with.{shape, lo, hi, op}; `op` only where a `with` list follows).
 # init_repair is the repair option of the initial state ("demote", the default, or "promote"). The text @MODULES@ is replaced by the test with the path of the core module folder.
 # The second fill entry lies inside the first (a union that adds nothing), so that the case equals the API world with the sphere alone (test "case equals API").
-# The same world as the C++ World of tests/l1/m5_9/m59_rig.hpp (16 x 12 x 12, drop of radius 3.5 on the bottom wall, periodic in x and y, body force (0, 0, -1e-4), sigma 0.01).
+# The same world as the C++ World of tests/l1/free_surface_api/m59_rig.hpp (16 x 12 x 12, drop of radius 3.5 on the bottom wall, periodic in x and y, body force (0, 0, -1e-4), sigma 0.01).
 
 [simulation]
 shape = [16, 12, 12]

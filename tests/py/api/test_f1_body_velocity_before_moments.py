@@ -5,8 +5,8 @@ import h5py
 import numpy as np
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "m6_7"))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "m4"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "image_output"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "thermal_particles"))
 import m67_front as F   # noqa: E402
 from m4_helpers import slab_mask, slab_t5   # noqa: E402
 

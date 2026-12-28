@@ -1,4 +1,4 @@
-"""Plot of the heat drift of the adiabatic body run from Python (tests/py/m4/test_t5_from_python.py); the data file is the source of truth.
+"""Plot of the heat drift of the adiabatic body run from Python (tests/py/thermal_particles/test_t5_from_python.py); the data file is the source of truth.
 
 usage: python m4_10_t5_python.py <t5d_python.csv> <out.png>
 Columns of the CSV: step, drift, reference, threshold.  Draws the drift against the step with the reference (-1.29e-3) and the band of the threshold (+-1.94e-3).

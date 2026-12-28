@@ -66,9 +66,9 @@ def default_out(script, args):
     return Path(args.out) if args.out else RESULTS / (Path(script).stem + ".csv")
 
 def load_ghia():
-    """Ghia, Ghia and Shin (1982) centre-line tables, read from tests/py/gate/references.py."""
+    """Ghia, Ghia and Shin (1982) centre-line tables, read from tests/py/reference_flows/references.py."""
     import importlib.util
-    spec = importlib.util.spec_from_file_location("turbolbm_gate_references", ROOT / "tests" / "py" / "gate" / "references.py")
+    spec = importlib.util.spec_from_file_location("turbolbm_gate_references", ROOT / "tests" / "py" / "reference_flows" / "references.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

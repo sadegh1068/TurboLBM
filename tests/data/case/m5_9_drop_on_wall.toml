@@ -1,5 +1,5 @@
 # The "drop on wall" case as a case file: 8^3, walls at z = 0 and z = 7, periodic in x and y, rho = 1, u = 0, sigma = 0, no force (the front end adds a zero body force), path A,
-# the fill level phi_in = clamp(0.5 - (|x - (3.5, 3.5, 1.5)| - 2.6), 0, 1) given as an expression; two steps. The same case is driven from Python (tests/py/m5_9/test_m59_case_files.py) and compared bit for bit.
+# the fill level phi_in = clamp(0.5 - (|x - (3.5, 3.5, 1.5)| - 2.6), 0, 1) given as an expression; two steps. The same case is driven from Python (tests/py/free_surface/test_m59_case_files.py) and compared bit for bit.
 # Relative paths are resolved against the folder of this file: the tests copy it to their own folder first.
 
 [simulation]

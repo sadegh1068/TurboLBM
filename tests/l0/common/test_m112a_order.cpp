@@ -27,7 +27,7 @@ TEST_CASE("only the allow-listed passes are order_independent") {
             ++passes;
             const std::string id = mod.name + "/" + p.name;
             if (p.order_independent) found.insert(id);
-            CHECK_MESSAGE((!p.order_independent || allowed.count(id) == 1), "module " << mod.name << " pass " << p.name << " sets order_independent without an entry in the allow-list: VAL-22 then needs a random-order test (tests/l1/m5_6/test_m56_order.cpp is the model)");
+            CHECK_MESSAGE((!p.order_independent || allowed.count(id) == 1), "module " << mod.name << " pass " << p.name << " sets order_independent without an entry in the allow-list: VAL-22 then needs a random-order test (tests/l1/free_surface_conversion/test_m56_order.cpp is the model)");
         }
     }
     CHECK_MESSAGE(found == allowed, "the order_independent passes of the shipped manifests differ from the allow-list {free_surface/p2, free_surface/p4}");

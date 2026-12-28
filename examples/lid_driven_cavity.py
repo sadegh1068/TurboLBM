@@ -28,7 +28,7 @@ v = velocity[:, mid - 1 : mid + 1, 1].mean(axis=1)
 np.savetxt("lid_driven_cavity.csv", np.column_stack((s, u, s, v)), delimiter=",",
            header="y/L,u/U,x/L,v/U", comments="")
 
-# Re = 100 points from tests/py/gate/references.py, in units of box length and lid speed.
+# Re = 100 points from tests/py/reference_flows/references.py, in units of box length and lid speed.
 ghia_y = (0.9766, 0.9688, 0.9609, 0.9531, 0.8516, 0.7344, 0.6172, 0.5,
           0.4531, 0.2813, 0.1719, 0.1016, 0.0703, 0.0625, 0.0547)
 ghia_u = (0.84123, 0.78871, 0.73722, 0.68717, 0.23151, 0.00332, -0.13641, -0.20581,

@@ -1,5 +1,5 @@
 # The particle output of a case file, one key per line: [[output]] kind = "ParticlesOutput" with path, particles, attributes, every, flush. Run by turbolbm-run for 20 steps; the files are the
-# same as those of the equivalent declaration through the API (tests/l1/m4_10c/test_m410_case.cpp).
+# same as those of the equivalent declaration through the API (tests/l1/thermal_particles_case/test_m410_case.cpp).
 
 [simulation]
 shape = [16, 12]

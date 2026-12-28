@@ -104,7 +104,7 @@ TEST_CASE("buffer sizes and field kinds") {
     CHECK(r.fields()[0].name == "f");
     CHECK(r.fields()[1].name == "u");
 
-    SUBCASE("lagrangian is accepted (records particles:<attr> built from a [[lagrangian]] entry: tests/l0/m4_6); it has no per-cell bytes") {
+    SUBCASE("lagrangian is accepted (records particles:<attr> built from a [[lagrangian]] entry: tests/l0/particles_storage); it has no per-cell bytes") {
         const std::uint64_t per_cell = r.bytes_per_cell();
         CHECK_NOTHROW(r.add(spec("p", Elem::f32, FieldKind::lagrangian)));
         REQUIRE(r.find("p") != nullptr);
