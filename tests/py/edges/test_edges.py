@@ -6,27 +6,26 @@ def solid(sim, patch=0):
 
 COLLISIONS = {"hrr": lambda lb, nu: lb.Regularised(nu), "rr": lambda lb, nu: lb.Regularised(nu, sigma=1.0), "srt": lambda lb, nu: lb.SRT(nu)}
 
-@pytest.mark.parametrize("wale", [False, True])
+@pytest.mark.parametrize("wall", ["resting", "moving"])
 @pytest.mark.parametrize("collision", sorted(COLLISIONS))
-def test_stress_across_the_edge_of_a_patch(lb, device, collision, wale):
-    """Couette flow, one refined patch at the resting wall: the exact solution is a straight line on both grids."""
+def test_stress_across_the_edge_of_a_patch(lb, device, collision, wall):
+    """Couette flow, one refined patch at the resting or at the moving wall: the exact solution is a straight line on both grids."""
     U, H = 0.05, 8
     ny = 2 * H + 4
     sim = lb.Simulation(shape=(8, ny, 8), lattice="D3Q19", collision=COLLISIONS[collision](lb, 0.03), storage="f32", devices=device)
-    if wale:
-        sim.add(lb.Subgrid("wale", 0.325))
     sim.geometry.add(lb.Box((-9, -9, -9), (99, 1.5, 99)))
     sim.geometry.add(lb.Box((-9, 1.5 + 2 * H, -9), (99, ny + 9, 99)), kind="moving_wall", velocity=(U, 0, 0))
     sim.boundary("y-", lb.Wall())
     sim.boundary("y+", lb.Wall())
     sim.init("u", f"{U}*max(0, min(1, (y - 1.5)/{2 * H})), 0, 0")
-    sim.add_refinement((0, 0, 0), (8, 8, 8))
+    sim.add_refinement((0, 0, 0) if wall == "resting" else (0, ny - 8, 0), (8, 8, 8) if wall == "resting" else (8, ny, 8))
     sim.run(6000)
     coarse = np.asarray(sim.field("u", 0), dtype=np.float64)[..., 0].mean((0, 2))
     fine = np.asarray(sim.field("u", 1), dtype=np.float64)[..., 0].mean((0, 2))
     s = U / (2 * H)
-    np.testing.assert_allclose(np.diff(coarse[9:2 * H + 1]) / s, 1.0, atol=2e-3)
-    np.testing.assert_allclose(np.diff(fine[4:]) / (s / 2), 1.0, atol=2e-3)
+    outside, inside = (slice(9, 2 * H + 1), slice(4, None)) if wall == "resting" else (slice(3, ny - 9), slice(None, -5))
+    np.testing.assert_allclose(np.diff(coarse[outside]) / s, 1.0, atol=2e-3)
+    np.testing.assert_allclose(np.diff(fine[inside]) / (s / 2), 1.0, atol=2e-3)
 
 @pytest.mark.parametrize("shift", [-0.35, 0.0, 0.35])
 def test_hrr_next_to_a_shifted_wall(lb, device, shift):
@@ -65,3 +64,27 @@ def test_shifted_walls_inside_patches(lb, device, collision):
         y = q["origin"][1] + q["dx"] * np.arange(len(u)) if i else np.arange(len(u), dtype=float)
         f = (y > lo) & (y < lo + 2 * H)
         assert abs(u - U * (1 - ((y - lo - H) / H)**2))[f].max() < 0.02 * U
+
+@pytest.mark.parametrize("wale", [False, True])
+@pytest.mark.parametrize("nested", [False, True])
+def test_vortices_drift_through_patches(lb, device, nested, wale):
+    """Taylor-Green vortices carried once through the box, across the edges and corners of the patches, against the exact solution. Before the fix the error was 2.3 to 3.7 % with patches and 0.5 % without."""
+    N, nu, U, V = 64, 0.005, 0.03, (0.03, 0.012)
+    k = 2 * np.pi / N
+    sim = lb.Simulation(shape=(N, N), lattice="D2Q9", collision=lb.Regularised(nu), storage="f32", devices=device)
+    if wale:
+        sim.add(lb.Subgrid("wale", 0.325))
+    sim.init("u", f"{V[0]} + {U}*sin({k}*x)*cos({k}*y), {V[1]} - {U}*cos({k}*x)*sin({k}*y)")
+    sim.init("rho", f"1 + {0.75 * U * U}*(cos({2 * k}*x) + cos({2 * k}*y))")
+    sim.add_refinement((18, 14), (46, 42))
+    if nested:
+        sim.add_refinement((12, 12), (44, 44), parent=1)
+    sim.run(int(N / V[0]))
+    t, d = sim.time, U * np.exp(-2 * nu * k * k * sim.time)
+    for i, q in enumerate(sim.patches):
+        u = np.asarray(sim.field("u", i), dtype=np.float64)
+        u = u.reshape(u.shape[0], u.shape[1], -1)[..., :2]
+        o, h = (q["origin"], q["dx"]) if i else ((0, 0), 1.0)
+        x, y = np.meshgrid(k * (o[0] + h * np.arange(u.shape[0]) - V[0] * t), k * (o[1] + h * np.arange(u.shape[1]) - V[1] * t), indexing="ij")
+        e = np.stack([u[..., 0] - V[0] - d * np.sin(x) * np.cos(y), u[..., 1] - V[1] + d * np.cos(x) * np.sin(y)])
+        assert np.sqrt((e**2).sum(0).mean()) < 0.008 * d
