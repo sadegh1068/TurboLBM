@@ -59,7 +59,7 @@ public:
     }
 };
 
-/* Next to an interpolated wall that is not half a cell away (q != 0.5 along the axis) the half-way formula of reg_strain takes the no-slip value at the wrong place; there the difference comes from the fluid side. */
+/* Next to an interpolated wall the half-way formula of reg_strain takes the no-slip value at the wrong place. Here: second-order difference through the wall at its distance q along the axis, the cell and the next one; below q = 0.2, where the weight (1 - q) / q of the cell grows too large, the difference from the fluid side. */
 class RegStrainIbbPass final : public PassGenerator {
 public:
     std::string_view name() const override { return "collision.hrr.strain_ibb"; }
@@ -119,8 +119,8 @@ public:
         e.line("const ulong off = (ulong)c * (ulong)N_PAD;");
         e.line("const float v0 = fld_u_ld(fld_u, off + (ulong)n), vp = cp == 0u ? fld_u_ld(fld_u, off + ip) : 0.0f, vm = cm == 0u ? fld_u_ld(fld_u, off + im) : 0.0f;");
         e.line("if (cp == 0u && cm == 0u) g[3 * c + a] = 0.5f * (vp - vm);");
-        e.line("else if (cp == 0u) g[3 * c + a] = qm == 0.5f ? vp * (1.0f / 3.0f) + v0 : vp - v0;");
-        e.line("else if (cm == 0u) g[3 * c + a] = qp == 0.5f ? -v0 - vm * (1.0f / 3.0f) : v0 - vm;");
+        e.line("else if (cp == 0u) g[3 * c + a] = qm < 0.2f ? vp - v0 : vp * (qm / (1.0f + qm)) + v0 * ((1.0f - qm) / qm);");
+        e.line("else if (cm == 0u) g[3 * c + a] = qp < 0.2f ? v0 - vm : -v0 * ((1.0f - qp) / qp) - vm * (qp / (1.0f + qp));");
         e.indent(-1);
         e.line("}");
         e.indent(-1);
