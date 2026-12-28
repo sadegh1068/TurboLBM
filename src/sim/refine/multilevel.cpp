@@ -200,6 +200,10 @@ model::ModelConfig scale_model_config(
     std::optional<double> mrt_bulk_visc) {
     model::ModelConfig cfg = root_cfg;
     cfg.block = model::BlockGeometry{geom.shape, {false, false, false}, 0};
+    /* Velocity gradients (HRR, WALE) are one-sided at the border of the patch; wrapping around would take the velocity from its other side. */
+    cfg.edge_axes = 0;
+    for (std::size_t a = 0; a < 3; ++a)
+        if (geom.pad_lo[a] > 0 || geom.pad_hi[a] > 0) cfg.edge_axes = static_cast<std::uint8_t>(cfg.edge_axes | (1u << a));
     if (geom.level == 0) return cfg;
 
     const double scale = static_cast<double>(1ull << geom.level);

@@ -60,7 +60,7 @@ KernelInfo emit_gen_pass_head(Emitter& e, const ProgramPlan& plan, const std::st
 
 int gen_pass_open_bounded(const ProgramPlan& plan) {
     const auto it = plan.config.params.find("open_bounded");
-    return it != plan.config.params.end() && !it->second.v.empty() ? static_cast<int>(it->second.v.front()) : 0;
+    return (it != plan.config.params.end() && !it->second.v.empty() ? static_cast<int>(it->second.v.front()) : 0) | plan.config.edge_axes;
 }
 
 std::string gen_pass_scalar_param(const ProgramPlan& plan, const std::string& name, std::vector<KernelArg>& args) {
