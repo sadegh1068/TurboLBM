@@ -81,6 +81,12 @@ TEST_CASE("manifest phase") {
             }
             if (n == "streaming.inplace" || n == "body.moving" || n == "particles") continue;
             if (n == "free_surface") continue;
+            if (n == "boundary.interpolated") {
+                REQUIRE(m->passes.size() == 1);
+                CHECK(m->passes[0].name == "reg_strain_ibb");
+                CHECK(m->passes[0].phases == std::vector<PassPhase>{PassPhase::step});
+                continue;
+            }
             if (n == "boundary.pf_outflow") {
                 REQUIRE(m->passes.size() == 2);
                 for (const PassDecl& p : m->passes) CHECK_MESSAGE((p.phases == std::vector<PassPhase>{PassPhase::step}), "pass " << p.name);

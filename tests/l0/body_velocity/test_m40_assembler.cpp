@@ -191,6 +191,7 @@ TEST_CASE("the tree unchanged: same modules and pass lists as before the change 
     passes["body.moving"] = {"body_velocity"};
     passes["subgrid.wale"] = {"wale_nu"};
     passes["collision.hrr"] = {"reg_strain", "reg_strain"};
+    passes["boundary.interpolated"] = {"reg_strain_ibb"};
     passes["boundary.open"] = {"open_target", "open_target", "open_rebuild", "open_rebuild", "open_rebuild"};
     passes["particles"] = {"particle_step"};
     passes["particles.two_way"] = {"spread_gather", "spread_scatter"};
@@ -207,7 +208,7 @@ TEST_CASE("the tree unchanged: same modules and pass lists as before the change 
         for (const PassDecl& p : m->passes) got.push_back(p.name);
         const auto it = passes.find(name);
         CHECK(got == (it == passes.end() ? std::vector<std::string>{} : it->second));
-        for (const PassDecl& p : m->passes) CHECK(p.generator.has_value() == (name == "body.moving" || name == "boundary.open" || name == "subgrid.wale" || name == "collision.hrr" || name == "particles" || name == "particles.two_way" || (name == "boundary.pf_outflow" && p.name == "pf_outflow_copy") || (name == "free_surface" && p.name == "kappa") || name.rfind("streaming.", 0) == 0 && p.name.rfind("init_", 0) == 0));
+        for (const PassDecl& p : m->passes) CHECK(p.generator.has_value() == (name == "body.moving" || name == "boundary.open" || name == "boundary.interpolated" || name == "subgrid.wale" || name == "collision.hrr" || name == "particles" || name == "particles.two_way" || (name == "boundary.pf_outflow" && p.name == "pf_outflow_copy") || (name == "free_surface" && p.name == "kappa") || name.rfind("streaming.", 0) == 0 && p.name.rfind("init_", 0) == 0));
         CHECK(m->lagrangian.empty() == (name != "particles"));
         for (const UseDecl& u : m->uses) {
             if (name == "particles") {
