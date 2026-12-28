@@ -62,3 +62,24 @@ def test_hrr_next_to_a_shifted_wall(lb, device, shift):
     y = np.arange(n[1])
     u = np.asarray(sim.field("u"), dtype=np.float64)[4, :, 4, 0]
     assert abs(u - U * (1 - ((y - lo - H) / H)**2))[f].max() < 0.02 * U
+
+@pytest.mark.parametrize("collision", ["hrr", "srt"])
+def test_shifted_walls_inside_patches(lb, device, collision):
+    """Laminar channel with interpolated walls off the half-way position, both of them inside refined patches: the exact parabola on all three grids."""
+    H, U, nu, lo = 10.0, 0.05, 0.02, 1.62
+    n = (8, 24, 8)
+    sim = lb.Simulation(shape=n, lattice="D3Q19", collision=COLLISIONS[collision](lb, nu), storage="f32", devices=device)
+    for a, b in ((-9, lo), (lo + 2 * H, n[1] + 9)):
+        sim.geometry.add(lb.Box((-9, a, -9), (n[0] + 9, b, n[2] + 9)), interpolated=True)
+    sim.boundary("y-", lb.Wall())
+    sim.boundary("y+", lb.Wall())
+    sim.add(lb.BodyForce((2 * nu * U / H**2, 0, 0)))
+    sim.init("u", f"{U}*max(0, 1 - (y - {lo + H})*(y - {lo + H})/{H * H}), 0, 0")
+    sim.add_refinement((0, 0, 0), (8, 8, 8))
+    sim.add_refinement((0, 16, 0), (8, 24, 8))
+    sim.run(15000)
+    for i, q in enumerate(sim.patches):
+        u = np.asarray(sim.field("u", i), dtype=np.float64)[..., 0].mean((0, 2))
+        y = q["origin"][1] + q["dx"] * np.arange(len(u)) if i else np.arange(len(u), dtype=float)
+        f = (y > lo) & (y < lo + 2 * H)
+        assert abs(u - U * (1 - ((y - lo - H) / H)**2))[f].max() < 0.02 * U
