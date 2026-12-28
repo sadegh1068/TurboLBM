@@ -1,16 +1,16 @@
 # Benchmarks
 
-Speed of TurboLBM on three GPUs and accuracy. The scripts are in [benchmarks](../benchmarks), the data in [benchmarks/results](../benchmarks/results). The comparison with published data is on its own page, [VALIDATION.md](VALIDATION.md).
+Speed of TurboLBM on seven GPUs and accuracy. The scripts are in [benchmarks](../benchmarks), the data in [benchmarks/results](../benchmarks/results). The comparison with published data is on its own page, [VALIDATION.md](VALIDATION.md).
 
 Everything here was measured on an NVIDIA Quadro RTX 4000 (8 GB, driver 621.14) unless the text names another GPU.
 
 ## Speed
 
-TRT collision in a periodic box, median of 5 timed runs, in MLUPS (million lattice cell updates per second). Three GPUs with 256^3 cells:
+TRT collision in a periodic box, median of 5 timed runs, in MLUPS (million lattice cell updates per second). Seven NVIDIA GPUs with 256^3 cells:
 
-![Speed of three GPUs with 256^3 cells](images/speed_gpus.png)
+![Speed of seven GPUs with 256^3 cells](images/speed_gpus.png)
 
-With both storage formats, the speed grows with the memory bandwidth of the card, which is 320 GB/s for the RTX 5050, 416 GB/s for the Quadro RTX 4000 and 1597 GB/s for the RTX PRO 6000.
+The speed depends mostly on the memory bandwidth of the card, which is 320 GB/s for the RTX 5050, 416 GB/s for the Quadro RTX 4000 and 1597 GB/s for the RTX PRO 6000. The values of the other four cards are in [their table](#four-data-centre-gpus). A low power limit can also reduce the speed, as on the T4.
 
 More grids on the Quadro RTX 4000:
 
@@ -52,6 +52,29 @@ On an NVIDIA RTX PRO 6000 Blackwell Server Edition (96 GB, driver 580.196.07, Ub
 The `f32` runs move 89 to 91 % of the peak of 1597 GB/s (512-bit bus, 25 Gbit/s per pin). The largest D3Q19 grids that we ran on this card are 960^3 cells with `f32` (9520 MLUPS, 80 GB) and 1152^3 cells with `f16s` (18987 MLUPS, 82 GB). Both were split into three parts with `blocks=(1, 1, 3)`.
 
 Memory traffic counts one read and one write of every population per cell and step. In the RTX 5050 table, the share is relative to the peak of that card, 320 GB/s (128-bit bus, 20 Gbit/s per pin). Other collision models, boundaries and free-surface flow change these numbers.
+
+### Four data-centre GPUs
+
+Rented from Google Cloud, with TurboLBM 0.1.1, driver 580.196.07, Ubuntu 24.04 and the error correction (ECC) of the memory switched on:
+
+| GPU | Peak bandwidth | Lattice, grid | `f32` | `f16s` | `f16c` | Share of peak, `f32` |
+|---|---|---|---|---|---|---|
+| Tesla P4 | 192 GB/s | D3Q19, 256^3 | 919 | 1843 | 1254 | 73 % |
+| Tesla P4 | 192 GB/s | D3Q27, 256^3 | 636 | 1280 | 852 | 72 % |
+| Tesla P4 | 192 GB/s | D2Q9, 4096^2 | 1948 | 3819 | 3474 | 73 % |
+| Tesla T4 | 320 GB/s | D3Q19, 256^3 | 1466 | 1945 | 1405 | 70 % |
+| Tesla T4 | 320 GB/s | D3Q27, 256^3 | 939 | 1273 | 942 | 63 % |
+| Tesla T4 | 320 GB/s | D2Q9, 4096^2 | 3149 | 4476 | 3383 | 71 % |
+| L4 | 300 GB/s | D3Q19, 256^3 | 1458 | 2927 | 2531 | 74 % |
+| L4 | 300 GB/s | D3Q27, 256^3 | 1029 | 2017 | 1773 | 74 % |
+| L4 | 300 GB/s | D2Q9, 4096^2 | 3091 | 6329 | 6213 | 74 % |
+| Tesla V100 (SXM2, 16 GB) | 898 GB/s | D3Q19, 256^3 | 5169 | 9519 | 5197 | 87 % |
+| Tesla V100 (SXM2, 16 GB) | 898 GB/s | D3Q27, 256^3 | 3621 | 6778 | 3470 | 87 % |
+| Tesla V100 (SXM2, 16 GB) | 898 GB/s | D2Q9, 4096^2 | 10964 | 19655 | 15487 | 88 % |
+
+- The T4 and the L4 ran at their power limits of 70 W and 72 W, with lower clocks. This slows the T4 most with `f16s`: on D3Q19 it reached 3070 MLUPS in a shorter test a few minutes earlier, against 1945 in the table.
+- The V100 ran at its full clock.
+- The P4 and the V100 need NVIDIA's closed kernel driver. The open one does not support these older cards.
 
 ## Accuracy
 
@@ -101,4 +124,10 @@ The RTX PRO 6000 table comes from:
 
 ```bash
 python benchmarks/speed.py --device gpu --sizes2d 4096 --sizes3d 256,512 --storages f32,f16s,f16c --no-extra --out benchmarks/results/speed_rtxpro6000.csv
+```
+
+The table of the four data-centre GPUs comes from this command, with one output file per GPU:
+
+```bash
+python benchmarks/speed.py --device gpu --sizes2d 4096 --sizes3d 256 --storages f32,f16s,f16c --no-extra --out benchmarks/results/speed_tesla_t4.csv
 ```

@@ -82,8 +82,8 @@ def plot_speed_gpus(res, out, n=256):
     if len(gpus) < 2:
         print("skipped plot_speed_gpus: it needs the results of two or more GPUs")
         return
-    names = [g.replace("NVIDIA ", "").replace("GeForce ", "").replace(" Blackwell Server Edition", "\nServer Edition") for g in gpus]
-    fig, axes = plt.subplots(1, 2, figsize=(10, 0.8 * len(gpus) + 1.6), sharex=True, sharey=True, constrained_layout=True)
+    names = [g.replace("NVIDIA ", "").replace("GeForce ", "").replace(" Blackwell Server Edition", "\nServer Edition").replace("-SXM2-16GB", "") for g in gpus]
+    fig, axes = plt.subplots(1, 2, figsize=(10, 0.65 * len(gpus) + 1.6), sharex=True, sharey=True, constrained_layout=True)
     h = 0.36
     for ax, lattice in zip(axes, ("D3Q19", "D3Q27")):
         for k, st in enumerate(("f32", "f16s")):
