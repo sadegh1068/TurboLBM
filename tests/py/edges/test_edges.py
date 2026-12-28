@@ -1,0 +1,64 @@
+import numpy as np
+import pytest
+
+def solid(sim, patch=0):
+    return (np.asarray(sim.field("celltype", patch)) & 3) != 0
+
+COLLISIONS = {"hrr": lambda lb, nu: lb.Regularised(nu), "rr": lambda lb, nu: lb.Regularised(nu, sigma=1.0), "srt": lambda lb, nu: lb.SRT(nu)}
+
+@pytest.mark.parametrize("wale", [False, True])
+@pytest.mark.parametrize("collision", sorted(COLLISIONS))
+def test_stress_across_the_edge_of_a_patch(lb, device, collision, wale):
+    """Couette flow, one refined patch at the resting wall: the exact solution is a straight line on both grids."""
+    U, H = 0.05, 8
+    ny = 2 * H + 4
+    sim = lb.Simulation(shape=(8, ny, 8), lattice="D3Q19", collision=COLLISIONS[collision](lb, 0.03), storage="f32", devices=device)
+    if wale:
+        sim.add(lb.Subgrid("wale", 0.325))
+    sim.geometry.add(lb.Box((-9, -9, -9), (99, 1.5, 99)))
+    sim.geometry.add(lb.Box((-9, 1.5 + 2 * H, -9), (99, ny + 9, 99)), kind="moving_wall", velocity=(U, 0, 0))
+    sim.boundary("y-", lb.Wall())
+    sim.boundary("y+", lb.Wall())
+    sim.init("u", f"{U}*max(0, min(1, (y - 1.5)/{2 * H})), 0, 0")
+    sim.add_refinement((0, 0, 0), (8, 8, 8))
+    sim.run(6000)
+    coarse = np.asarray(sim.field("u", 0), dtype=np.float64)[..., 0].mean((0, 2))
+    fine = np.asarray(sim.field("u", 1), dtype=np.float64)[..., 0].mean((0, 2))
+    s = U / (2 * H)
+    np.testing.assert_allclose(np.diff(coarse[9:2 * H + 1]) / s, 1.0, atol=2e-3)
+    np.testing.assert_allclose(np.diff(fine[4:]) / (s / 2), 1.0, atol=2e-3)
+
+@pytest.mark.parametrize("collision", ["hrr", "srt"])
+def test_interpolated_walls_keep_mass(lb, device, collision):
+    """Closed pipe along x, wall off the grid everywhere, driven by a force."""
+    n, c, R = 24, 11.6, 9.3
+    sim = lb.Simulation(shape=(8, n, n), lattice="D3Q19", collision=COLLISIONS[collision](lb, 0.01), storage="f32", devices=device)
+    sim.geometry.add(lb.Box((-9, -9, -9), (99, 99, 99)) - lb.Cylinder((4, c, c), R, "x", 99), interpolated=True)
+    sim.add(lb.BodyForce((4 * 0.01 * 0.05 / R**2, 0, 0)))
+    sim.init("u", f"0.05*max(0, 1 - ((y - {c})*(y - {c}) + (z - {c})*(z - {c}))/{R * R}), 0, 0")
+    f = ~solid(sim)
+    mass = lambda: float(np.asarray(sim.field("rho"), dtype=np.float64)[f].mean())
+    m0 = mass()
+    sim.run(5000)
+    assert abs(mass() / m0 - 1.0) < 2e-6
+    u = np.asarray(sim.field("u"), dtype=np.float64)[4, ..., 0]
+    y, z = np.meshgrid(np.arange(n) - c, np.arange(n) - c, indexing="ij")
+    exact = 0.05 * (1 - (y**2 + z**2) / R**2)
+    assert abs(u - exact)[f[4]].max() < 0.03 * 0.05
+
+@pytest.mark.parametrize("shift", [-0.35, 0.0, 0.35])
+def test_hrr_next_to_a_shifted_wall(lb, device, shift):
+    """Laminar channel, walls not half a cell from the cells; before the fix the error was 8 to 10 % and small viscosities blew up."""
+    H, U, nu = 10.0, 0.05, 0.02
+    lo = 1.5 + shift
+    n = (8, 24, 8)
+    sim = lb.Simulation(shape=n, lattice="D3Q19", collision=lb.Regularised(nu), storage="f32", devices=device)
+    for a, b in ((-9, lo), (lo + 2 * H, n[1] + 9)):
+        sim.geometry.add(lb.Box((-9, a, -9), (n[0] + 9, b, n[2] + 9)), interpolated=True)
+    sim.add(lb.BodyForce((2 * nu * U / H**2, 0, 0)))
+    sim.init("u", f"{U}*max(0, 1 - (y - {lo + H})*(y - {lo + H})/{H * H}), 0, 0")
+    sim.run(15000)
+    f = ~solid(sim)[4, :, 4]
+    y = np.arange(n[1])
+    u = np.asarray(sim.field("u"), dtype=np.float64)[4, :, 4, 0]
+    assert abs(u - U * (1 - ((y - lo - H) / H)**2))[f].max() < 0.02 * U
