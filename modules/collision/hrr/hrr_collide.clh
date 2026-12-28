@@ -16,8 +16,9 @@ const float rg_fu[6] = {F[0] * f.u[0], F[1] * f.u[1], F[2] * f.u[2], 0.5f * (F[0
 for (int m = 0; m < 6; m++) rg_pt[m] = rg_pt[m] + rg_fu[m];
 const float rg_tau = 1.0f / f.omega;
 const float rg_sf[6] = {FIELD_READ_C(reg_s, n, 0), FIELD_READ_C(reg_s, n, 1), FIELD_READ_C(reg_s, n, 2), FIELD_READ_C(reg_s, n, 3), FIELD_READ_C(reg_s, n, 4), FIELD_READ_C(reg_s, n, 5)};
+const bool rg_band = rg_sf[0] > 1.0e29f;  /* mark of reg_strain: within two rows of a patch interface, strain from the populations alone */
 float rg_a2[6];
-for (int m = 0; m < 6; m++) rg_a2[m] = P.reg_sigma * rg_pt[m] + (1.0f - P.reg_sigma) * (-0.6666667f * f.rho * rg_tau * rg_sf[m]);
+for (int m = 0; m < 6; m++) rg_a2[m] = rg_band ? rg_pt[m] : P.reg_sigma * rg_pt[m] + (1.0f - P.reg_sigma) * (-0.6666667f * f.rho * rg_tau * rg_sf[m]);
 const float rg_u[3] = {f.u[0], f.u[1], f.u[2]};
 float rg_b2[6];
 for (int m = 0; m < 6; m++) rg_b2[m] = rg_a2[m] - rg_fu[m];

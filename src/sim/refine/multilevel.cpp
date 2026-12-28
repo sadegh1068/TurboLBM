@@ -269,6 +269,18 @@ MultiLevelEngine::MultiLevelEngine(
         if (const auto it = ps.model_cfg.params.find("tau_T"); it != ps.model_cfg.params.end() && !it->second.v.empty()) node.tau_T = it->second.v[0];
         if (const auto it = ps.model_cfg.params.find("cum_omega_bulk"); it != ps.model_cfg.params.end() && !it->second.v.empty()) node.tau2 = 1.0 / it->second.v[0];
 
+        ps.model_cfg.edge_bands.clear();
+        for (std::size_t j = i + 1; j < setups.size(); ++j) {
+            const PatchGeometry& ch = setups[j].geom;
+            if (ch.parent != i) continue;
+            model::EdgeBand band{ch.lo_padded, ch.hi_padded, 0, 0};
+            for (std::size_t a = 0; a < 3; ++a) {
+                band.sides = static_cast<std::uint8_t>(band.sides | (ch.pad_lo[a] > 0 ? 1u << a : 0u) | (ch.pad_hi[a] > 0 ? 8u << a : 0u));
+                if (ps.geom.periodic[a] && ps.geom.pad_lo[a] == 0 && ps.geom.pad_hi[a] == 0) band.wraps = static_cast<std::uint8_t>(band.wraps | (1u << a));
+            }
+            if (band.sides != 0) ps.model_cfg.edge_bands.push_back(band);
+        }
+
         node.built = std::make_unique<BuiltModel>(build_model(dev, modules, std::move(ps.model_cfg)));
         Schedule sched = make_schedule(program_graph(modules, node.built->config), ScheduleOptions{});
         bind_kernels(sched, node.built->source);

@@ -87,3 +87,23 @@ def test_vortices_drift_through_patches(lb, device, nested, wale):
         x, y = np.meshgrid(k * (o[0] + h * np.arange(u.shape[0]) - V[0] * t), k * (o[1] + h * np.arange(u.shape[1]) - V[1] * t), indexing="ij")
         e = np.stack([u[..., 0] - V[0] - d * np.sin(x) * np.cos(y), u[..., 1] - V[1] + d * np.cos(x) * np.sin(y)])
         assert np.sqrt((e**2).sum(0).mean()) < 0.008 * d
+
+@pytest.mark.parametrize("place", ["inside", "at the wrap"])
+def test_hrr_damping_leaves_no_force_at_a_patch_edge(lb, device, place):
+    """Decaying shear wave, one edge of the patch where the stress is largest, the other where it is zero. The total momentum stays zero; the damping of HRR, which grows with the cell size, gave a false force of 17 % of the viscous stress."""
+    L, nu, U = 32, 5e-4, 0.02
+    k = 2 * np.pi / L
+    y0 = 8 if place == "inside" else 0
+    sim = lb.Simulation(shape=(8, L, 8), lattice="D3Q19", collision=lb.Regularised(nu), storage="f32", devices=device)
+    sim.init("u", f"{U}*sin({k}*(y - {y0 - 0.5})), 0, 0")
+    sim.add_refinement((0, y0, 0), (8, y0 + 8, 8))
+
+    def momentum():
+        a = np.asarray(sim.field("u", 0), dtype=np.float64)[..., 0].copy()
+        a[:, y0:y0 + 8] = 0
+        return a.sum() + 0.125 * np.asarray(sim.field("u", 1), dtype=np.float64)[..., 0].sum()
+
+    sim.run(400)
+    p = momentum()
+    sim.run(2000)
+    assert abs(momentum() - p) / 2000 < 0.04 * 64 * nu * k * U
