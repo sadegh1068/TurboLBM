@@ -1610,7 +1610,7 @@ class Simulation:
 
         The GIL is released while the C++ loop runs. A finished run continues in the same process: run(until=N) after run() returned works (N below `time` is refused, N equal to it does nothing); outputs, the manifest and the diagnostics continue and nothing is written twice.
 
-        A stop by the STOP file returns normally (`stopped` is True). A stop by Ctrl+C ends the C++ run cleanly first (checkpoint, manifest "stopped", `stopped` True, Python's own signal handler restored) and then raises KeyboardInterrupt. Unless health=False, the run checks every 1000 steps, before every checkpoint and at the end of run() (at most once every 10 steps) that the state is finite and not too fast. A failed health check raises NumericalError; the simulation stays as it was at the failure, and no checkpoint of the failed state is written.
+        A stop by the STOP file returns normally (`stopped` is True). A stop by Ctrl+C ends the C++ run cleanly first (checkpoint, manifest "stopped", `stopped` True, Python's own signal handler restored) and then raises KeyboardInterrupt. If Ctrl+C comes too late to stop the run, the run finishes its steps (`stopped` False) and KeyboardInterrupt follows. Unless health=False, the run checks every 1000 steps, before every checkpoint and at the end of run() (at most once every 10 steps) that the state is finite and not too fast. A failed health check raises NumericalError; the simulation stays as it was at the failure, and no checkpoint of the failed state is written.
         """
         if (steps is None) == (until is None):
             raise TypeError("run() takes exactly one of steps and until")

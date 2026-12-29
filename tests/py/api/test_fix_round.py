@@ -143,6 +143,23 @@ def test_fix4_ctrl_c_stops_cleanly(lb, device, tmp_path):
     assert np.array_equal(c.fields["u"].host(), ref.fields["u"].host())
     assert np.array_equal(c.fields["rho"].host(), ref.fields["rho"].host())
 
+def test_ctrl_c_in_a_run_too_short_to_stop_is_not_lost(lb, device):
+    s = shear_wave(lb, device, n=32)
+    s.run(100)
+    start = time.perf_counter()
+    s.run(100)
+    half = (time.perf_counter() - start) / 2
+    before = signal.getsignal(signal.SIGINT)
+    timer = threading.Timer(half, lambda: signal.raise_signal(signal.SIGINT))
+    with pytest.raises(KeyboardInterrupt):
+        timer.start()
+        s.run(100)
+        timer.join()
+    assert s.stopped is False and s.stop_reason == "none"
+    assert signal.getsignal(signal.SIGINT) is before
+    s.run(20)
+    assert s.stopped is False
+
 def test_fix4_stop_file_returns_normally(lb, device, tmp_path):
     s = shear_wave(lb, device, n=8)
     s.output.add(lb.Fields(str(tmp_path), fields=["rho"], every=10**9))

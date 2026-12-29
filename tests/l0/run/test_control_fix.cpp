@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <vector>
 
 #include "base/error.hpp"
 #include "sim/core/run/control.hpp"
@@ -23,7 +24,15 @@ void touch(const fs::path& p) { std::ofstream(p, std::ios::binary) << "stop\n"; 
 
 volatile int g_hook_calls = 0;
 void test_hook(int) { g_hook_calls = g_hook_calls + 1; }
-void own_handler(int) {}
+void own_handler(int sig) { std::signal(sig, &own_handler); }
+
+volatile int g_passed_on = 0;
+volatile int g_passed_signal = 0;
+void counting_handler(int sig) {
+    g_passed_on = g_passed_on + 1;
+    g_passed_signal = sig;
+    std::signal(sig, &counting_handler);
+}
 
 using Handler = void (*)(int);
 
@@ -183,4 +192,39 @@ TEST_CASE("the handler of the test is back after a signal right before uninstall
     sc.uninstall();
     CHECK(std::signal(SIGINT, SIG_DFL) == &own_handler);
     CHECK(g_hook_calls == 0);
+}
+
+TEST_CASE("a signal that no poll has seen reaches the handler from before exactly once") {
+    std::vector<int> signals{SIGINT};
+#ifdef SIGBREAK
+    signals.push_back(SIGBREAK);
+#endif
+    run::StopControl::set_abort_hook(&test_hook);
+    for (const int sig : signals) {
+        CAPTURE(sig);
+        const Handler outer = std::signal(sig, &counting_handler);
+        REQUIRE(outer != SIG_ERR);
+        for (const std::string& when : std::vector<std::string>{"never", "after the last poll", "after a STOP file", "before a poll"}) {
+            CAPTURE(when);
+            const fs::path dir = fresh_dir("io24_passed_on");
+            g_hook_calls = 0;
+            g_passed_on = 0;
+            g_passed_signal = 0;
+            run::StopControl sc(dir);
+            sc.install();
+            if (when == "after a STOP file") touch(dir / "STOP");
+            CHECK(sc.poll() == (when == "after a STOP file"));
+            if (when != "never") std::raise(sig);
+            CHECK(g_passed_on == 0);
+            if (when == "before a poll") CHECK(sc.poll());
+            sc.uninstall();
+            const bool unseen = when == "after the last poll" || when == "after a STOP file";
+            CHECK(g_passed_on == (unseen ? 1 : 0));
+            CHECK(g_passed_signal == (unseen ? sig : 0));
+            CHECK(g_hook_calls == 0);
+            sc.uninstall();
+            CHECK(g_passed_on == (unseen ? 1 : 0));
+        }
+        CHECK(std::signal(sig, outer) == &counting_handler);
+    }
 }

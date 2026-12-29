@@ -17,6 +17,7 @@ namespace {
 using Handler = void (*)(int);
 
 std::atomic<int> g_signals{0};
+std::atomic<int> g_last_signal{0};
 std::atomic<bool> g_armed{false};
 std::atomic<Handler> g_abort_hook{nullptr};
 static_assert(std::atomic<int>::is_always_lock_free, "signal handler needs lock-free atomics");
@@ -33,6 +34,7 @@ void default_abort(int) { std::_Exit(130); }
 
 void turbolbm_stop_handler(int sig) {
     if (g_armed.load()) std::signal(sig, turbolbm_stop_handler);
+    g_last_signal.store(sig);
     const int n = g_signals.fetch_add(1) + 1;
     if (n >= 2) {
         Handler h = g_abort_hook.load();
@@ -88,7 +90,9 @@ void StopControl::uninstall() {
     give_back(SIGBREAK, g_prev_break);
 #endif
     g_owner = nullptr;
-    g_signals.store(0);
+    const bool unseen = g_signals.exchange(0) > 0 && reason_ != StopReason::signal;
+    // A signal after the last poll did not stop the run, so it goes to the handler from before.
+    if (unseen) std::raise(g_last_signal.load());
 }
 
 bool StopControl::poll() {
