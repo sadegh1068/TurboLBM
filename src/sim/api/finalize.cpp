@@ -149,6 +149,7 @@ Simulation::Impl::Needs Simulation::Impl::needs() const {
         n.equilibrium = n.equilibrium || g.kind == "equilibrium";
     }
     for (const GeomDecl& g : geoms) n.ibb = n.ibb || (g.shape.interpolated && g.kind == "wall");
+    for (const GeomDecl& g : geoms) n.wall_function = n.wall_function || (g.shape.wall_function > 0.0 && g.kind == "wall");
     return n;
 }
 
@@ -421,6 +422,7 @@ void Simulation::Impl::finalize() {
     check_reg_declarations();
     check_wale_declarations();
     check_bnd_declarations();
+    check_wall_function();
     check_open_declarations();
     check_thermal_particles();
     if (n_force > 3) throw Error(ErrorKind::Configuration, "IO-13: more than 3 force bodies are not supported yet (" + std::to_string(n_force) + " declared)");
@@ -664,6 +666,16 @@ void Simulation::Impl::finalize() {
     if (pf_on()) eng->upload_initial("phi", std::as_bytes(std::span<const float>(phi_field)));
     if (!moving.empty()) moving_lists(grid.kind, *eng);
     const std::uint64_t ibb_count = need.ibb ? ibb_list(grid, ibb_src, *eng) : 0;
+    wm_text.clear();
+    if (need.wall_function) {
+        WmRows r = wm_rows(grid, ibb_src, {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {true, true, true});
+        wm_note(0, r);
+        std::vector<std::byte> payload = wm_payload(r);
+        eng->set_sparse_list("wm_st", r.cells, std::vector<std::byte>(r.cells.size() * 27 * sizeof(float)));
+        eng->set_sparse_list("wm_geo", std::move(r.cells), std::move(payload));
+        std::vector<std::byte> layer = wm_layer_payload(r);
+        eng->set_sparse_list("wm_lay", std::move(r.layer_cells), std::move(layer));
+    }
     eng->setup();
 
     const std::vector<BodyInfo> saved_bodies = bodies;

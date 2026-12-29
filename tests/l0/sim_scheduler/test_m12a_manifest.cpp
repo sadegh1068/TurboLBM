@@ -87,6 +87,11 @@ TEST_CASE("manifest phase") {
                 CHECK(m->passes[0].phases == std::vector<PassPhase>{PassPhase::step});
                 continue;
             }
+            if (n == "boundary.wall_function") {
+                REQUIRE(m->passes.size() == 3);
+                for (const PassDecl& p : m->passes) CHECK_MESSAGE((p.phases == std::vector<PassPhase>{PassPhase::step}), "pass " << p.name);
+                continue;
+            }
             if (n == "boundary.pf_outflow") {
                 REQUIRE(m->passes.size() == 2);
                 for (const PassDecl& p : m->passes) CHECK_MESSAGE((p.phases == std::vector<PassPhase>{PassPhase::step}), "pass " << p.name);

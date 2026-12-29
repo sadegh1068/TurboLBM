@@ -132,7 +132,7 @@ struct Simulation::Impl {
 
     struct Needs {
         bool moving = false, pressure = false, equilibrium = false, open = false;
-        bool wet = false, ibb = false;
+        bool wet = false, ibb = false, wall_function = false;
         bool outflow = false;
         int outflow_face = -1, outflow_faces = 0;
     };
@@ -157,6 +157,25 @@ struct Simulation::Impl {
     };
     IbbRows ibb_rows(const turbolbm::sim::geo::Grid&, const std::vector<std::int32_t>& src, const std::array<double, 3>& origin, const std::array<double, 3>& step) const;
     static std::vector<std::byte> ibb_payload(const IbbRows&, std::uint32_t components);
+    struct WmRows {
+        std::vector<std::uint64_t> cells;
+        std::vector<std::array<float, 9>> rows;
+        std::vector<double> half_gap;
+        std::vector<std::uint64_t> layer_cells;
+        std::vector<std::array<float, 4>> layer;
+        std::uint64_t candidates = 0, left_out = 0, shortened = 0;
+        double edge = 1.0e9;                       /* smallest distance from a wall to the edge of the patch, along the normal, and its cell */
+        std::uint64_t edge_cell = 0;
+    };
+    void check_wall_function() const;
+    bool wall_function_on() const;
+    static bool wall_function_sigma_ok(const std::vector<double>& sigma);
+    WmRows wm_rows(const turbolbm::sim::geo::Grid&, const std::vector<std::int32_t>& src, const std::array<double, 3>& origin, const std::array<double, 3>& step, const std::array<bool, 3>& wrap, const std::vector<std::array<double, 6>>& covered = {}, const std::array<double, 6>* patch_box = nullptr) const;
+    static std::vector<std::byte> wm_payload(const WmRows&);
+    static std::vector<std::byte> wm_layer_payload(const WmRows&);
+    void wm_note(std::size_t patch, const WmRows&);
+    WallFunctionData wall_function_data(std::size_t patch);
+    std::string wm_text;
     std::string bnd_describe() const;
     std::uint64_t ibb_entries = 0;
     std::vector<std::array<std::uint64_t, 2>> ibb_patch_entries;

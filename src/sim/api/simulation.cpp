@@ -264,6 +264,7 @@ void Simulation::Impl::set_parameter(std::string name, std::vector<double> value
     if (name.empty()) bad("ARCH-16: a parameter needs a name");
     if (name == "cum_omega_bulk" && lower(opt.collision.kind) == "cumulant" && !(value.size() == 1 && std::isfinite(value[0]) && value[0] > 0.0 && value[0] < 2.0)) bad("CUM-4: the run parameter cum_omega_bulk must be one number with 0 < omega_2 < 2");
     if (name == "reg_sigma" && lower(opt.collision.kind) == "hrr" && !(value.size() == 1 && std::isfinite(value[0]) && value[0] > 0.0 && value[0] <= 1.0)) bad("REG-6: the run parameter reg_sigma must be one number with 0 < sigma <= 1");
+    if (name == "reg_sigma" && !wall_function_sigma_ok(value) && wall_function_on()) bad("BND-21: with a wall function the run parameter reg_sigma can be at most 0.9");
     if (name == "init_repair") bad("FS-4: there is no parameter 'init_repair': version 1 has path A and the repair `demote` only");
     if (pf_on()) pf_check_parameter(name, value);
     if (thermal_on() && (name == "alpha" || name == "tau")) {
@@ -481,6 +482,7 @@ void Simulation::init(std::string field, std::string expression, std::map<std::s
 std::uint32_t Simulation::add_refinement(std::array<std::uint32_t, 3> lo, std::array<std::uint32_t, 3> hi, std::uint32_t parent) { return impl_->add_refinement(lo, hi, parent); }
 std::size_t Simulation::patch_count() const { return impl_->patch_count(); }
 RefinementPatch Simulation::patch_info(std::size_t patch) const { return impl_->patch_info(patch); }
+WallFunctionData Simulation::wall_function_data(std::size_t patch) { return impl_->wall_function_data(patch); }
 FieldArray Simulation::field_host_patch(std::string name, std::size_t patch) { return impl_->field_host_patch(name, patch); }
 FieldArray Simulation::field_slice(std::string name, std::vector<std::uint32_t> z_indices, std::size_t patch,
                                    std::optional<std::array<std::uint32_t, 4>> xy_box) {

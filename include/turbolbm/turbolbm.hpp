@@ -102,6 +102,7 @@ struct ShapeSpec {
     std::vector<std::pair<std::string, std::vector<double>>> transforms;
     bool repair = false;
     bool interpolated = false;
+    double wall_function = 0.0;
 };
 
 struct Body {
@@ -177,6 +178,11 @@ struct FieldArray {
     std::optional<std::uint64_t> valid_time;
 };
 
+struct WallFunctionData {
+    std::vector<std::int64_t> cells;
+    std::vector<float> geometry, state;
+};
+
 struct ProbeLines {
     std::uint32_t n_probes = 0;
     std::uint32_t nz = 0;
@@ -244,6 +250,7 @@ public:
     std::size_t patch_count() const;
     RefinementPatch patch_info(std::size_t patch) const;
     FieldArray field_host_patch(std::string name, std::size_t patch);
+    WallFunctionData wall_function_data(std::size_t patch = 0);
     FieldArray field_slice(std::string name, std::vector<std::uint32_t> z_indices, std::size_t patch = 0,
                            std::optional<std::array<std::uint32_t, 4>> xy_box = std::nullopt);
     ProbeLines probe_lines_z(std::string name, std::vector<std::array<std::uint32_t, 2>> ij_list, std::size_t patch = 0);

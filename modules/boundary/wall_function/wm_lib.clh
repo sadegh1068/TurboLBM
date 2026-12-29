@@ -1,0 +1,68 @@
+/* Law of the wall of Reichardt (1951), kappa = 0.41, B = 5.2: valid at every y+, u+ = y+ at the wall. */
+static inline float turbolbm_wm_uplus(const float y)
+{
+    return 2.4390244f * log(1.0f + 0.41f * y) + 7.3746296f * (1.0f - exp(-y * 0.090909091f) - y * 0.090909091f * exp(-y * 0.33333334f));
+}
+
+static inline float turbolbm_wm_duplus(const float y)
+{
+    const float e3 = exp(-y * 0.33333334f);
+    return 1.0f / (1.0f + 0.41f * y) + 0.67042087f * (exp(-y * 0.090909091f) - e3 + y * 0.33333334f * e3);
+}
+
+/* y+ from re = y+ u+(y+) = |u| h / nu, by Newton steps from a start that is exact for small re and close to the 1/7 power law for large re. */
+static inline float turbolbm_wm_yplus(const float re)
+{
+    float y = fmax(sqrt(re), pow(re * 0.12048193f, 0.875f));
+    for (int i = 0; i < 4; i++) {
+        const float up = turbolbm_wm_uplus(y);
+        y = fmax(y - (y * up - re) / (up + y * turbolbm_wm_duplus(y)), 0.0f);
+    }
+    return y;
+}
+
+static inline float turbolbm_wm_step(const float x)
+{
+    const float t = clamp(x, 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+/* us: velocity at the distance h from the wall; u1: velocity 1.5 cells from the wall; nv: wall normal.
+   st[0] = size of the stress of the law, st[1] = weight that the state of the flow asks for: 0 where the grid resolves the wall, where the flow next to the wall runs against the flow further out (sep), and where the pressure rises along the wall by more than about apg wall stresses over the distance h (dp: pressure gradient along the flow, slow: stress of the law, both averages in time). */
+static inline void turbolbm_wm_state(const float us[3], const float u1[3], const float nv[3], const float h, const float nu, const float dp, const float slow, const float lo, const float hi, const float sep, const float apg, float st[2])
+{
+    const float un = us[0] * nv[0] + us[1] * nv[1] + us[2] * nv[2];
+    const float vn = u1[0] * nv[0] + u1[1] * nv[1] + u1[2] * nv[2];
+    float uu = 0.0f, uv = 0.0f;
+    for (int a = 0; a < 3; a++) {
+        const float ut = us[a] - un * nv[a];
+        uu = uu + ut * ut;
+        uv = uv + ut * (u1[a] - vn * nv[a]);
+    }
+    const float um = sqrt(uu);
+    const float re = um * h / nu;
+    float c = nu / h;
+    float yp = 0.0f;
+    if (re > 1.0e-4f) {
+        yp = turbolbm_wm_yplus(re);
+        c = (nu / h) * (yp / turbolbm_wm_uplus(yp));
+    }
+    st[0] = c * um;
+    float s = turbolbm_wm_step((0.5f * yp / h - lo) / fmax(hi - lo, 1.0e-6f));
+    if (sep > 0.0f) s = s * turbolbm_wm_step(uv / (sep * uu + 1.0e-20f));
+    if (apg > 0.0f) s = s * (1.0f - turbolbm_wm_step(dp * h / (apg * slow + 1.0e-20f) - 0.5f));
+    st[1] = s;
+}
+
+/* Eddy viscosity of the mixing length l (van Driest damping), full up to y1 cells off the wall and zero from y2 on. */
+static inline float turbolbm_wm_mixing(const float gr[9], const float y, const float l0, const float s, const float utau, const float nu, const float mix, const float y1, const float y2)
+{
+    float ss = 0.0f;
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++) {
+            const float a = 0.5f * (gr[3 * i + j] + gr[3 * j + i]);
+            ss = ss + a * a;
+        }
+    const float l = l0 * (1.0f - exp(-utau * y / (26.0f * nu)));
+    return s * mix * (1.0f - turbolbm_wm_step((y - y1) / fmax(y2 - y1, 1.0e-6f))) * l * l * sqrt(2.0f * ss);
+}

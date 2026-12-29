@@ -263,6 +263,11 @@ public:
         for (std::size_t b = 0; b < group_->size(); ++b) group_->driver(b).set_parameter(name, table);
     }
     void set_sparse_list(std::string_view field, std::vector<std::uint64_t> global_cells, std::vector<std::byte> payload) override { group_->set_sparse_list(field, std::move(global_cells), std::move(payload)); }
+    std::vector<std::uint64_t> user_list_cells(std::string_view field) const override { return group_->user_list_cells(field); }
+    std::vector<std::byte> sparse_payload(std::string_view field) override {
+        if (group_->size() != 1) throw Error(ErrorKind::Configuration, "sparse_payload: more than one block");
+        return group_->driver(0).sparse_payload(field);
+    }
     void move_body(std::uint32_t body, std::span<const std::uint64_t> global_cells, std::span<const std::uint32_t> words) override { group_->move_body(body, global_cells, words); }
     struct Prepared final : PreparedEngineMove {
         PreparedGroupMove move;

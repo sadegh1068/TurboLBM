@@ -1,0 +1,12 @@
+if (CELL_KIND(celltype) == KIND_FLUID && f_wall_adjacent(celltype)) {
+    const int e = sparse_find(wm_st, n), ig = sparse_find(wm_geo, n);
+    const float s = e >= 0 ? FIELD_READ_C(wm_st, e, 3) : 0.0f;
+    if (s > 0.0f && ig >= 0) {
+        /* Interpolated bounce-back on a sloping wall does not keep mass; what was gained comes back from the wall cells around (21, per area), at rest. */
+        float area = 0.0f;
+        for (int k = 1; k < Q; k++)
+            if (f_is_wall_like(FIELD_READ(celltype, nb[k]))) area = area - 6.0f * W[k] * ((float)CX[k] * FIELD_READ_C(wm_geo, ig, 0) + (float)CY[k] * FIELD_READ_C(wm_geo, ig, 1) + (float)CZ[k] * FIELD_READ_C(wm_geo, ig, 2));
+        const float dm = area * FIELD_READ_C(wm_st, e, 21);
+        for (int k = 0; k < Q; k++) f.pop[k] = f.pop[k] - W[k] * dm;
+    }
+}

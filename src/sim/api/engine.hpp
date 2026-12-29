@@ -53,6 +53,8 @@ public:
     virtual void set_parameter(std::string_view, std::vector<double>) = 0;
     virtual void set_parameter_table(std::string_view, ParamTable) = 0;
     virtual void set_sparse_list(std::string_view field, std::vector<std::uint64_t> global_cells, std::vector<std::byte> payload) = 0;
+    virtual std::vector<std::uint64_t> user_list_cells(std::string_view field) const = 0;
+    virtual std::vector<std::byte> sparse_payload(std::string_view field) = 0;
     virtual void move_body(std::uint32_t body, std::span<const std::uint64_t> global_cells, std::span<const std::uint32_t> words) = 0;
     struct PreparedEngineMove {
         virtual ~PreparedEngineMove() = default;

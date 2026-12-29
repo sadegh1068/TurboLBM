@@ -57,7 +57,8 @@ def test_geometry_keys(lb, tables):
     from turbolbm import _api
     shapes = [getattr(lb, n).__init__ for n in SHAPES + ("Mesh",)]
     compare(kw(*shapes, _api._Geometry.add), tables["geometry"],
-            py_only={"motion": "moving bodies with a prescribed motion are not supported yet (IO-13); the case file has no such key yet"},
+            py_only={"motion": "moving bodies with a prescribed motion are not supported yet (IO-13); the case file has no such key yet",
+                     "wall_function": "new and not validated for all flows; the case file has no such key yet"},
             toml_only={"op": "Python combines shapes with the operators | & -",
                        "with": "Python combines shapes with the operators | & -",
                        "name": "Python refers to a body by the handle that geometry.add returns; a case file by name", **MESH_TOML_ONLY})

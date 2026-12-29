@@ -207,6 +207,7 @@ public:
     bool bring_current(std::string_view field);
     void set_sparse_list(std::string_view field, std::vector<std::uint64_t> cells, std::vector<std::byte> payload);
     std::vector<std::uint64_t> user_list_cells(std::string_view field) const;
+    std::vector<std::byte> sparse_payload(std::string_view field);
     std::vector<ForceResult> forces(std::string_view set, std::span<const ForceBody> bodies);
     std::string force_pass_kind(std::string_view set) const;
     void set_force_extent(std::array<std::uint32_t, 3> extent);

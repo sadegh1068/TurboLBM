@@ -170,7 +170,7 @@ TEST_CASE("the tree unchanged: same modules and pass lists as before the change 
     ModuleRegistry reg;
     REQUIRE_NOTHROW(reg.load_tree(turbolbm_m08::modules_root()));
 
-    std::vector<std::string> modules = {"body.moving", "boundary.equilibrium", "boundary.interpolated", "boundary.moving_wall", "boundary.open", "boundary.pressure", "boundary.sponge", "boundary.stg", "boundary.wall", "boundary.wall_density_local", "boundary.wet_face",
+    std::vector<std::string> modules = {"body.moving", "boundary.equilibrium", "boundary.interpolated", "boundary.moving_wall", "boundary.open", "boundary.pressure", "boundary.sponge", "boundary.stg", "boundary.wall", "boundary.wall_density_local", "boundary.wall_function", "boundary.wet_face",
                                         "collision.cumulant", "collision.cumulant_d3q19", "collision.hrr", "collision.mrt.d2q9", "collision.mrt.d3q15", "collision.mrt.d3q19", "collision.rr", "collision.srt", "collision.trt", "force.static", "force.stg", "force.uniform",
                                         "lattice.d2q9", "lattice.d3q15", "lattice.d3q19", "lattice.d3q27", "observe.body_ids", "observe.force", "observe.health",
                                         "observe.probes", "observe.reduce", "observe.sums", "output.fields", "streaming.inplace", "streaming.two_array", "subgrid.nu_t",
@@ -192,6 +192,7 @@ TEST_CASE("the tree unchanged: same modules and pass lists as before the change 
     passes["subgrid.wale"] = {"wale_nu"};
     passes["collision.hrr"] = {"reg_strain", "reg_strain"};
     passes["boundary.interpolated"] = {"reg_strain_ibb"};
+    passes["boundary.wall_function"] = {"wm_stress", "wm_stress", "wm_layer"};
     passes["boundary.open"] = {"open_target", "open_target", "open_rebuild", "open_rebuild", "open_rebuild"};
     passes["particles"] = {"particle_step"};
     passes["particles.two_way"] = {"spread_gather", "spread_scatter"};
@@ -208,7 +209,7 @@ TEST_CASE("the tree unchanged: same modules and pass lists as before the change 
         for (const PassDecl& p : m->passes) got.push_back(p.name);
         const auto it = passes.find(name);
         CHECK(got == (it == passes.end() ? std::vector<std::string>{} : it->second));
-        for (const PassDecl& p : m->passes) CHECK(p.generator.has_value() == (name == "body.moving" || name == "boundary.open" || name == "boundary.interpolated" || name == "subgrid.wale" || name == "collision.hrr" || name == "particles" || name == "particles.two_way" || (name == "boundary.pf_outflow" && p.name == "pf_outflow_copy") || (name == "free_surface" && p.name == "kappa") || name.rfind("streaming.", 0) == 0 && p.name.rfind("init_", 0) == 0));
+        for (const PassDecl& p : m->passes) CHECK(p.generator.has_value() == (name == "body.moving" || name == "boundary.open" || name == "boundary.interpolated" || name == "boundary.wall_function" || name == "subgrid.wale" || name == "collision.hrr" || name == "particles" || name == "particles.two_way" || (name == "boundary.pf_outflow" && p.name == "pf_outflow_copy") || (name == "free_surface" && p.name == "kappa") || name.rfind("streaming.", 0) == 0 && p.name.rfind("init_", 0) == 0));
         CHECK(m->lagrangian.empty() == (name != "particles"));
         for (const UseDecl& u : m->uses) {
             if (name == "particles") {

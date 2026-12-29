@@ -291,6 +291,7 @@ std::string Simulation::Impl::front_end_text() const {
         t += "sponge = { faces = " + strs(sp.faces) + ", thickness = " + std::to_string(sp.thickness) + ", strength = " + hx(sp.strength) + ", density = " + hx(sp.density) + ", velocity = " + d3(sp.velocity) + " }\n";
     }
     if (ibb_entries != 0) t += "ibb_entries = " + std::to_string(ibb_entries) + "\n";
+    if (!wm_text.empty()) t += "wall_function = " + q(wm_text) + "\n";
     if (opt.phase_field) {
         const PhaseField& p = *opt.phase_field;
         t += "phase_field = { rho_light = " + hx(p.rho_light) + ", rho_heavy = " + hx(p.rho_heavy) + ", nu_light = " + hx(p.nu_light) + ", nu_heavy = " + hx(p.nu_heavy) + ", sigma = " + hx(p.sigma) +
@@ -590,6 +591,7 @@ void Simulation::Impl::restart_impl(turbolbm::sim::ckpt::Loaded&& loaded, const 
     if (const toml::array* a = root.get_as<toml::array>("smooth_shape"))
         for (const toml::node& n : *a) restored_smooth.push_back(shape_from(table_of(*n.as_table(), "shape")));
     if (const toml::table* o = root.get_as<toml::table>("options"); o != nullptr && o->contains("ibb_entries")) ibb_entries = static_cast<std::uint64_t>(int_of(*o, "ibb_entries"));
+    if (const toml::table* o = root.get_as<toml::table>("options"); o != nullptr && o->contains("wall_function")) wm_text = str_of(*o, "wall_function");
     if (const toml::array* a = root.get_as<toml::array>("face")) {
         for (const toml::node& n : *a) {
             const toml::table& f = *n.as_table();
@@ -699,6 +701,10 @@ void Simulation::Impl::restart_impl(turbolbm::sim::ckpt::Loaded&& loaded, const 
             stored.emplace_back(str_of(p, "name"), std::move(v));
         }
     }
+    const std::vector<std::string>& mods = loaded.meta.config.modules;
+    if (std::find(mods.begin(), mods.end(), "boundary.wall_function") != mods.end())
+        for (const auto& p : stored)
+            if (p.first == "reg_sigma" && !wall_function_sigma_ok(p.second)) throw Error(ErrorKind::Configuration, "BND-21: the checkpoint holds a wall function and the run parameter reg_sigma above 0.9; above that the friction is far too high");
 
     check_script();
     if (!refinements.empty()) {
