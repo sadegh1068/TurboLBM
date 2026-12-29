@@ -52,7 +52,7 @@ TEST_CASE("configurations without the modules: program text byte for byte as bef
     };
     constexpr std::size_t kRows = 11;
     const std::uint64_t kFrozen[kRows] = {0x4f572eb3725897b8ull, 0xd249ddf981299e02ull, 0x2261187f9cae3f63ull, 0x5363760a7c172e8cull, 0x3428dd1a37b557faull,
-                                          0x17442d8935ef8bdaull, 0xa0fd27cbfcb6b80aull, 0x35b71d8cf1b8f21cull, 0x68847f4c1f4a977aull, 0x7b548a411dd30f01ull, 0x8e837a3637d3d9d3ull};
+                                          0x17442d8935ef8bdaull, 0xa0fd27cbfcb6b80aull, 0x35b71d8cf1b8f21cull, 0x68847f4c1f4a977aull, 0xa45c8774311006b5ull, 0x10c3ba372c117f55ull};
     const md::ModuleRegistry reg = turbolbm_m17b::registry_with();
     const auto program = [&](const Row& r, const char* collision) {
         ol::Simulation sim(options(r.shape, r.lattice, collision));
@@ -72,6 +72,11 @@ TEST_CASE("configurations without the modules: program text byte for byte as bef
         INFO("hash " << hex(h));
         if (kFrozen[i] == 0ull) std::printf("FROZEN row %zu %s\n", i, hex(h).c_str());
         CHECK(h == kFrozen[i]);
+        if (rows[i].open) {   /* the passes over the open cells take them from the ascending list, not from the hash table */
+            CHECK(contains(text, "const GLOBAL index_t* restrict sp_open_cells_list"));
+            CHECK(contains(text, "const index_t n = sp_open_cells_list[get_global_id(0)];"));
+            CHECK_FALSE(contains(text, "sp_open_cells_key["));
+        }
         CHECK_FALSE(contains(text, "reg_sigma"));
         CHECK_FALSE(contains(text, "reg_strain"));
         CHECK_FALSE(contains(text, "rr_collide"));

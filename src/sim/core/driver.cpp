@@ -818,9 +818,9 @@ struct Driver::Impl {
         if (!r.list_field.empty()) {
             const auto it = sparse.find(r.list_field);
             if (it == sparse.end()) throw Error(ErrorKind::Internal, "pass over entries(" + r.list_field + "): the list is not built");
-            const std::uint64_t slots = it->second.bits == 0 ? 1 : std::uint64_t{1} << it->second.bits;
+            const std::uint64_t entries = std::max<std::uint64_t>(it->second.entries, 1);
             launch.dims = 1;
-            launch.global = {(slots + opts.work_group - 1) / opts.work_group * opts.work_group, 1, 1};
+            launch.global = {(entries + opts.work_group - 1) / opts.work_group * opts.work_group, 1, 1};
             launch.local = {opts.work_group, 1, 1};
         }
         backend::Event e = r.lag != lagrangian::LagPass::none ? lag->launch(r.lag, *r.kernel) : queue->launch(*r.kernel, launch);

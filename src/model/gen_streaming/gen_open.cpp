@@ -193,8 +193,8 @@ KernelInfo begin_kernel(Emitter& e, const ProgramPlan& plan, const Geo& g, const
     args.push_back({field_arg("rho", target ? ArgType::buffer : ArgType::buffer_const, Elem::f32), ""});
     args.push_back({field_arg("u", target ? ArgType::buffer : ArgType::buffer_const, Elem::f32), ""});
     args.push_back({KernelArg{"parity_" + g.set, ArgType::u32, Elem::u32, {ArgSource::Kind::parity, g.set, 0}}, ""});
-    args.push_back({KernelArg{"sp_open_cells_key", ArgType::buffer_const, g.index64 ? Elem::i64 : Elem::u32, {ArgSource::Kind::sparse_key, "open_cells", 0}}, ""});
-    args.push_back({KernelArg{"sp_open_cells_bits", ArgType::u32, Elem::u32, {ArgSource::Kind::sparse_bits, "open_cells", 0}}, ""});
+    args.push_back({KernelArg{"sp_open_cells_list", ArgType::buffer_const, g.index64 ? Elem::i64 : Elem::u32, {ArgSource::Kind::sparse_list, "open_cells", 0}}, ""});
+    args.push_back({KernelArg{"sp_open_cells_count", ArgType::u32, Elem::u32, {ArgSource::Kind::sparse_count, "open_cells", 0}}, ""});
     if (target) {
         for (const char* p : {"open_k1", "open_kt", "open_rho_inf"}) args.push_back({array_param_arg(p), ""});
     } else {
@@ -209,10 +209,8 @@ KernelInfo begin_kernel(Emitter& e, const ProgramPlan& plan, const Geo& g, const
     e.indent(1);
     e.section("framework", "kernel");
     const std::string p0 = num(g.pad[0]) + g.sfx, p01 = num(static_cast<long>(g.pad[0]) * static_cast<long>(g.pad[1])) + g.sfx, p1 = num(g.pad[1]) + g.sfx;
-    e.line("if (sp_open_cells_bits == 0u) return;");
-    e.line("if (get_global_id(0) >= ((size_t)1 << sp_open_cells_bits)) return;");
-    e.line("const index_t n = sp_open_cells_key[get_global_id(0)];");
-    e.line(std::string("if (n == ") + (g.index64 ? "0xFFFFFFFFFFFFFFFFul" : "0xFFFFFFFFu") + ") return;");
+    e.line("if (get_global_id(0) >= (size_t)sp_open_cells_count) return;");
+    e.line("const index_t n = sp_open_cells_list[get_global_id(0)];");
     e.line("const uint4 xyz = (uint4)((uint)(n % " + p0 + "), (uint)((n / " + p0 + ") % " + p1 + "), (uint)(n / " + p01 + "), 0u);");
     KernelInfo info;
     info.name = name;

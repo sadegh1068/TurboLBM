@@ -61,7 +61,7 @@ const std::uint64_t kFrozen[8][kHashes] = {
     {0x357baa437e208cf6ull, 0x331b205f281a64a9ull, 0xb1a2bae99b537e94ull, 0x74490d50f2e09841ull, 0xa0e5e529156e8748ull},
     {0x8097427068a20ad4ull, 0x6a257e97fa1ca6ccull, 0xa3b24ced162b2ae1ull, 0xab9a4fdbef0bb632ull, 0x26e2e6adbfb2deb4ull},
     {0xe959bdca41191e3dull, 0x476f06e26015e204ull, 0x8254908e4000b610ull, 0x95066ae55435d0a2ull, 0x778cf6a9ea9cb575ull},
-    {0xe4b9e262ecff65eaull, 0x99d0c9293c46a398ull, 0x1a48d2ea94011a16ull, 0xf7d5e0d1c6adf843ull, 0x3ebde502f36ec3beull},
+    {0xd23428c23a617fddull, 0x99d0c9293c46a398ull, 0x1a48d2ea94011a16ull, 0xf7d5e0d1c6adf843ull, 0xd01ba1579b9bb851ull},
     {0x962b36ce10d1cf5cull, 0x57fd64dd812a78a5ull, 0x9786717493bf40c0ull, 0x647f09d830eab733ull, 0xa0e5e529156e8748ull},
 };
 

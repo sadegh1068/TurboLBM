@@ -336,9 +336,7 @@ KernelInfo emit_body_velocity_kernel(Emitter& e, const ProgramPlan& plan, const 
     std::vector<ArgLine> args;
     args.push_back({KernelArg{"fld_u", ArgType::buffer, u->elem, {ArgSource::Kind::field, "u", 0}}, ""});
     args.push_back({KernelArg{"fld_body_cells", ArgType::buffer_const, Elem::u32, {ArgSource::Kind::field, "body_cells", 0}}, ""});
-    args.push_back({KernelArg{"sp_body_cells_key", ArgType::buffer_const, index64 ? Elem::i64 : Elem::u32, {ArgSource::Kind::sparse_key, "body_cells", 0}}, ""});
-    args.push_back({KernelArg{"sp_body_cells_val", ArgType::buffer_const, Elem::u32, {ArgSource::Kind::sparse_value, "body_cells", 0}}, ""});
-    args.push_back({KernelArg{"sp_body_cells_bits", ArgType::u32, Elem::u32, {ArgSource::Kind::sparse_bits, "body_cells", 0}}, ""});
+    args.push_back({KernelArg{"sp_body_cells_list", ArgType::buffer_const, index64 ? Elem::i64 : Elem::u32, {ArgSource::Kind::sparse_list, "body_cells", 0}}, ""});
     args.push_back({KernelArg{"sp_body_cells_count", ArgType::u32, Elem::u32, {ArgSource::Kind::sparse_count, "body_cells", 0}}, ""});
     for (const char* n : {"bv_ox", "bv_oy", "bv_oz", "bv_gx", "bv_gy", "bv_gz", "bv_px", "bv_py", "bv_pz"}) args.push_back({output_arg(n, ArgType::i32, Elem::i32), ""});
     body_param_args(args);
@@ -349,11 +347,9 @@ KernelInfo emit_body_velocity_kernel(Emitter& e, const ProgramPlan& plan, const 
     e.line(head_text("body_velocity", args));
     e.line("{");
     e.indent(1);
-    e.line("const uint slot = (uint)get_global_id(0);");
-    e.line("if (sp_body_cells_bits == 0u || slot >= (1u << sp_body_cells_bits)) return;");
-    e.line("const index_t n = sp_body_cells_key[slot];");
-    e.line(std::string("if (n == ") + (index64 ? "0xFFFFFFFFFFFFFFFFul" : "0xFFFFFFFFu") + ") return;");
-    e.line("const uint entry = sp_body_cells_val[slot];");
+    e.line("if (get_global_id(0) >= (size_t)sp_body_cells_count) return;");
+    e.line("const uint entry = (uint)get_global_id(0);");
+    e.line("const index_t n = sp_body_cells_list[entry];");
     e.line("const uint body_id = fld_body_cells_ld(fld_body_cells, (ulong)entry);");
     e.line("const uint4 xyz = (uint4)((uint)(n % " + p0 + "), (uint)((n / " + p0 + ") % " + p1 + "), (uint)(n / " + p01 + "), 0u);");
     global_coordinates(e, block);
