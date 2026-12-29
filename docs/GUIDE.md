@@ -10,6 +10,7 @@ The example is a cylinder of 1 cm in water that flows at 1 cm/s. The Reynolds nu
 - [4. Save fields](#4-save-fields)
 - [5. Stop and restart](#5-stop-and-restart)
 - [6. If the run fails](#6-if-the-run-fails)
+- [7. Wall function for turbulent flow](#7-wall-function-for-turbulent-flow)
 
 ## 1. Choose cells, speed and viscosity
 
@@ -236,3 +237,36 @@ So if a run fails, try these:
 - **A speed of 0.1 or less.** With 10 cells, the example failed at a speed of 0.2 and worked at 0.1.
 
 A run that finishes is not yet a correct one. At Re = 500, the runs of this table that finished gave drag coefficients between 1.29 and 1.97. Repeat your run with more cells and see how much the result changes, as in section 1. [VALIDATION.md](VALIDATION.md) shows the cells and settings that we used for 17 published flows.
+
+## 7. Wall function for turbulent flow
+
+In turbulent flow at a high Reynolds number, the layer next to a wall is often thinner than a cell. A plain wall then gives the wrong friction. With `wall_function=True`, the wall slides just enough that its friction, averaged over time, follows the law of the wall:
+
+```python
+import turbolbm as lb
+
+sim = lb.Simulation(shape=(64, 42, 64), lattice="D3Q19", collision=lb.Regularised(1e-4))
+sim.add(lb.Subgrid("wale", 0.325))
+for low, high in ((-9, 0.5), (40.5, 51)):    # a channel, 40 cells high
+    sim.geometry.add(lb.Box((-9, low, -9), (73, high, 73)), wall_function=True)
+sim.add(lb.BodyForce((3e-7, 0, 0)))
+sim.init("u", "0.05 + 0.005*sin(2*pi*z/16)*cos(2*pi*y/20), 0, 0.005*sin(2*pi*x/16)")
+sim.run(2000)
+
+wall = sim.wall_function()                   # one row for each cell at the wall
+print(wall["u_tau"].mean(), wall["weight"].mean())
+```
+
+`wall_function=True` also switches `interpolated=True` on. The wall reads the speed of the flow 5 cells away from it; a number from 1 to 6 instead of `True` sets another distance. In `sim.wall_function()`, `u_tau` is the friction velocity and `weight` tells you where the wall function works: 1 is fully on, 0 is a plain wall. It fades out by itself where the cells are fine enough, where the flow runs backwards at the wall, and where the pressure rises strongly along the flow.
+
+It needs a wall at rest, `Subgrid("wale")`, and `Regularised` with `sigma` of at most 0.9 (the default). TurboLBM refuses it:
+
+- with more than one block;
+- with `force=True` on any body, because the measured force would be wrong;
+- if the edge of a refined patch is less than 10 cells of that patch away from the wall.
+
+What to expect:
+
+- Along flat, tilted and round walls without separation, the friction came out 4 to 7 % too low.
+- Where the flow separates from the wall, it was no better than a plain wall.
+- A flow that starts abruptly from rest can fail with it. Start such a flow without it: call `sim.set_parameter("wm_max", 0.0)` and `sim.set_parameter("wm_mix", 0.0)` before the run, and set them to 1.0 and 1.3 once the flow has developed.

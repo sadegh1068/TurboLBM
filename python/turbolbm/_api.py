@@ -965,15 +965,22 @@ class _Geometry:
     def __init__(self, sim):
         self._sim = sim
 
-    def add(self, shape, kind="wall", velocity=None, motion=None, si=False, force=False, temperature=None, interpolated=False):
-        """interpolated=True: the links of the wall cells of the shape take linear interpolated bounce-back (kind wall; stationary walls only, one block, D2Q9 or D3Q19), so a curved body such as a Sphere or a Cylinder acts on the flow at its true surface instead of at the staircase of its cells (see examples/live_window_demo.py). lb.Images and lb.Window draw such shapes smooth either way (smooth_bodies=True; picture only)."""
+    def add(self, shape, kind="wall", velocity=None, motion=None, si=False, force=False, temperature=None, interpolated=False, wall_function=False):
+        """wall_function=True: the wall takes the shear stress of the law of the wall (Reichardt, valid at every y+) from the velocity 5 cells off the wall (less in narrow gaps), for turbulent flow that the grid does not resolve at the wall; a number of 1 to 6 sets another distance. It needs Regularised with sigma of at most 0.9 and Subgrid("wale"), in a refined patch at least 10 cells of the patch between the wall and the edge of the patch, and switches interpolated=True on. It fades to plain no-slip where the first cell lies in the viscous sublayer (y+ below 2.5 to 5), where the flow next to the wall runs against the flow further out and where the pressure rises strongly along the wall, and leaves out corners, edges and thin gaps. See sim.wall_function(). interpolated=True: the links of the wall cells of the shape take linear interpolated bounce-back (kind wall; stationary walls only, one block, D2Q9 or D3Q19), so a curved body such as a Sphere or a Cylinder acts on the flow at its true surface instead of at the staircase of its cells (see examples/live_window_demo.py). lb.Images and lb.Window draw such shapes smooth either way (smooth_bodies=True; picture only)."""
         if not isinstance(shape, _Shape):
             raise TypeError("geometry.add needs a shape (Sphere, Box, Cylinder, Cone, Torus, HalfSpace, Mesh or a combination)")
         if not isinstance(interpolated, bool):
             raise TypeError("BND-18: interpolated must be True or False")
         sim = self._sim
         spec = shape._to_cpp(si)
-        spec.interpolated = interpolated
+        if isinstance(wall_function, bool):
+            wall_function = 5.0 if wall_function else 0.0
+        elif not isinstance(wall_function, numbers.Real):
+            raise TypeError("BND-21: wall_function must be True, False or a distance in cells")
+        elif not 1.0 <= float(wall_function) <= 6.0:
+            raise ValueError("BND-21: the sampling distance of a wall function must be 1 to 6 cells")
+        spec.interpolated = interpolated or wall_function > 0
+        spec.wall_function = float(wall_function)
         if motion is not None:
             if temperature is not None and (callable(temperature) or not isinstance(temperature, numbers.Real) or isinstance(temperature, bool)):
                 raise ValueError("EXT-50: the temperature of a moving body is a constant (a number): a table or a callable is not supported (IO-29)")
@@ -1478,6 +1485,18 @@ class Simulation:
         """Read field `name` on `patch` (0 = coarse root, 1..N = refined patches) as a NumPy array of its valid interior."""
         arr, _elem, _vt = self._do(lambda c: c.field_host_patch(str(name), int(patch)))
         return arr
+
+    def wall_function(self, patch: int = 0) -> dict:
+        """The cells with a wall function on `patch` and their state after the last step, in lattice units of that patch.
+
+        cell: (E, 3) cell indices as in sim.field(name, patch); normal: (E, 3), into the fluid; distance: to the wall; sample: distance of the sampled velocity; stress: (E, 3) wall shear stress of the law of the wall; weight: 0 = plain no-slip, 1 = law of the wall; u_tau: friction velocity of the law; friction: (E, 3) what the wall takes, averaged over the wall cells around and about 100 steps; share: the wall moves along itself with weight times share times the velocity off the wall; pressure_rise: along the flow over the sampling distance, in wall stresses (the wall function fades out between 10 and 30).
+        """
+        cell, geo, st = self._do(lambda c: c.wall_function_data(int(patch)))
+        U = st[18:21]
+        return {"cell": cell, "normal": geo[:3].T.copy(), "distance": geo[3].copy(), "sample": geo[4].copy(),
+                "stress": (st[0] * U / np.maximum(np.sqrt((U * U).sum(axis=0)), 1e-20)).T.copy(), "weight": st[3].copy(), "u_tau": np.sqrt(st[0]),
+                "friction": st[12:15].T.copy(), "share": st[17].copy(),
+                "pressure_rise": st[2] * geo[4] / np.maximum(st[15], 1e-20)}
 
     def field_slice(self, name: str, z: int | Iterable[int], patch: int = 0,
                     box: tuple[tuple[int, int], tuple[int, int]] | tuple[int, int, int, int] | None = None) -> np.ndarray:

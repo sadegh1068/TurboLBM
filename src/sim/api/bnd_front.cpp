@@ -150,6 +150,7 @@ void Simulation::Impl::add_bnd_model(md::ModelConfig& cfg) const {
         cfg.params["sp_u"] = md::ParamValue{{sp.velocity[0], sp.velocity[1], sp.velocity[2]}, false};
     }
     if (n.ibb) cfg.modules.push_back("boundary.interpolated");
+    if (n.wall_function) cfg.modules.push_back("boundary.wall_function");
 }
 
 void Simulation::Impl::check_ibb_cells(const geo::Grid& grid, const std::vector<std::int32_t>& src, const std::string& where) const {
@@ -322,6 +323,7 @@ std::string Simulation::Impl::bnd_describe() const {
                    (ibb_patch_entries[p][1] ? " (" + std::to_string(ibb_patch_entries[p][1]) + " in covered cells, duplicates)" : std::string());
         out += "\n";
     } else if (n.ibb || ibb_entries != 0) out += "boundary.interpolated: " + std::to_string(ibb_entries) + " entry cells of ibb_q (linear interpolated bounce-back)\n";
+    out += wm_text;
     return out;
 }
 

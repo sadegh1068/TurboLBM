@@ -168,6 +168,7 @@ TEST_CASE("A1 manifests parse: the six core modules equal the tables") {
     tree_modules.push_back("body.moving");
     tree_modules.push_back("boundary.open");
     for (const char* extra : {"boundary.wet_face", "boundary.sponge", "boundary.interpolated"}) tree_modules.push_back(extra);
+    tree_modules.push_back("boundary.wall_function");
     tree_modules.push_back("subgrid.wale");
     for (const char* extra : {"collision.rr", "collision.hrr"}) tree_modules.push_back(extra);
     tree_modules.push_back("collision.cumulant");

@@ -1915,6 +1915,17 @@ std::vector<std::uint64_t> Driver::user_list_cells(std::string_view field) const
     return it == impl_->user_lists.end() ? std::vector<std::uint64_t>{} : it->second.first;
 }
 
+std::vector<std::byte> Driver::sparse_payload(std::string_view field) {
+    Impl& m = *impl_;
+    m.check_usable();
+    m.check_outside_callback("sparse_payload");
+    if (!m.is_sparse(field)) throw Error(ErrorKind::InvalidArgument, "ARCH-47: field '" + std::string(field) + "' is not a sparse field");
+    m.queue->finish();
+    std::uint64_t bytes = 0;
+    backend::Buffer& b = m.io_buffer(field, bytes);
+    return m.read_buffer(b, bytes);
+}
+
 std::vector<ForceResult> Driver::forces(std::string_view set, std::span<const ForceBody> bodies) {
     Impl& m = *impl_;
     m.check_usable();

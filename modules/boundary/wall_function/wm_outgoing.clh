@@ -1,0 +1,20 @@
+if (CELL_KIND(celltype) == KIND_FLUID && f_wall_adjacent(celltype)) {
+    const int e = sparse_find(wm_st, n);
+    if (e >= 0) {
+        /* momentum and mass on their way to the wall, for wm_count in the next step */
+        float g0 = 0.0f, g1 = 0.0f, g2 = 0.0f, mass = 0.0f;
+        for (int k = 1; k < Q; k++) {
+            if (f_is_wall_like(FIELD_READ(celltype, nb[k]))) {
+                mass = mass + f.pop[k];
+                g0 = g0 + (float)CX[k] * f.pop[k];
+                g1 = g1 + (float)CY[k] * f.pop[k];
+                g2 = g2 + (float)CZ[k] * f.pop[k];
+            }
+        }
+        FIELD_WRITE_C(wm_st, e, 1, f.rho);
+        FIELD_WRITE_C(wm_st, e, 26, mass);
+        FIELD_WRITE_C(wm_st, e, 6, g0);
+        FIELD_WRITE_C(wm_st, e, 7, g1);
+        FIELD_WRITE_C(wm_st, e, 8, g2);
+    }
+}

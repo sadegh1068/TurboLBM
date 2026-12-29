@@ -1,0 +1,159 @@
+[module]
+name     = "boundary.wall_function"
+requires = ["boundary.wall", "boundary.interpolated", "velocity:f", "one_step:f"]
+
+[[param]]
+name    = "wm_lo"
+type    = "f32"
+default = 2.5
+range   = [0.0, 1000.0]
+
+[[param]]
+name    = "wm_hi"
+type    = "f32"
+default = 5.0
+range   = [0.0, 1000.0]
+
+[[param]]
+name    = "wm_sep"
+type    = "f32"
+default = 0.2
+range   = [0.0, 1.0]
+
+[[param]]
+name    = "wm_apg"
+type    = "f32"
+default = 20.0
+range   = [0.0, 1.0e6]
+
+[[param]]
+name    = "wm_rate"
+type    = "f32"
+default = 0.02
+range   = [0.0, 1.0]
+
+[[param]]
+name    = "wm_gain"
+type    = "f32"
+default = 0.002
+range   = [0.0, 1.0]
+
+[[param]]
+name    = "wm_max"
+type    = "f32"
+default = 1.0
+range   = [0.0, 1000.0]
+
+[[param]]
+name    = "wm_mix"
+type    = "f32"
+default = 1.3
+range   = [0.0, 10.0]
+
+[[param]]
+name    = "wm_y1"
+type    = "f32"
+default = 3.0
+range   = [0.0, 100.0]
+
+[[param]]
+name    = "wm_y2"
+type    = "f32"
+default = 8.0
+range   = [0.0, 100.0]
+
+[[field]]
+name        = "wm_geo"
+element     = "f32"
+kind        = "sparse(9)"
+halo        = "none"
+persistence = "checkpointed"
+entries     = { class = "kind:fluid", user = true }
+
+[[field]]
+name        = "wm_st"
+element     = "f32"
+kind        = "sparse(27)"
+halo        = "none"
+persistence = "checkpointed"
+entries     = { class = "kind:fluid", user = true }
+
+[[field]]
+name        = "wm_lay"
+element     = "f32"
+kind        = "sparse(4)"
+halo        = "none"
+persistence = "checkpointed"
+entries     = { class = "kind:fluid", user = true }
+
+[[library]]
+file = "wm_lib.clh"
+
+[[fragment]]
+stage  = "incoming"
+set    = "f"
+file   = "wm_move.clh"
+after  = ["boundary.interpolated/ibb_incoming"]
+reads  = ["celltype", "nb", "ibb_q", "wm_st", "f.pop"]
+writes = ["f.pop"]
+
+[[fragment]]
+stage    = "incoming"
+set      = "f"
+file     = "wm_count.clh"
+flavours = ["lean", "writing"]
+after    = ["boundary.wall_function/wm_move"]
+before   = ["boundary.wall_function/wm_mass"]
+reads    = ["celltype", "nb", "wm_geo", "wm_st", "f.pop"]
+writes   = ["wm_st"]
+
+[[fragment]]
+stage  = "incoming"
+set    = "f"
+file   = "wm_mass.clh"
+after  = ["boundary.wall_function/wm_move"]
+reads  = ["celltype", "nb", "wm_geo", "wm_st", "f.pop"]
+writes = ["f.pop"]
+
+[[fragment]]
+stage    = "outgoing"
+set      = "f"
+file     = "wm_outgoing.clh"
+after    = ["boundary.equilibrium", "boundary.sponge"]
+before   = ["boundary.interpolated/ibb_outgoing"]
+reads    = ["celltype", "nb", "wm_st", "f.pop", "f.rho"]
+writes   = ["wm_st"]
+
+[[pass]]
+name      = "wm_stress"
+generator = "boundary.wall_function.stress"
+domain    = "entries(wm_geo)"
+reads     = ["wm_geo", "wm_st", "u", "P.omega", "P.wm_lo", "P.wm_hi", "P.wm_sep", "P.wm_apg", "P.wm_rate", "P.wm_gain", "P.wm_max"]
+writes    = ["wm_st"]
+phase     = ["step"]
+when      = "!reg_fd:f"
+after     = ["fused"]
+
+[[pass]]
+name      = "wm_stress"
+generator = "boundary.wall_function.stress"
+domain    = "entries(wm_geo)"
+reads     = ["wm_geo", "wm_st", "u", "P.omega", "P.wm_lo", "P.wm_hi", "P.wm_sep", "P.wm_apg", "P.wm_rate", "P.wm_gain", "P.wm_max", "celltype", "reg_s"]
+writes    = ["wm_st", "reg_s"]
+phase     = ["step"]
+when      = "reg_fd:f"
+after     = ["fused", "reg_strain", "reg_strain_ibb"]
+
+[[pass]]
+name      = "wm_layer"
+generator = "boundary.wall_function.layer"
+domain    = "entries(wm_lay)"
+reads     = ["wm_lay", "wm_st", "u", "celltype", "wale_nu_t", "P.omega", "P.wm_mix", "P.wm_y1", "P.wm_y2"]
+writes    = ["wale_nu_t"]
+phase     = ["step"]
+when      = "subgrid_field:f"
+after     = ["wm_stress", "wale_nu"]
+
+[[uses]]
+field = "celltype"
+where = "lattice(f)"

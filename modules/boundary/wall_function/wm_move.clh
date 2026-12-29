@@ -1,0 +1,17 @@
+if (CELL_KIND(celltype) == KIND_FLUID && f_wall_adjacent(celltype)) {
+    const int e = sparse_find(wm_st, n);
+    const float s = e >= 0 ? FIELD_READ_C(wm_st, e, 3) : 0.0f;
+    if (s > 0.0f) {
+        /* The wall moves along itself with the share a (17) of the slow velocity U off the wall (18 to 20): the part of (interpolated) bounce-back that belongs to a moving wall. */
+        const float a = s * FIELD_READ_C(wm_st, e, 17);
+        const float v0 = a * FIELD_READ_C(wm_st, e, 18), v1 = a * FIELD_READ_C(wm_st, e, 19), v2 = a * FIELD_READ_C(wm_st, e, 20);
+        const int i = sparse_find(ibb_q, n);
+        for (int k = 1; k < Q; k++) {
+            const celltype_t cf = FIELD_READ(celltype, nb[OPP[k]]);
+            if (f_is_wall_like(FIELD_READ(celltype, nb[k]))) {
+                const float q = i >= 0 && f_is_updated(cf) && !f_is_wall_like(cf) ? FIELD_READ_C(ibb_q, i, k) : 0.5f;
+                f.pop[OPP[k]] = f.pop[OPP[k]] - (q > 0.5f ? 3.0f / q : 6.0f) * W[k] * ((float)CX[k] * v0 + (float)CY[k] * v1 + (float)CZ[k] * v2);
+            }
+        }
+    }
+}

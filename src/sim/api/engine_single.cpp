@@ -68,6 +68,8 @@ public:
     void set_parameter(std::string_view name, std::vector<double> v) override { drv_->set_parameter(name, std::move(v)); }
     void set_parameter_table(std::string_view name, ParamTable table) override { drv_->set_parameter(name, std::move(table)); }
     void set_sparse_list(std::string_view field, std::vector<std::uint64_t> global_cells, std::vector<std::byte> payload) override { drv_->set_sparse_list(field, std::move(global_cells), std::move(payload)); }
+    std::vector<std::uint64_t> user_list_cells(std::string_view field) const override { return drv_->user_list_cells(field); }
+    std::vector<std::byte> sparse_payload(std::string_view field) override { return drv_->sparse_payload(field); }
     void set_force_point(std::size_t series, std::size_t body, const std::array<double, 3>& R) override { drv_->set_force_series_point(series, body, R); }
     void sample_frame() override { drv_->sample_frame_series(); }
     std::uint64_t empty_activation_count() const override { return empty_; }

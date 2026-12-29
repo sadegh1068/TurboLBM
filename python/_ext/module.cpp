@@ -130,6 +130,23 @@ nb::object f32_2d_fortran(std::vector<float>&& v, std::uint32_t nx, std::uint32_
     return owned_array(std::move(bytes), nb::dtype<float>(), {nx, ny}, {1, static_cast<std::int64_t>(nx)});
 }
 
+template <class T>
+nb::object owned_rows(const std::vector<T>& v, std::size_t rows, std::size_t columns) {
+    std::vector<std::byte> bytes(v.size() * sizeof(T));
+    if (!v.empty()) std::memcpy(bytes.data(), v.data(), bytes.size());
+    return owned_array(std::move(bytes), nb::dtype<T>(), {rows, columns}, {static_cast<std::int64_t>(columns), 1});
+}
+
+nb::tuple wall_function_data(turbolbm::Simulation& s, std::size_t patch) {
+    turbolbm::WallFunctionData r;
+    {
+        nb::gil_scoped_release release;
+        r = s.wall_function_data(patch);
+    }
+    const std::size_t n = r.cells.size() / 3;
+    return nb::make_tuple(owned_rows(r.cells, n, 3), owned_rows(r.geometry, 9, n), owned_rows(r.state, 27, n));
+}
+
 nb::dict spanwise_stats_read(turbolbm::Simulation& s, std::size_t patch) {
     turbolbm::SpanwiseStats r;
     {
@@ -381,7 +398,8 @@ NB_MODULE(_turbolbm, m) {
         .def_rw("path", &turbolbm::ShapeSpec::path)
         .def_rw("transforms", &turbolbm::ShapeSpec::transforms)
         .def_rw("repair", &turbolbm::ShapeSpec::repair)
-        .def_rw("interpolated", &turbolbm::ShapeSpec::interpolated);
+        .def_rw("interpolated", &turbolbm::ShapeSpec::interpolated)
+        .def_rw("wall_function", &turbolbm::ShapeSpec::wall_function);
 
     nb::class_<turbolbm::Motion>(m, "_Motion")
         .def(nb::init<>())
@@ -470,6 +488,7 @@ NB_MODULE(_turbolbm, m) {
         .def("patch_info", &turbolbm::Simulation::patch_info, "patch"_a)
         .def("patch_time", &turbolbm::Simulation::patch_time, "patch"_a)
         .def("field_host_patch", &field_host_patch, "name"_a, "patch"_a)
+        .def("wall_function_data", &wall_function_data, "patch"_a = 0)
         .def("field_slice", &field_slice, "name"_a, "z_indices"_a, "patch"_a = 0, "xy_box"_a.none() = nb::none())
         .def("probe_lines_z", &probe_lines_z, "name"_a, "ij_list"_a, "patch"_a = 0)
         .def("spanwise_stats_reset", &turbolbm::Simulation::spanwise_stats_reset, "patch"_a = 0, nb::call_guard<nb::gil_scoped_release>())

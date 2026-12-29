@@ -2,6 +2,8 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <iomanip>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -31,6 +33,8 @@ std::string lower_str(std::string s) {
     for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     return s;
 }
+
+constexpr double kWallFunctionClear = 10.0;   /* cells of the patch between a wall with a wall function and the edge of the patch */
 
 std::uint8_t face_kind_code(geo::Condition cond) {
     switch (cond) {
@@ -514,6 +518,8 @@ void Simulation::Impl::finalize_refined() {
     }
 
     std::vector<IbbRows> ibb_of(refine_geoms.size());
+    std::vector<WmRows> wm_of(refine_geoms.size());
+    wm_text.clear();
     const auto has_module = [&](const char* m) { return std::find(root_cfg.modules.begin(), root_cfg.modules.end(), m) != root_cfg.modules.end(); };
     const bool rule_cells = has_module("boundary.moving_wall") || has_module("boundary.pressure");
     if (need.ibb || thermal || rule_cells) {
@@ -547,6 +553,34 @@ void Simulation::Impl::finalize_refined() {
                 check_ibb_cells(grid, src, " of patch " + std::to_string(p) + " (level " + std::to_string(pg.level) + ")");
                 check_ibb_interfaces(p, grid, src);
                 ibb_of[p] = ibb_rows(grid, src, origin0, step0);
+                if (need.wall_function) {
+                    std::array<bool, 3> wrap{};
+                    for (std::size_t a = 0; a < 3; ++a) wrap[a] = pg.pad_lo[a] == 0 && pg.pad_hi[a] == 0 && (p == 0 || a >= D || pg.periodic[a]);
+                    std::vector<std::array<double, 6>> covered;
+                    for (const rf::PatchGeometry& child : refine_geoms) {
+                        if (child.level != pg.level + 1 || child.parent != pg.index) continue;
+                        std::array<double, 6> b{};
+                        for (std::size_t a = 0; a < 3; ++a) {
+                            b[a] = child.cell_lo_0[a];
+                            b[a + 3] = child.cell_lo_0[a] + child.interior[a] * child.dx;
+                        }
+                        covered.push_back(b);
+                    }
+                    std::array<double, 6> box{};   /* the patch without its ghost cells, in cells of the grid; a face without ghost cells is no edge */
+                    for (std::size_t a = 0; a < 3; ++a) {
+                        box[a] = pg.pad_lo[a] == 0 ? -1.0e9 : static_cast<double>(pg.pad_lo[a]) - 0.5;
+                        box[a + 3] = pg.pad_hi[a] == 0 ? 1.0e9 : static_cast<double>(S[a] - pg.pad_hi[a]) - 0.5;
+                    }
+                    wm_of[p] = wm_rows(grid, src, origin0, step0, wrap, covered, p > 0 ? &box : nullptr);
+                    if (wm_of[p].edge < kWallFunctionClear - 0.1) {
+                        const std::uint64_t c = wm_of[p].edge_cell;
+                        std::ostringstream m;
+                        m << "BND-21: the wall next to cell (" << c % S[0] << ", " << (c / S[0]) % S[1] << ", " << c / (static_cast<std::uint64_t>(S[0]) * S[1]) << ") of patch " << p << " (level " << pg.level << ") has only " << std::setprecision(3) << wm_of[p].edge
+                          << " cells of the patch between itself and the edge of the patch, measured along its normal; a wall with a wall function needs " << kWallFunctionClear << " there, because its mixing layer must not reach the edge: make the patch larger";
+                        throw Error(ErrorKind::Configuration, m.str());
+                    }
+                    wm_note(p, wm_of[p]);
+                }
             }
             if (thermal) {
                 if (p > 0) {
@@ -715,6 +749,14 @@ void Simulation::Impl::finalize_refined() {
             std::vector<std::byte> payload = ibb_payload(ibb_of[p], fs->components);
             ibb_total += ibb_of[p].cells.size();
             ml->driver(p).set_sparse_list("ibb_q", std::move(ibb_of[p].cells), std::move(payload));
+            if (need.wall_function) {
+                WmRows& r = wm_of[p];
+                std::vector<std::byte> rows = wm_payload(r);
+                ml->driver(p).set_sparse_list("wm_st", r.cells, std::vector<std::byte>(r.cells.size() * 27 * sizeof(float)));
+                ml->driver(p).set_sparse_list("wm_geo", std::move(r.cells), std::move(rows));
+                std::vector<std::byte> layer = wm_layer_payload(r);
+                ml->driver(p).set_sparse_list("wm_lay", std::move(r.layer_cells), std::move(layer));
+            }
         }
     }
 

@@ -1,0 +1,29 @@
+if (CELL_KIND(celltype) == KIND_FLUID && f_wall_adjacent(celltype)) {
+    const int e = sparse_find(wm_st, n), ig = sparse_find(wm_geo, n);
+    if (e >= 0 && ig >= 0) {
+        /* what the wall took from this cell in the last step: momentum along the wall (9 to 11), what the law asks for (16), mass (5, gain of the fluid); copies of the smoothed values for the cells around (4, 22 to 25) */
+        const float n0 = FIELD_READ_C(wm_geo, ig, 0), n1 = FIELD_READ_C(wm_geo, ig, 1), n2 = FIELD_READ_C(wm_geo, ig, 2);
+        float g0 = FIELD_READ_C(wm_st, e, 6), g1 = FIELD_READ_C(wm_st, e, 7), g2 = FIELD_READ_C(wm_st, e, 8), area = 0.0f, gain = -FIELD_READ_C(wm_st, e, 26);
+        for (int k = 1; k < Q; k++) {
+            if (f_is_wall_like(FIELD_READ(celltype, nb[k]))) {
+                const float cx = (float)CX[k], cy = (float)CY[k], cz = (float)CZ[k], p = f.pop[OPP[k]];
+                area = area - 6.0f * W[k] * (cx * n0 + cy * n1 + cz * n2);
+                g0 = g0 + cx * p;
+                g1 = g1 + cy * p;
+                g2 = g2 + cz * p;
+                gain = gain + p;
+            }
+        }
+        const float gn = g0 * n0 + g1 * n1 + g2 * n2;
+        FIELD_WRITE_C(wm_st, e, 9, g0 - gn * n0);
+        FIELD_WRITE_C(wm_st, e, 10, g1 - gn * n1);
+        FIELD_WRITE_C(wm_st, e, 11, g2 - gn * n2);
+        FIELD_WRITE_C(wm_st, e, 5, FIELD_READ_C(wm_st, e, 3) > 0.0f ? gain : 0.0f);
+        FIELD_WRITE_C(wm_st, e, 4, FIELD_READ_C(wm_st, e, 2));
+        FIELD_WRITE_C(wm_st, e, 22, FIELD_READ_C(wm_st, e, 12));
+        FIELD_WRITE_C(wm_st, e, 23, FIELD_READ_C(wm_st, e, 13));
+        FIELD_WRITE_C(wm_st, e, 24, FIELD_READ_C(wm_st, e, 14));
+        FIELD_WRITE_C(wm_st, e, 25, FIELD_READ_C(wm_st, e, 17));
+        FIELD_WRITE_C(wm_st, e, 16, area * FIELD_READ_C(wm_st, e, 0));
+    }
+}
