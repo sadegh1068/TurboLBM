@@ -114,7 +114,8 @@ namespace {
 
 std::shared_ptr<backend::Device> open_cached(const backend::DeviceInfo& info) {
     static std::mutex mu;
-    static std::map<std::pair<std::uint32_t, std::uint32_t>, std::shared_ptr<backend::Device>> cache;
+    /* never freed: Windows would release the devices while it unloads the Python module, and an old processor driver then aborts the program */
+    static auto& cache = *new std::map<std::pair<std::uint32_t, std::uint32_t>, std::shared_ptr<backend::Device>>;
     const std::lock_guard<std::mutex> lock(mu);
     const auto key = std::make_pair(info.platform_index, info.device_index);
     const auto it = cache.find(key);
