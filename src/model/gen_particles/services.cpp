@@ -97,7 +97,8 @@ KERNEL void ps_merge(GLOBAL uchar* src, const uint sc, GLOBAL uchar* stage, cons
 {
   const uint t = get_global_id(0);
   if (t >= nown + narr) return;
-  if (t > 0u && t < nown && ps_id(src, sc)[t - 1u] > ps_id(src, sc)[t]) dups[2] = 1u;
+  /* compares with the next one, not the previous: t - 1 wraps at t = 0, and an old processor driver then reads far outside the array */
+  if (t + 1u < nown && ps_id(src, sc)[t] > ps_id(src, sc)[t + 1u]) dups[2] = 1u;
   if (t < nown) {
     const ulong k = ps_id(src, sc)[t];
     uint lo = 0, hi = narr;
