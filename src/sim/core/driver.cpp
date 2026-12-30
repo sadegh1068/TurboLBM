@@ -1111,7 +1111,7 @@ struct Driver::Impl {
         } catch (const std::exception&) {
         }
         const std::string text = "ARCH-33: " + std::to_string(flagged) + " contribution(s) of 'force_" + s.cfg.set + "' exceed their bound (2^2 per force component) or are not finite (body " +
-                                 std::to_string(j) + ") at step " + std::to_string(t);
+                                 std::to_string(j) + ") at step " + std::to_string(t >> opts.level);
         failure = text;
         throw Error(ErrorKind::Numerical, text);
     }

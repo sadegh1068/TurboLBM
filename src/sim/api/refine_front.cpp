@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstring>
 #include <iomanip>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -1213,12 +1214,15 @@ void Simulation::Impl::open_refined_series(rf::MultiLevelEngine& ml, std::uint64
     for (DiagDecl& d : diags) {
         d.patch = force_patch(ml, d.body, "IO-13: the force diagnostic '" + d.name + "'");
         const rf::PatchGeometry& pg = ml.geometry(d.patch);
-        const std::uint64_t first = d.start > step ? d.start : d.start + ((step - d.start) / d.every + 1) * d.every;
+        constexpr std::uint64_t kNever = std::numeric_limits<std::uint64_t>::max();
+        const std::uint64_t before = d.start > step ? 0 : (step - d.start) / d.every * d.every;   // from the start to the last sample
+        const std::uint64_t first = d.start > step ? d.start : d.every > kNever - d.start - before ? kNever : d.start + before + d.every;
+        const auto patch_steps = [&](std::uint64_t t) { return t > (kNever >> pg.level) ? kNever : t << pg.level; };
         turbolbm::sim::ForceSeries fs;
         fs.set = "f";
         fs.bodies.push_back(patch_force_body(pg, bodies.at(d.body - 1)));
-        fs.start = first << pg.level;
-        fs.every = d.every << pg.level;
+        fs.start = patch_steps(first);
+        fs.every = patch_steps(d.every);
         fs.flush = d.flush;
         d.series = ml.driver(d.patch).add_force_series(std::move(fs));
     }

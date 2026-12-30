@@ -266,6 +266,7 @@ MultiLevelEngine::MultiLevelEngine(
         if (const auto it = ps.model_cfg.params.find("cum_omega_bulk"); it != ps.model_cfg.params.end() && !it->second.v.empty()) node.tau2 = 1.0 / it->second.v[0];
 
         ps.driver_opt.refined_root = i == 0 && setups.size() > 1;
+        ps.driver_opt.level = ps.geom.level;
         node.built = std::make_unique<BuiltModel>(build_model(dev, modules, std::move(ps.model_cfg)));
         Schedule sched = make_schedule(program_graph(modules, node.built->config), ScheduleOptions{});
         bind_kernels(sched, node.built->source);
@@ -585,6 +586,10 @@ void MultiLevelEngine::require_healthy() {
 
 std::uint64_t MultiLevelEngine::step() const {
     return patches_.empty() ? 0 : patches_[0].drv->step();
+}
+
+void MultiLevelEngine::check_usable() const {
+    for (const PatchNode& p : patches_) (void)p.drv->step();
 }
 
 std::uint64_t MultiLevelEngine::patch_step(std::size_t patch) const {

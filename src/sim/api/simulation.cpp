@@ -514,7 +514,10 @@ void Simulation::run(std::uint64_t steps) { impl_->run(steps); }
 void Simulation::run_until(std::uint64_t end_step) { impl_->run_until(end_step); }
 bool Simulation::stopped() const { return impl_->stopped_flag; }
 StopReason Simulation::stop_reason() const { return impl_->stop_why; }
-std::uint64_t Simulation::time() const { return impl_->time(); }
+std::uint64_t Simulation::time() const {
+    if (impl_->ml_engine) impl_->ml_engine->check_usable();
+    return impl_->time();
+}
 std::vector<std::string> Simulation::field_names() { return impl_->field_names(); }
 FieldArray Simulation::field_host(std::string name) { return impl_->field_host(name); }
 void Simulation::field_upload(std::string name, const FieldArray& base, const FieldArray& edited) { impl_->field_upload(name, base, edited); }

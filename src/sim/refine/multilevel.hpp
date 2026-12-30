@@ -105,6 +105,7 @@ public:
     void require_healthy();
 
     std::uint64_t step() const;
+    void check_usable() const;   // refuses after a failure on any grid
     std::uint64_t patch_step(std::size_t patch) const;
     bool started() const;
 

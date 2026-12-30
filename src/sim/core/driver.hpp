@@ -78,6 +78,7 @@ struct DriverOptions {
     std::optional<std::array<bool, 3>> periodic;
     std::array<std::int32_t, 3> origin{0, 0, 0};
     bool refined_root = false;           // the unrefined grid of a run with refined patches (set by MultiLevelEngine): adds refined_trt_warning
+    std::uint32_t level = 0;             // refinement level of the grid (set by MultiLevelEngine): it makes 2^level steps in one step of the run
     std::optional<OddRate> mrt_trt = std::nullopt;  // MRT preset trt, whose matrix does not show the two numbers
     bool allow_lagrangian = false;
     std::array<std::uint32_t, 3> global_shape{0, 0, 0};

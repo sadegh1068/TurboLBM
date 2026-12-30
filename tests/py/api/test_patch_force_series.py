@@ -98,3 +98,28 @@ def test_series_of_a_cut_body_is_refused(lb, device, order):
         diagnostic()
     with pytest.raises(Exception, match="IO-13.*force_1.*patch"):
         sim.run(10)
+
+
+@pytest.mark.parametrize("levels", [1, 2])
+def test_series_with_huge_start_or_every(lb, device, levels):
+    """The steps of a patch are 2^level times those of the unrefined grid; times beyond the counter never come."""
+    sim, _, d = series_case(lb, device, "last", "inside", levels, start=2**62)
+    sim.run(20)
+    assert d.values().shape[0] == 0
+    sim, _, d = series_case(lb, device, "last", "inside", levels, every=2**63, start=5)
+    sim.run(20)
+    assert d.values()[:, 0].tolist() == [5.0]
+
+
+def test_failure_names_the_step_of_the_run(lb, device, tmp_path):
+    """A force that is not finite, found by the series of a body on level 2: the message gives the step of the unrefined grid, the run refuses to go on, and its record says that it failed."""
+    sim, _, _ = series_case(lb, device, "last", "inside", 2)
+    sim.output.add(lb.Fields(str(tmp_path / "out"), fields=["rho"], every=1000))
+    sim.run(25)
+    sim.set_parameter("body_force", (1e30, 0.0, 0.0))
+    with pytest.raises(Exception, match=r"ARCH-33.* at step 30\b"):
+        sim.run(35)
+    with pytest.raises(Exception, match="unusable after an earlier failure"):
+        sim.time
+    record = next(tmp_path.rglob("run_manifest.toml")).read_text()
+    assert 'status = "failed"' in record and "at step 30" in record
