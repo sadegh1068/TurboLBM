@@ -462,7 +462,7 @@ void Simulation::Impl::finalize() {
     std::vector<float> phase_in(fs_types ? N : 0, 0.0f);
     std::vector<float> phi_field(pf_on() ? N : 0, 0.0f);
 
-    std::vector<std::string> mesh_notes;
+    std::vector<geo::MeshNote> mesh_notes;
     const auto shape_cells = [&](const GeomDecl& g, bool with_velocity, std::array<double, 3>& vel) {
         const geo::ShapePtr shape = g.motion ? posed_shape(moving[*g.motion], 0.0) : g.built;
         vel = {};
@@ -557,11 +557,12 @@ void Simulation::Impl::finalize() {
     }
     if (!moving.empty()) moving_finalise(owner, grid.kind, kind_before);
     std::vector<turbolbm::sim::Warning> found;
-    for (const std::string& note : mesh_notes) {
+    for (const geo::MeshNote& note : mesh_notes) {
+        if (note.columns == 0) continue;
         turbolbm::sim::Warning w;
         w.requirement = "IO-5";
         w.subject = "mesh";
-        w.text = note + " (patch 0)";
+        w.text = note.text() + " (patch 0)";
         found.push_back(std::move(w));
     }
     {

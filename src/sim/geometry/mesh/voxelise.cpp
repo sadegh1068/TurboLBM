@@ -211,25 +211,7 @@ std::uint64_t covered(double lo, double hi, std::uint32_t n) {
 }
 
 int choose_axis(const std::vector<Vec3>& verts, const Shape3& shape) {
-    if (verts.empty()) return 2;
-    Vec3 lo = verts[0], hi = verts[0];
-    for (const auto& p : verts)
-        for (std::size_t a = 0; a < 3; ++a) {
-            lo[a] = std::min(lo[a], p[a]);
-            hi[a] = std::max(hi[a], p[a]);
-        }
-    std::uint64_t cnt[3];
-    for (std::size_t a = 0; a < 3; ++a) cnt[a] = covered(lo[a], hi[a], shape[a]);
-    int best = 2;
-    std::uint64_t best_cols = cnt[0] * cnt[1];
-    for (int a : {1, 0}) {
-        const std::uint64_t cols = cnt[static_cast<std::size_t>((a + 1) % 3)] * cnt[static_cast<std::size_t>((a + 2) % 3)];
-        if (cols < best_cols) {
-            best = a;
-            best_cols = cols;
-        }
-    }
-    return best;
+    return mesh::choose_axis(verts, {std::vector<geo::CellRange>{{0.0, shape[0]}}, std::vector<geo::CellRange>{{0.0, shape[1]}}, std::vector<geo::CellRange>{{0.0, shape[2]}}});
 }
 
 std::vector<std::uint8_t> voxelise_lattice(const std::vector<Vec3>& verts, const std::vector<std::array<std::uint32_t, 3>>& tris, const Shape3& shape,
@@ -299,6 +281,29 @@ std::vector<Vec3> lattice_vertices(const Mesh& m, const VoxelOptions& opt, std::
 
 }
 
+int choose_axis(const std::vector<std::array<double, 3>>& verts, const std::array<std::vector<geo::CellRange>, 3>& ranges) {
+    if (verts.empty()) return 2;
+    Vec3 lo = verts[0], hi = verts[0];
+    for (const auto& p : verts)
+        for (std::size_t a = 0; a < 3; ++a) {
+            lo[a] = std::min(lo[a], p[a]);
+            hi[a] = std::max(hi[a], p[a]);
+        }
+    std::uint64_t cnt[3] = {0, 0, 0};
+    for (std::size_t a = 0; a < 3; ++a)
+        for (const geo::CellRange& r : ranges[a]) cnt[a] += covered(lo[a] - r.first, hi[a] - r.first, r.n);
+    int best = 2;
+    std::uint64_t best_cols = cnt[0] * cnt[1];
+    for (int a : {1, 0}) {
+        const std::uint64_t cols = cnt[static_cast<std::size_t>((a + 1) % 3)] * cnt[static_cast<std::size_t>((a + 2) % 3)];
+        if (cols < best_cols) {
+            best = a;
+            best_cols = cols;
+        }
+    }
+    return best;
+}
+
 std::vector<std::uint8_t> voxelise(const Mesh& mesh, std::array<std::uint32_t, 3> shape, const VoxelOptions& opt, VoxelReport* report) {
     check_mesh(mesh);
     return voxelise_lattice(lattice_vertices(mesh, opt, 1), mesh.triangles, shape, opt, report);
@@ -335,9 +340,9 @@ std::vector<float> volume_fraction(const Mesh& mesh, std::array<std::uint32_t, 3
     return out;
 }
 
-PointTest::PointTest(Mesh mesh, std::array<std::uint32_t, 3> shape, bool repair) : mesh_(std::move(mesh)), repair_(repair) {
+PointTest::PointTest(Mesh mesh, std::array<std::uint32_t, 3> shape, bool repair, std::optional<int> axis) : mesh_(std::move(mesh)), repair_(repair) {
     check_mesh(mesh_);
-    axis_ = choose_axis(mesh_.vertices, shape);
+    axis_ = axis ? *axis : choose_axis(mesh_.vertices, shape);
     all_.resize(mesh_.triangles.size());
     for (std::size_t n = 0; n < all_.size(); ++n) all_[n] = static_cast<std::uint32_t>(n);
     for (int a = 0; a < 3; ++a) {

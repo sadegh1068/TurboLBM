@@ -496,8 +496,9 @@ void Simulation::Impl::finalize_refined() {
         return std::pair{origin0, step0};
     };
 
-    /* The cells of a patch grid inside a shape. Ghost cells beyond a periodic end take the shape at the cells that they stand for. */
-    const auto cells_in = [&](const GeomDecl& g, const rf::PatchGeometry& pg, std::vector<std::string>* notes) {
+    /* The cells of a patch grid inside a shape. Ghost cells beyond a periodic end take the shape at the cells that they stand for. The result for a mesh that is not watertight depends on its ray axis: it is one for
+       the whole grid, and so is the note. */
+    const auto cells_in = [&](const GeomDecl& g, const rf::PatchGeometry& pg, std::vector<geo::MeshNote>* notes) {
         struct Part {  // cells [at, at + n) of an axis, whose centres `shift` moves into the domain [-0.5, extent - 0.5)
             std::uint32_t at = 0, n = 0;
             double shift = 0.0;
@@ -517,12 +518,28 @@ void Simulation::Impl::finalize_refined() {
             }
         }
         std::vector<std::uint8_t> mask(static_cast<std::size_t>(pg.shape[0]) * pg.shape[1] * pg.shape[2], 0);
+        const bool whole = parts[0].size() == 1 && parts[1].size() == 1 && parts[2].size() == 1;
         for (const Part& pz : parts[2])
             for (const Part& py : parts[1])
                 for (const Part& px : parts[0]) {
                     const std::array<std::uint32_t, 3> n3 = {px.n, py.n, pz.n};
                     const std::array<double, 3> first = {origin[0] + static_cast<double>(px.at) * step[0] + px.shift, origin[1] + static_cast<double>(py.at) * step[1] + py.shift, origin[2] + static_cast<double>(pz.at) * step[2] + pz.shift};
-                    const std::vector<std::uint8_t> part = geo::rasterise_mapped(*g.built, n3, first, step, g.shape.si ? std::optional<double>(units->m()) : std::nullopt, 0, notes);
+                    const std::array<const Part*, 3> own = {&px, &py, &pz};
+                    std::array<std::vector<geo::CellRange>, 3> ranges;
+                    for (std::size_t a = 0; a < 3 && !whole; ++a)
+                        for (const Part& q : parts[a]) ranges[a].push_back({static_cast<double>(q.at) - static_cast<double>(own[a]->at) + (q.shift - own[a]->shift) / step[a], q.n});
+                    std::vector<geo::MeshNote> found;
+                    const std::vector<std::uint8_t> part = geo::rasterise_mapped(*g.built, n3, first, step, g.shape.si ? std::optional<double>(units->m()) : std::nullopt, 0, notes != nullptr ? &found : nullptr, ranges);
+                    if (notes != nullptr && notes->empty())
+                        for (const geo::MeshNote& f : found) notes->push_back({f.mesh, f.axis, 0, {}, f.repair});
+                    for (std::size_t m = 0; m < found.size(); ++m) {
+                        const auto w = static_cast<std::size_t>(found[m].axis);
+                        if (found[m].columns == 0 || own[w] != &parts[w].front()) continue;   // the parts along the rays share their columns
+                        const std::array<std::uint32_t, 2> at = {found[m].first[0] + own[(w + 1) % 3]->at, found[m].first[1] + own[(w + 2) % 3]->at};
+                        geo::MeshNote& sum = (*notes)[m];
+                        if (sum.columns == 0 || at[1] < sum.first[1] || (at[1] == sum.first[1] && at[0] < sum.first[0])) sum.first = at;
+                        sum.columns += found[m].columns;
+                    }
                     for (std::size_t m = 0; m < part.size(); ++m) {
                         const std::size_t x = px.at + m % n3[0], y = py.at + (m / n3[0]) % n3[1], z = pz.at + m / (static_cast<std::size_t>(n3[0]) * n3[1]);
                         mask[x + pg.shape[0] * (y + static_cast<std::size_t>(pg.shape[1]) * z)] = part[m];
@@ -733,13 +750,14 @@ void Simulation::Impl::finalize_refined() {
         for (const Op& op : inits_first) {
             if (op.geometry) {
                 const GeomDecl& g = geoms[op.index];
-                std::vector<std::string> notes;
+                std::vector<geo::MeshNote> notes;
                 const std::vector<std::uint8_t> mask = cells_in(g, pg, &notes);
-                for (const std::string& note : notes) {
+                for (const geo::MeshNote& note : notes) {
+                    if (note.columns == 0) continue;
                     turbolbm::sim::Warning w;
                     w.requirement = "IO-5";
                     w.subject = "mesh";
-                    w.text = note + " (patch " + std::to_string(p) + ")";
+                    w.text = note.text() + " (patch " + std::to_string(p) + ")";
                     mesh_warnings.push_back(std::move(w));
                 }
                 const bool is_moving = g.kind == "moving_wall";
