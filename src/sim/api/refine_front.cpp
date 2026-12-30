@@ -159,6 +159,46 @@ RefinementPatch to_public_patch(const rf::PatchGeometry& g, int dim) {
     return p;
 }
 
+/* The faces of patch `pg` with one parent cell of fluid between the face and a wall, as "y- (48 cells)": [0] the wall beyond the face, [1] the wall inside the box.
+   kind: the cell kinds of the parent on its grid. */
+std::array<std::string, 2> one_cell_faces(const rf::PatchGeometry& pg, const rf::PatchGeometry& par, const std::vector<std::uint8_t>& kind, int dim) {
+    static const char* const kSide[6] = {"x-", "x+", "y-", "y+", "z-", "z+"};
+    std::array<std::string, 2> faces;
+    for (std::size_t a = 0; a < static_cast<std::size_t>(dim); ++a)
+        for (std::size_t hi = 0; hi < 2; ++hi) {
+            if ((hi ? pg.pad_hi[a] : pg.pad_lo[a]) == 0) continue;   // no edge there
+            const std::size_t b = (a + 1) % 3, c = (a + 2) % 3;
+            std::uint64_t found = 0, inner = 0;
+            for (std::int64_t j = pg.lo[b]; j < pg.hi[b]; ++j)
+                for (std::int64_t k = pg.lo[c]; k < pg.hi[c]; ++k) {
+                    // The kind of the parent cell s cells outwards of the first cell outside the box (-1 and -2: the first two cells inside); -1: beyond the parent.
+                    const auto at = [&](std::int64_t s) {
+                        std::array<std::int64_t, 3> v{};
+                        v[a] = hi ? static_cast<std::int64_t>(pg.hi[a]) + s : static_cast<std::int64_t>(pg.lo[a]) - 1 - s;
+                        v[b] = j;
+                        v[c] = k;
+                        for (std::size_t d = 0; d < 3; ++d) {
+                            const std::int64_t n = par.shape[d];
+                            v[d] += par.pad_lo[d];
+                            if (par.periodic[d] && par.pad_lo[d] == 0 && par.pad_hi[d] == 0) v[d] = ((v[d] % n) + n) % n;
+                            else if (v[d] < 0 || v[d] >= n) return -1;
+                        }
+                        return static_cast<int>(kind[static_cast<std::size_t>(v[0] + static_cast<std::int64_t>(par.shape[0]) * (v[1] + static_cast<std::int64_t>(par.shape[1]) * v[2]))]);
+                    };
+                    const auto wall = [](int k2) { return k2 == 1 || k2 == 2; };
+                    if (at(0) != 0) continue;
+                    if (wall(at(1))) ++found;                        // the wall beyond the face
+                    if (at(-1) == 0 && wall(at(-2))) ++inner;        // the wall inside the box
+                }
+            const auto face = [&](std::string& list, std::uint64_t n) {
+                if (n != 0) list += (list.empty() ? "" : ", ") + std::string(kSide[2 * a + hi]) + " (" + std::to_string(n) + " cells)";
+            };
+            face(faces[0], found);
+            face(faces[1], inner);
+        }
+    return faces;
+}
+
 std::vector<std::uint32_t> coupled_shell(const std::vector<rf::PatchGeometry>& geoms, std::size_t patch, int dim, const std::array<bool, 3>& per) {
     const std::array<std::uint32_t, 3>& S = geoms[patch].shape;
     const std::int64_t ext[3] = {S[0], S[1], S[2]};
@@ -671,6 +711,7 @@ void Simulation::Impl::finalize_refined() {
     std::vector<turbolbm::sim::Warning> mesh_warnings;
     std::vector<Op> inits_first = ops;
     std::stable_partition(inits_first.begin(), inits_first.end(), [](const Op& op) { return !op.geometry; });
+    std::vector<std::vector<std::uint8_t>> parent_kinds(refine_geoms.size());
     for (std::size_t p = 0; p < refine_geoms.size(); ++p) {
         const rf::PatchGeometry& pg = refine_geoms[p];
         const std::array<std::uint32_t, 3> S = pg.shape;
@@ -731,6 +772,16 @@ void Simulation::Impl::finalize_refined() {
 
         std::vector<std::int32_t> face_order(thermal ? N : 0, -1);
         apply_touching_faces(grid, pg, opt.shape, face_specs, dim, nullptr, thermal ? &face_order : nullptr);
+        if (std::any_of(refine_geoms.begin() + 1, refine_geoms.end(), [p](const rf::PatchGeometry& ch) { return ch.parent == p; })) parent_kinds[p] = grid.kind;
+        if (p > 0) {
+            const auto [beyond, inside] = one_cell_faces(pg, refine_geoms[pg.parent], parent_kinds[pg.parent], dim);
+            if (!beyond.empty() || !inside.empty())
+                mesh_warnings.push_back(turbolbm::sim::Warning{"BND-16", "patch " + std::to_string(p),
+                                                               "BND-16: one parent cell of fluid lies between a face of refined patch " + std::to_string(p) + " and a wall" + (beyond.empty() ? std::string() : ", the wall beyond the face " + beyond) +
+                                                                   (inside.empty() ? std::string() : ", the wall inside the box at the face " + inside) +
+                                                                   ". The ghost cells there are interpolated from one side only, and the error is larger than with no or with two parent cells of fluid (in a channel 1.25e-3 of the centre velocity "
+                                                                   "against 4e-4). Move the face by one parent cell."});
+        }
         std::vector<std::uint8_t> tfixed;
         if (thermal) stamp_thermal(pg, grid, gsrc, face_order, tfixed, &Tfield);
 
