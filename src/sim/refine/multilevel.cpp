@@ -200,10 +200,6 @@ model::ModelConfig scale_model_config(
     std::optional<double> mrt_bulk_visc) {
     model::ModelConfig cfg = root_cfg;
     cfg.block = model::BlockGeometry{geom.shape, {false, false, false}, 0};
-    /* Velocity gradients (HRR, WALE) are one-sided at the border of the patch; wrapping around would take the velocity from its other side. */
-    cfg.edge_axes = 0;
-    for (std::size_t a = 0; a < 3; ++a)
-        if (geom.pad_lo[a] > 0 || geom.pad_hi[a] > 0) cfg.edge_axes = static_cast<std::uint8_t>(cfg.edge_axes | (1u << a));
     if (geom.level == 0) return cfg;
 
     const double scale = static_cast<double>(1ull << geom.level);
@@ -507,6 +503,7 @@ void MultiLevelEngine::advance_one(std::size_t idx) {
     const bool par_has_wale = (par.built->registry.fields.find("wale_nu_t") != nullptr);
     backend::Buffer* nut_c_buf = par_has_wale ? &par.drv->buffer("wale_nu_t") : nullptr;
     const auto u_c_of = [&](const PatchNode& ch) { return ch.coupler->spec().moving_wall ? &par.drv->buffer("u") : nullptr; };
+    const auto nut_f_of = [](PatchNode& ch) { return ch.coupler->spec().les_mode == LesMode::wale ? &ch.drv->buffer("wale_nu_t") : nullptr; };
     const auto reg_f_of = [](PatchNode& ch) { return ch.coupler->spec().strain ? &ch.drv->buffer("reg_s") : nullptr; };
     std::vector<backend::Event> prev_f2c;
     collect_child_f2c_events(idx, prev_f2c);
@@ -534,7 +531,7 @@ void MultiLevelEngine::advance_one(std::size_t idx) {
         const backend::Event deps[1] = {snap0_ev[k]};
         (void)ch.coupler->coarse_to_fine(
             ch.drv->queue(), 0.0f, ch.drv->buffer("f"), ch.drv->buffer("celltype"), ch.drv->next_parity("f"), deps,
-            ch.has_g ? &ch.drv->buffer("g") : nullptr, ch.has_g ? ch.drv->next_parity("g") : 0u, reg_f_of(ch));
+            ch.has_g ? &ch.drv->buffer("g") : nullptr, ch.has_g ? ch.drv->next_parity("g") : 0u, nut_f_of(ch), reg_f_of(ch));
         advance_one(cidx);
     }
 
@@ -544,7 +541,7 @@ void MultiLevelEngine::advance_one(std::size_t idx) {
         const backend::Event deps[2] = {snap0_ev[k], snap1_ev[k]};
         (void)ch.coupler->coarse_to_fine(
             ch.drv->queue(), 0.5f, ch.drv->buffer("f"), ch.drv->buffer("celltype"), ch.drv->next_parity("f"), deps,
-            ch.has_g ? &ch.drv->buffer("g") : nullptr, ch.has_g ? ch.drv->next_parity("g") : 0u, reg_f_of(ch));
+            ch.has_g ? &ch.drv->buffer("g") : nullptr, ch.has_g ? ch.drv->next_parity("g") : 0u, nut_f_of(ch), reg_f_of(ch));
         advance_one(cidx);
     }
 

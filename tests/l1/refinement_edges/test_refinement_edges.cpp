@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -20,11 +21,13 @@ constexpr std::uint32_t kNx = 20, kNy = 18, kFx = 2 * 8 + 4, kFy = 2 * 7 + 4;   
 constexpr std::uint32_t kLoX = 6, kLoY = 5;
 constexpr float kOld = 7.0f;
 
+double eddy(double x, double y) { return 0.01 + 0.0004 * x + 0.0007 * y + 0.00003 * x * y - 0.00001 * y * y; }   // the coupler interpolates second-order polynomials exactly
+
 struct Rig {
     be::Device* dev = &be::test_device();
     std::unique_ptr<be::Queue> q;
     std::unique_ptr<rf::RefinementCoupler> coupler;
-    std::unique_ptr<be::Buffer> pop_c, ct_c, pop_f, ct_f, reg_c, reg_f;
+    std::unique_ptr<be::Buffer> pop_c, ct_c, pop_f, ct_f, nut_c, nut_f, reg_c, reg_f;
 
     std::unique_ptr<be::Buffer> filled(const std::vector<float>& v) {
         auto b = dev->allocate({v.size() * 4, false, false});
@@ -46,35 +49,41 @@ struct Rig {
     }
 
     /* solid: a column of wall cells of the patch grid and of the parent grid */
-    Rig(std::uint32_t solid_f, std::uint32_t solid_c) {
+    Rig(bool wale, bool strain, std::uint32_t solid_f, std::uint32_t solid_c) {
         q = dev->queue();
         rf::CouplerSpec sp;
         sp.lat = &turbolbm::lattice("d2q9");
         sp.kind_mask_c = sp.kind_mask_f = 3;
-        sp.strain = true;
+        sp.les_mode = wale ? rf::LesMode::wale : rf::LesMode::none;
+        sp.strain = strain;
         sp.shape_c = {kNx, kNy, 1};
         sp.shape_f = {kFx, kFy, 1};
         sp.lo = {kLoX, kLoY, 0};
         sp.hi = {kLoX + 8, kLoY + 7, 1};
         sp.pad_lo = sp.pad_hi = {2, 2, 0};
         coupler = std::make_unique<rf::RefinementCoupler>(*dev, sp);
+        std::vector<float> nut(kNx * kNy);
         std::vector<std::uint8_t> kc(kNx * kNy, 0), kf(kFx * kFy, 0);
         for (std::uint32_t y = 0; y < kNy; ++y)
-            for (std::uint32_t x = 0; x < kNx; ++x)
+            for (std::uint32_t x = 0; x < kNx; ++x) {
+                nut[x + kNx * y] = static_cast<float>(eddy(x, y));
                 if (x == solid_c) kc[x + kNx * y] = 1;
+            }
         for (std::uint32_t y = 0; y < kFy; ++y)
             if (solid_f < kFx) kf[solid_f + kFx * y] = 1;
         pop_c = filled(std::vector<float>(9 * kNx * kNy, 0.0f));
         pop_f = filled(std::vector<float>(9 * kFx * kFy, 0.0f));
         ct_c = kinds(kc);
         ct_f = kinds(kf);
+        nut_c = filled(nut);
+        nut_f = filled(std::vector<float>(kFx * kFy, kOld));
         reg_c = filled(std::vector<float>(6 * kNx * kNy, kOld));
         reg_f = filled(std::vector<float>(6 * kFx * kFy, kOld));
     }
 
-    void prolong(float alpha) {
-        for (const int slot : {0, 1}) (void)coupler->snap_coarse(*q, slot, *pop_c, *ct_c, 0);
-        (void)coupler->coarse_to_fine(*q, alpha, *pop_f, *ct_f, 0, {}, nullptr, 0, reg_f.get());
+    void prolong(bool wale, bool strain, float alpha) {
+        for (const int slot : {0, 1}) (void)coupler->snap_coarse(*q, slot, *pop_c, *ct_c, 0, {}, wale ? nut_c.get() : nullptr);
+        (void)coupler->coarse_to_fine(*q, alpha, *pop_f, *ct_f, 0, {}, nullptr, 0, wale ? nut_f.get() : nullptr, strain ? reg_f.get() : nullptr);
         q->finish();
     }
 };
@@ -83,21 +92,29 @@ bool outermost(std::uint32_t x, std::uint32_t y) { return x == 0 || x == kFx - 1
 
 }
 
-TEST_CASE("the outermost ghost cells of a patch take the mark of the strain, no other cell does") {
+TEST_CASE("the outermost ghost cells of a patch take half the eddy viscosity of the parent grid and the mark of the strain, no other cell does") {
     for (const float alpha : {0.0f, 0.5f}) {
         CAPTURE(alpha);
-        Rig r(9, kNx);
-        r.prolong(alpha);
-        const std::vector<float> reg = r.read(*r.reg_f, 6 * kFx * kFy);
+        Rig r(true, true, 9, kNx);
+        r.prolong(true, true, alpha);
+        const std::vector<float> nut = r.read(*r.nut_f, kFx * kFy), reg = r.read(*r.reg_f, 6 * kFx * kFy);
+        double worst = 0.0;
         std::size_t wrong = 0;
         for (std::uint32_t y = 0; y < kFy; ++y)
-            for (std::uint32_t x = 0; x < kFx; ++x) wrong += (reg[x + kFx * y] > 1.0e29f) != (outermost(x, y) && x != 9);
+            for (std::uint32_t x = 0; x < kFx; ++x) {
+                const std::size_t i = x + kFx * y;
+                const bool written = outermost(x, y) && x != 9;
+                wrong += (nut[i] == kOld) == written;
+                wrong += (reg[i] > 1.0e29f) != written;
+                if (written) worst = std::max(worst, std::fabs(nut[i] / (0.5 * eddy(kLoX + (x - 2.0) / 2 - 0.25, kLoY + (y - 2.0) / 2 - 0.25)) - 1.0));
+            }
         CHECK(wrong == 0u);
+        CHECK(worst < 1e-5);
     }
 }
 
 TEST_CASE("mark_edge marks the fluid cells of the parent grid within two rows of the edge of the patch, no other cell") {
-    Rig r(kFx, 5);
+    Rig r(false, true, kFx, 5);
     (void)r.coupler->mark_edge(*r.q, *r.ct_c, *r.reg_c);
     const std::vector<float> reg = r.read(*r.reg_c, 6 * kNx * kNy);
     std::size_t wrong = 0, marked = 0;

@@ -44,7 +44,6 @@ struct ModelConfig {
     F16sVariant f16s = F16sVariant::hardware;
     bool stochastic_rounding = false;
     bool deterministic = true;
-    std::uint8_t edge_axes = 0;  // refined patch: axes (bits 0 to 2) with rows of cells beyond its interface, where no gradient may wrap around; set from the patch geometry in every run and restart, so not stored in checkpoints
     std::map<std::string, ParamValue> params;
     std::vector<HaloRequest> component_halos;
     std::vector<std::string> test_faults;

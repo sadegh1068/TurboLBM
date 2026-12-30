@@ -457,6 +457,7 @@ KERNEL void refine_c2f(
         nut_interp *= inv;
 #endif
     }
+@EDGE_NUT@
 
     float sum_f = 0.0f, jx = 0.0f, jy = 0.0f, jz = 0.0f;
     for (int k = 0; k < REF_Q; ++k) {
@@ -803,15 +804,18 @@ KERNEL void refine_f2c(
     }
     splice_line(src, "@MW_SNAP_APPLY@", mw_apply);
 
-    /* The outermost ghost cells have no neighbour on one side, so no pass of their grid can take a central velocity gradient there. The hybrid collision (HRR) uses the strain of the populations alone in them (mark in reg_s). */
+    /* The outermost ghost cells have no neighbour on one side, so no pass of their grid can take a velocity gradient there. The hybrid collision (HRR) uses the strain of the populations alone in them (mark in reg_s);
+       their eddy viscosity (WALE) is one half of that of the parent grid: the same velocity gradient on cells half as wide, in units of the patch. */
+    const bool nut = sp.les_mode == LesMode::wale;
     std::string outermost;
     const char *cell[3] = {"xf", "yf", "zf"}, *extent[3] = {"NX_F", "NY_F", "NZ_F"};
     for (std::size_t a = 0; a < static_cast<std::size_t>(D); ++a) {
         if (sp.pad_lo[a] > 0) outermost += std::string(outermost.empty() ? "" : " || ") + cell[a] + " == 0u";
         if (sp.pad_hi[a] > 0) outermost += std::string(outermost.empty() ? "" : " || ") + cell[a] + " == " + extent[a] + " - 1u";
     }
-    splice_inline(src, "@EDGE_ARGS@", sp.strain ? ",\n    GLOBAL float* restrict reg_f" : "");
-    splice_line(src, "@EDGE_BEGIN@", sp.strain ? "    if (" + (outermost.empty() ? std::string("false") : outermost) + ") reg_f[nf] = 1.0e30f;\n" : "");
+    splice_inline(src, "@EDGE_ARGS@", std::string(nut ? ",\n    GLOBAL float* restrict nut_f" : "") + (sp.strain ? ",\n    GLOBAL float* restrict reg_f" : ""));
+    splice_line(src, "@EDGE_BEGIN@", !nut && !sp.strain ? "" : "    const bool outermost = " + (outermost.empty() ? std::string("false") : outermost) + ";\n" + (nut ? "    if (outermost) nut_f[nf] = 0.0f;\n" : "") + (sp.strain ? "    if (outermost) reg_f[nf] = 1.0e30f;\n" : ""));
+    splice_line(src, "@EDGE_NUT@", nut ? "    if (outermost) nut_f[nf] = 0.5f * fmax(0.0f, nut_interp);\n" : "");
     if (sp.strain)
         src += R"(
 KERNEL void refine_mark_edge(
@@ -1210,6 +1214,7 @@ RefinementCoupler::RefinementCoupler(backend::Device& dev, CouplerSpec spec) : s
         sigs[2].args.insert(sigs[2].args.end(), {{"g_c", A::buffer}, {"parity_g_c", A::u32}, {"g_f", A::buffer_const}, {"parity_g_f", A::u32}, {"tauT_c", A::f32}, {"tauT_f", A::f32}});
     }
     if (spec_.moving_wall) sigs[0].args.push_back({"u_c", A::buffer_const});
+    if (spec_.les_mode == LesMode::wale) sigs[1].args.push_back({"nut_f", A::buffer});
     if (spec_.strain) {
         sigs[1].args.push_back({"reg_f", A::buffer});
         sigs.push_back({"refine_mark_edge", {{"edge_cells", A::buffer_const}, {"edge_count", A::u32}, {"ct_c", A::buffer_const}, {"reg_c", A::buffer}}});
@@ -1292,10 +1297,11 @@ backend::Event RefinementCoupler::coarse_to_fine(
     backend::Deps deps,
     backend::Buffer* g_f,
     std::uint32_t parity_g_f,
+    backend::Buffer* nut_f,
     backend::Buffer* reg_f) {
     if (ghost_count_ == 0) return {};
     if ((spec_.lat_g != nullptr) != (g_f != nullptr)) throw Error(ErrorKind::Internal, "refinement coupler: the scalar set is given to the prolongation if and only if the coupler has one");
-    if (spec_.strain != (reg_f != nullptr)) throw Error(ErrorKind::Internal, "refinement coupler: the strain of the patch is given to the prolongation if and only if the coupler has it");
+    if ((spec_.les_mode == LesMode::wale) != (nut_f != nullptr) || spec_.strain != (reg_f != nullptr)) throw Error(ErrorKind::Internal, "refinement coupler: the eddy viscosity and the strain of the patch are given to the prolongation if and only if the coupler has them");
     backend::Kernel& k = prog_->kernel("refine_c2f");
     k.set("ghost_cells", *ghost_buf_);
     k.set("parent_stencil", *parent_stencil_buf_);
@@ -1319,6 +1325,7 @@ backend::Event RefinementCoupler::coarse_to_fine(
         k.set("tauT_c", static_cast<float>(spec_.tauT_c));
         k.set("tauT_f", static_cast<float>(spec_.tauT_f));
     }
+    if (nut_f != nullptr) k.set("nut_f", *nut_f);
     if (reg_f != nullptr) k.set("reg_f", *reg_f);
     return launch_list(fine_q, k, ghost_count_, deps);
 }

@@ -87,12 +87,16 @@ TEST_CASE("edge_cells: the cells within two rows of the edge of a patch, each on
     }
 }
 
-TEST_CASE("the kernels of a coupler hold the mark only for the collision that needs it") {
+TEST_CASE("the kernels of a coupler hold the eddy viscosity and the mark only for the models that need them") {
     rf::CouplerSpec sp = patch("d2q9", {24, 20, 1}, {7, 6, 0}, {16, 15, 1}, {true, true, true});
     const auto has = [&](const char* text) { return rf::generate_coupler_source(sp, 10).find(text) != std::string::npos; };
+    CHECK_FALSE(has("nut_f[nf]"));
     CHECK_FALSE(has("reg_f"));
     CHECK_FALSE(has("refine_mark_edge"));
     CHECK_FALSE(has("@"));
+    sp.les_mode = rf::LesMode::wale;
+    CHECK(has("nut_f[nf]"));
+    CHECK_FALSE(has("reg_f"));
     sp.strain = true;
     CHECK(has("reg_f[nf]"));
     CHECK(has("refine_mark_edge"));

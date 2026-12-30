@@ -110,6 +110,7 @@ public:
         backend::Deps deps = {},
         backend::Buffer* g_f = nullptr,
         std::uint32_t parity_g_f = 0,
+        backend::Buffer* nut_f = nullptr,
         backend::Buffer* reg_f = nullptr);
 
     /* Marks the strain of edge_cells(); after every pass of the parent grid that writes it. */
