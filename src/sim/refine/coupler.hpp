@@ -65,9 +65,15 @@ struct CouplerSpec {
     model::Elem u_elem_c = model::Elem::f32;
     std::uint32_t kind_moving_wall_c = 0;
     std::uint32_t moving_adj_mask_c = 0, moving_adj_set_c = 0;
+
+    bool strain = false;  // the hybrid collision (HRR), which reads the strain reg_s, on both grids
 };
 
 std::string generate_coupler_source(const CouplerSpec& sp, std::size_t snap_count);
+
+/* The cells of the parent grid within two rows of the edge of the patch, on both sides, 4 numbers each (x, y, z, 0); a side without ghost cells is no edge.
+   The stress that the finite-difference strain adds to the hybrid collision grows with the square of the cell size. With it on both sides of an edge the two grids would carry different stresses there, a false force. */
+std::vector<std::uint32_t> edge_cells(const CouplerSpec& sp);
 
 class RefinementCoupler {
 public:
@@ -103,7 +109,11 @@ public:
         std::uint32_t parity_f,
         backend::Deps deps = {},
         backend::Buffer* g_f = nullptr,
-        std::uint32_t parity_g_f = 0);
+        std::uint32_t parity_g_f = 0,
+        backend::Buffer* reg_f = nullptr);
+
+    /* Marks the strain of edge_cells(); after every pass of the parent grid that writes it. */
+    [[nodiscard]] backend::Event mark_edge(backend::Queue& coarse_q, backend::Buffer& ct_c, backend::Buffer& reg_c, backend::Deps deps = {});
 
     [[nodiscard]] backend::Event fine_to_coarse(
         backend::Queue& fine_q,
@@ -131,6 +141,7 @@ private:
     std::size_t parent_count_ = 0;
     std::size_t ghost_count_ = 0;
     std::size_t covered_count_ = 0;
+    std::size_t edge_count_ = 0;
     std::uint64_t device_bytes_ = 0;
 
     std::unique_ptr<backend::Program> prog_;
@@ -141,6 +152,7 @@ private:
     std::unique_ptr<backend::Buffer> snap_nut_[2];
     std::unique_ptr<backend::Buffer> snap_g_[2];
     std::unique_ptr<backend::Buffer> ghost_buf_;
+    std::unique_ptr<backend::Buffer> edge_buf_;
 };
 
 }

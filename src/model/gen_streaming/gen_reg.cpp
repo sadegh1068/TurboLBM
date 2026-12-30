@@ -1,4 +1,3 @@
-#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -19,31 +18,6 @@ namespace turbolbm::model {
 namespace {
 
 const char kAxis[3] = {'x', 'y', 'z'};
-
-/* Two rows of cells on each side of the interfaces of the child patches. The stress that the finite-difference strain adds grows with the square of the cell size, so the coarse and the fine side of an interface would carry different stress and the exchange would act as a false force. The mark in reg_s makes the collision take the strain from the populations alone. */
-std::string edge_band_condition(const ProgramPlan& plan, int dim, const std::array<std::uint32_t, 3>& pad) {
-    std::string any;
-    for (const EdgeBand& b : plan.config.edge_bands) {
-        std::string outer, inner;
-        for (int a = 0; a < dim; ++a) {
-            const auto A = static_cast<std::size_t>(a);
-            const bool lo = ((b.sides >> a) & 1) != 0, hi = ((b.sides >> (3 + a)) & 1) != 0;
-            const std::int64_t n = pad[A], l = b.lo[A], h = b.hi[A], s = l - (lo ? 2 : 0), e = h + (hi ? 2 : 0), si = l + (lo ? 2 : 0), ei = h - (hi ? 2 : 0);
-            const std::string x = std::string("xyz.") + kAxis[a], u = "u";
-            const auto within = [&](std::int64_t from, std::int64_t to) { return "(" + x + " >= " + std::to_string(from) + u + " && " + x + " < " + std::to_string(to) + u + ")"; };
-            if (e - s < n) {
-                std::string t;
-                if (((b.wraps >> a) & 1) != 0 && s < 0) t = "(" + within(0, e) + " || " + x + " >= " + std::to_string(n + s) + u + ")";
-                else if (((b.wraps >> a) & 1) != 0 && e > n) t = "(" + within(s, n) + " || " + x + " < " + std::to_string(e - n) + u + ")";
-                else t = within(std::max<std::int64_t>(s, 0), std::min(e, n));
-                outer += (outer.empty() ? "" : " && ") + t;
-            }
-            if (lo || hi) inner += (inner.empty() ? "" : " && ") + (ei > si ? within(si, ei) : std::string("false"));
-        }
-        any += std::string(any.empty() ? "" : " || ") + "((" + (outer.empty() ? "true" : outer) + ") && !(" + (inner.empty() ? "true" : inner) + "))";
-    }
-    return any;
-}
 
 class RegStrainPass final : public PassGenerator {
 public:
@@ -72,7 +46,6 @@ public:
 
         KernelInfo info = emit_gen_pass_head(e, plan, "collision.hrr", pass, std::move(args));
         index->emit_cell(e);
-        if (const std::string band = edge_band_condition(plan, dim, pad); !band.empty()) e.line("if (" + band + ") { fld_reg_s_st(fld_reg_s, (ulong)n, 1.0e30f); return; }");
         emit_velocity_gradient(e, GradientEmission{*index, dim, pad, sfx, gen_pass_open_bounded(plan), "turbolbm_reg_ddx"});
         e.line("fld_reg_s_st(fld_reg_s, (ulong)n, g[0]);");
         e.line("fld_reg_s_st(fld_reg_s, 1ul * (ulong)N_PAD + (ulong)n, g[4]);");

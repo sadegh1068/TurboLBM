@@ -133,6 +133,7 @@ private:
     };
 
     void advance_one(std::size_t idx);
+    void mark_edges(PatchNode& par);
     void collect_child_f2c_events(std::size_t idx, std::vector<backend::Event>& out) const;
 
     std::vector<PatchNode> patches_;

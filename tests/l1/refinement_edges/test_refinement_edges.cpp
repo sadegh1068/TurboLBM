@@ -1,0 +1,112 @@
+#include <ostream>
+
+#include <doctest/doctest.h>
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+#include "l1_device.hpp"
+#include "model/lattice/lattice.hpp"
+#include "sim/refine/coupler.hpp"
+
+namespace be = turbolbm::backend;
+namespace rf = turbolbm::sim::refine;
+
+namespace {
+
+constexpr std::uint32_t kNx = 20, kNy = 18, kFx = 2 * 8 + 4, kFy = 2 * 7 + 4;   // the grid, and a patch over the cells [6, 14) x [5, 12) with two ghost cells on each side
+constexpr std::uint32_t kLoX = 6, kLoY = 5;
+constexpr float kOld = 7.0f;
+
+struct Rig {
+    be::Device* dev = &be::test_device();
+    std::unique_ptr<be::Queue> q;
+    std::unique_ptr<rf::RefinementCoupler> coupler;
+    std::unique_ptr<be::Buffer> pop_c, ct_c, pop_f, ct_f, reg_c, reg_f;
+
+    std::unique_ptr<be::Buffer> filled(const std::vector<float>& v) {
+        auto b = dev->allocate({v.size() * 4, false, false});
+        (void)q->write(*b, 0, v.size() * 4, v.data());
+        q->finish();
+        return b;
+    }
+    std::unique_ptr<be::Buffer> kinds(const std::vector<std::uint8_t>& v) {
+        auto b = dev->allocate({v.size(), false, false});
+        (void)q->write(*b, 0, v.size(), v.data());
+        q->finish();
+        return b;
+    }
+    std::vector<float> read(be::Buffer& b, std::size_t n) {
+        std::vector<float> v(n);
+        (void)q->read(b, 0, n * 4, v.data());
+        q->finish();
+        return v;
+    }
+
+    /* solid: a column of wall cells of the patch grid and of the parent grid */
+    Rig(std::uint32_t solid_f, std::uint32_t solid_c) {
+        q = dev->queue();
+        rf::CouplerSpec sp;
+        sp.lat = &turbolbm::lattice("d2q9");
+        sp.kind_mask_c = sp.kind_mask_f = 3;
+        sp.strain = true;
+        sp.shape_c = {kNx, kNy, 1};
+        sp.shape_f = {kFx, kFy, 1};
+        sp.lo = {kLoX, kLoY, 0};
+        sp.hi = {kLoX + 8, kLoY + 7, 1};
+        sp.pad_lo = sp.pad_hi = {2, 2, 0};
+        coupler = std::make_unique<rf::RefinementCoupler>(*dev, sp);
+        std::vector<std::uint8_t> kc(kNx * kNy, 0), kf(kFx * kFy, 0);
+        for (std::uint32_t y = 0; y < kNy; ++y)
+            for (std::uint32_t x = 0; x < kNx; ++x)
+                if (x == solid_c) kc[x + kNx * y] = 1;
+        for (std::uint32_t y = 0; y < kFy; ++y)
+            if (solid_f < kFx) kf[solid_f + kFx * y] = 1;
+        pop_c = filled(std::vector<float>(9 * kNx * kNy, 0.0f));
+        pop_f = filled(std::vector<float>(9 * kFx * kFy, 0.0f));
+        ct_c = kinds(kc);
+        ct_f = kinds(kf);
+        reg_c = filled(std::vector<float>(6 * kNx * kNy, kOld));
+        reg_f = filled(std::vector<float>(6 * kFx * kFy, kOld));
+    }
+
+    void prolong(float alpha) {
+        for (const int slot : {0, 1}) (void)coupler->snap_coarse(*q, slot, *pop_c, *ct_c, 0);
+        (void)coupler->coarse_to_fine(*q, alpha, *pop_f, *ct_f, 0, {}, nullptr, 0, reg_f.get());
+        q->finish();
+    }
+};
+
+bool outermost(std::uint32_t x, std::uint32_t y) { return x == 0 || x == kFx - 1 || y == 0 || y == kFy - 1; }
+
+}
+
+TEST_CASE("the outermost ghost cells of a patch take the mark of the strain, no other cell does") {
+    for (const float alpha : {0.0f, 0.5f}) {
+        CAPTURE(alpha);
+        Rig r(9, kNx);
+        r.prolong(alpha);
+        const std::vector<float> reg = r.read(*r.reg_f, 6 * kFx * kFy);
+        std::size_t wrong = 0;
+        for (std::uint32_t y = 0; y < kFy; ++y)
+            for (std::uint32_t x = 0; x < kFx; ++x) wrong += (reg[x + kFx * y] > 1.0e29f) != (outermost(x, y) && x != 9);
+        CHECK(wrong == 0u);
+    }
+}
+
+TEST_CASE("mark_edge marks the fluid cells of the parent grid within two rows of the edge of the patch, no other cell") {
+    Rig r(kFx, 5);
+    (void)r.coupler->mark_edge(*r.q, *r.ct_c, *r.reg_c);
+    const std::vector<float> reg = r.read(*r.reg_c, 6 * kNx * kNy);
+    std::size_t wrong = 0, marked = 0;
+    for (std::uint32_t y = 0; y < kNy; ++y)
+        for (std::uint32_t x = 0; x < kNx; ++x) {
+            const bool near = x >= kLoX - 2 && x < kLoX + 10 && y >= kLoY - 2 && y < kLoY + 9, inside = x >= kLoX + 2 && x < kLoX + 6 && y >= kLoY + 2 && y < kLoY + 5;
+            wrong += (reg[x + kNx * y] > 1.0e29f) != (near && !inside && x != 5);
+            marked += reg[x + kNx * y] > 1.0e29f;
+        }
+    CHECK(wrong == 0u);
+    CHECK(marked == 12 * 11 - 4 * 3 - 11);
+}
