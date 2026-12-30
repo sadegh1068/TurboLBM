@@ -256,6 +256,9 @@ public:
     bool started() const;
     RunStats finish();
     std::uint64_t step() const;
+    bool failed() const;   // step() refuses
+    void settle() noexcept;   // after a failure of another driver of the run: waits for the queue, so that known_step() counts all steps of this one
+    std::uint64_t known_step(bool others_failed = false) const;   // step(); after a failure of this or of another block, when step() refuses, the last step that surely ended
     double setup_speed() const;               // the largest velocity that the last host step found
     void set_patch_speed(double u);           // the largest setup_speed() of the patches of this unrefined grid, for refined_trt_warning; before setup() or restore()
     void set_parameter(std::string_view name, std::vector<double> value);

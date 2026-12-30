@@ -69,6 +69,7 @@ public:
     void set_fs_user_types();
     void run(std::uint64_t n, std::string_view step_class);
     std::uint64_t step() const;
+    std::uint64_t known_step() const;   // step(); after a failure the last step that surely ended on every block
     std::vector<float> incoming(std::string_view set);
     std::vector<float> outgoing(std::string_view set);
     std::vector<std::byte> raw_owned(std::string_view set);

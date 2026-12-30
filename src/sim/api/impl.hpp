@@ -266,6 +266,7 @@ struct Simulation::Impl {
     std::string describe();
     std::vector<std::string> warnings();
     std::uint64_t time() const { return ml_engine ? ml_engine->step() : (engine ? engine->step() : 0); }
+    std::uint64_t known_time() const { return ml_engine ? ml_engine->known_step() : (engine ? engine->known_step() : 0); }   // for the run record: time() refuses after a failure
 
     std::uint32_t add_refinement(std::array<std::uint32_t, 3> lo, std::array<std::uint32_t, 3> hi, std::uint32_t parent);
     std::size_t patch_count() const;

@@ -311,6 +311,7 @@ void BlockGroup::run(std::uint64_t n, std::string_view step_class) {
             }
         } catch (const std::exception& e) {
             m.failure = e.what();
+            for (const auto& d : m.drivers) d->settle();
             throw;
         }
         done += chunk;
@@ -322,6 +323,12 @@ void BlockGroup::run(std::uint64_t n, std::string_view step_class) {
 std::uint64_t BlockGroup::step() const {
     impl_->usable();
     return impl_->drivers[0]->step();
+}
+
+std::uint64_t BlockGroup::known_step() const {
+    std::uint64_t t = impl_->drivers[0]->known_step();
+    for (const auto& d : impl_->drivers) t = std::min(t, d->known_step(!impl_->failure.empty()));
+    return t;
 }
 
 std::vector<float> BlockGroup::incoming(std::string_view set) {

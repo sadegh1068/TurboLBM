@@ -84,6 +84,7 @@ public:
         for (std::size_t b = 0; b < group_->size(); ++b) (void)group_->driver(b).finish();
     }
     std::uint64_t step() const override { return group_->step(); }
+    std::uint64_t known_step() const override { return group_->known_step(); }
     bool started() const override { return group_->driver(0).started(); }
 
     void run(std::uint64_t n) override {

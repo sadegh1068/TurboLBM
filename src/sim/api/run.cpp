@@ -56,7 +56,7 @@ void Simulation::Impl::write_manifests(const std::string& status_now, const std:
     m.started_utc = started_utc;
     m.ended_utc = status_now == "running" ? std::string() : ended_utc;
     m.status = status_now;
-    m.last_step = time();
+    m.last_step = known_time();
     m.message = message;
     m.modules_dir = sa::path_to_utf8(modules_path);
     if (!opt.script.empty()) m.case_script = std::filesystem::absolute(opt.script);
@@ -110,7 +110,7 @@ void Simulation::Impl::write_manifests(const std::string& status_now, const std:
             w.requirement = "IO-25";
             w.subject = "manifest " + sa::path_to_utf8(d);
             w.text = std::string("IO-25: the run manifest in ") + sa::path_to_utf8(d) + " could not be written: " + e.what();
-            w.step = time();
+            w.step = known_time();
             own_warnings.push_back(std::move(w));
         }
     }
