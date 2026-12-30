@@ -762,6 +762,8 @@ void Simulation::Impl::finalize_refined() {
 
     for (const auto& [name, val] : params) ml->set_parameter(name, val);
     ml->setup();
+    force_patches.clear();
+    open_refined_series(*ml, 0);
 
     const md::FieldRegistry& freg0 = ml->built_model(0).registry.fields;
     for (const OutputDecl& o : outs) {
@@ -879,6 +881,7 @@ void Simulation::Impl::write_checkpoint_refined() {
     namespace ck = turbolbm::sim::ckpt;
     if (!ml_engine->built_model(0).config.test_faults.empty())
         throw Error(ErrorKind::InvalidArgument, "IO-31: a refined run with test faults cannot be checkpointed (the faults are not stored)");
+    flush_diagnostics();
     const std::vector<turbolbm::sim::RawState> all = ml_engine->raw_states();
     const md::ModelConfig& cfg0 = ml_engine->built_model(0).config;
     ck::Meta meta;
@@ -955,6 +958,8 @@ void Simulation::Impl::restart_refined(const turbolbm::sim::ckpt::Loaded& loaded
     }
     ml->restore(states);
     ml->require_healthy();
+    force_patches.clear();
+    open_refined_series(*ml, loaded.meta.step);
     ibb_patch_entries.clear();
     if (std::find(root_cfg.modules.begin(), root_cfg.modules.end(), "boundary.interpolated") != root_cfg.modules.end()) {
         for (std::size_t p = 0; p < refine_geoms.size(); ++p) {
@@ -1001,8 +1006,8 @@ FieldArray Simulation::Impl::field_host_patch(const std::string& name, std::size
     return a;
 }
 
-std::size_t Simulation::Impl::force_patch(Body b) {
-    const std::uint32_t user = bodies[b.id - 1].user;
+std::size_t Simulation::Impl::force_patch(rf::MultiLevelEngine& ml, std::uint32_t body_id, const std::string& who) {
+    const std::uint32_t user = bodies.at(body_id - 1).user;
     if (const auto it = force_patches.find(user); it != force_patches.end()) return it->second;
 
     std::vector<std::size_t> holders;
@@ -1026,11 +1031,11 @@ std::size_t Simulation::Impl::force_patch(Body b) {
             return 0;
         };
 
-        const md::CelltypeLayout& layout = ml_engine->built_model(p).registry.celltypes;
+        const md::CelltypeLayout& layout = ml.built_model(p).registry.celltypes;
         const md::BitGroup* kg = layout.find("kind");
         const md::BitGroup* ug = layout.find("user");
         const std::uint32_t body = ug->code("u" + std::to_string(user));
-        const turbolbm::sim::HostArray ct = ml_engine->read_field(p, "celltype", true);
+        const turbolbm::sim::HostArray ct = ml.read_field(p, "celltype", true);
         const std::size_t w = md::elem_bytes(ct.elem);
         const auto word = [&](std::size_t n) {
             std::uint32_t v = 0;
@@ -1085,25 +1090,45 @@ std::size_t Simulation::Impl::force_patch(Body b) {
         }
         why = "is less than one parent cell away from the edge of refined patch " + std::to_string(edge);
     }
-    throw Error(ErrorKind::Configuration, "IO-13: forces() in a refined run needs the whole surface of the body on one grid, at least one parent cell away from the edge of every refined patch, but the surface of body " +
-                                                std::to_string(b.id) + " " + why + "; choose the patches so that the body lies well inside one of them or well outside all of them" +
+    throw Error(ErrorKind::Configuration, who + " in a refined run needs the whole surface of the body on one grid, at least one parent cell away from the edge of every refined patch, but the surface of body " +
+                                                std::to_string(body_id) + " " + why + "; choose the patches so that the body lies well inside one of them or well outside all of them" +
                                                 (wrapped && holders.size() == 1 ? ", and declare a body that covers an outer face of the box with boundary() instead" : ""));
 }
 
-Simulation::ForceValue Simulation::Impl::forces_refined(Body b) {
-    if (b.id == 0 || b.id > bodies.size() || !bodies[b.id - 1].is_force()) {
-        throw Error(ErrorKind::InvalidArgument, "IO-13: body " + std::to_string(b.id) + " is not a force body");
-    }
-    const std::size_t p = force_patch(b);
-    const rf::PatchGeometry& pg = ml_engine->geometry(p);
-    turbolbm::sim::ForceBody fb = force_body_of(bodies[b.id - 1]);
+turbolbm::sim::ForceBody Simulation::Impl::patch_force_body(const rf::PatchGeometry& pg, const BodyInfo& b) const {
+    turbolbm::sim::ForceBody fb = force_body_of(b);
     std::array<double, 3> local_R = *fb.R;
     for (int a = 0; a < dim; ++a) {
         const auto sa = static_cast<std::size_t>(a);
         local_R[sa] = (local_R[sa] - pg.cell_lo_0[sa]) / pg.dx - 0.5 + static_cast<double>(pg.pad_lo[sa]);
     }
     fb.R = local_R;
-    const turbolbm::sim::ForceBody arr[1] = {fb};
+    return fb;
+}
+
+/* The grid that holds the body records its force: patch steps 2^level t for the steps t of the unrefined grid. flush_diagnostic converts the samples. */
+void Simulation::Impl::open_refined_series(rf::MultiLevelEngine& ml, std::uint64_t step) {
+    for (DiagDecl& d : diags) {
+        d.patch = force_patch(ml, d.body, "IO-13: the force diagnostic '" + d.name + "'");
+        const rf::PatchGeometry& pg = ml.geometry(d.patch);
+        const std::uint64_t first = d.start > step ? d.start : d.start + ((step - d.start) / d.every + 1) * d.every;
+        turbolbm::sim::ForceSeries fs;
+        fs.set = "f";
+        fs.bodies.push_back(patch_force_body(pg, bodies.at(d.body - 1)));
+        fs.start = first << pg.level;
+        fs.every = d.every << pg.level;
+        fs.flush = d.flush;
+        d.series = ml.driver(d.patch).add_force_series(std::move(fs));
+    }
+}
+
+Simulation::ForceValue Simulation::Impl::forces_refined(Body b) {
+    if (b.id == 0 || b.id > bodies.size() || !bodies[b.id - 1].is_force()) {
+        throw Error(ErrorKind::InvalidArgument, "IO-13: body " + std::to_string(b.id) + " is not a force body");
+    }
+    const std::size_t p = force_patch(*ml_engine, b.id, "IO-13: forces()");
+    const rf::PatchGeometry& pg = ml_engine->geometry(p);
+    const turbolbm::sim::ForceBody arr[1] = {patch_force_body(pg, bodies[b.id - 1])};
     const turbolbm::sim::ForceResult res = ml_engine->driver(p).forces("f", arr).at(0);
 
     const double f_scale = std::pow(2.0, static_cast<double>(pg.level * static_cast<std::uint32_t>(dim - 1)));
