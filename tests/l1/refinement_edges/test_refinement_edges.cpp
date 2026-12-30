@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -27,7 +28,7 @@ struct Rig {
     be::Device* dev = &be::test_device();
     std::unique_ptr<be::Queue> q;
     std::unique_ptr<rf::RefinementCoupler> coupler;
-    std::unique_ptr<be::Buffer> pop_c, ct_c, pop_f, ct_f, nut_c, nut_f, reg_c, reg_f;
+    std::unique_ptr<be::Buffer> pop_c, ct_c, pop_f, ct_f, nut_c, nut_c1, nut_f, reg_c, reg_f;   // nut_c, nut_c1: at the start and at the end of the step of the parent grid
 
     std::unique_ptr<be::Buffer> filled(const std::vector<float>& v) {
         auto b = dev->allocate({v.size() * 4, false, false});
@@ -76,13 +77,15 @@ struct Rig {
         ct_c = kinds(kc);
         ct_f = kinds(kf);
         nut_c = filled(nut);
+        for (float& v : nut) v *= 3.0f;
+        nut_c1 = filled(nut);
         nut_f = filled(std::vector<float>(kFx * kFy, kOld));
         reg_c = filled(std::vector<float>(6 * kNx * kNy, kOld));
         reg_f = filled(std::vector<float>(6 * kFx * kFy, kOld));
     }
 
     void prolong(bool wale, bool strain, float alpha) {
-        for (const int slot : {0, 1}) (void)coupler->snap_coarse(*q, slot, *pop_c, *ct_c, 0, {}, wale ? nut_c.get() : nullptr);
+        for (const int slot : {0, 1}) (void)coupler->snap_coarse(*q, slot, *pop_c, *ct_c, 0, {}, wale ? (slot == 0 ? nut_c.get() : nut_c1.get()) : nullptr);
         (void)coupler->coarse_to_fine(*q, alpha, *pop_f, *ct_f, 0, {}, nullptr, 0, wale ? nut_f.get() : nullptr, strain ? reg_f.get() : nullptr);
         q->finish();
     }
@@ -106,11 +109,28 @@ TEST_CASE("the outermost ghost cells of a patch take half the eddy viscosity of 
                 const bool written = outermost(x, y) && x != 9;
                 wrong += (nut[i] == kOld) == written;
                 wrong += (reg[i] > 1.0e29f) != written;
-                if (written) worst = std::max(worst, std::fabs(nut[i] / (0.5 * eddy(kLoX + (x - 2.0) / 2 - 0.25, kLoY + (y - 2.0) / 2 - 0.25)) - 1.0));
+                if (written) worst = std::max(worst, std::fabs(nut[i] / (0.5 * (1.0 + 2.0 * alpha) * eddy(kLoX + (x - 2.0) / 2 - 0.25, kLoY + (y - 2.0) / 2 - 0.25)) - 1.0));
             }
         CHECK(wrong == 0u);
         CHECK(worst < 1e-5);
     }
+}
+
+TEST_CASE("a steep eddy viscosity, whose interpolation goes below zero, gives no negative values in the outermost ghost cells") {
+    Rig r(true, false, kFx, kNx);
+    std::vector<float> nut(kNx * kNy, 0.01f);
+    for (std::uint32_t y = 0; y < kNy; ++y) nut[kLoX + 3 + kNx * y] = 1.0f;
+    r.nut_c = r.filled(nut);
+    r.nut_c1 = r.filled(nut);
+    r.prolong(true, false, 0.5f);
+    const std::vector<float> got = r.read(*r.nut_f, kFx * kFy);
+    float least = 1.0f, most = 0.0f;
+    for (std::uint32_t x = 0; x < kFx; ++x) {
+        least = std::min(least, got[x]);
+        most = std::max(most, got[x]);
+    }
+    CHECK(least == 0.0f);   // 0.005 where the column is out of reach: exactly zero only through the limit
+    CHECK(most > 0.2f);
 }
 
 TEST_CASE("mark_edge marks the fluid cells of the parent grid within two rows of the edge of the patch, no other cell") {
