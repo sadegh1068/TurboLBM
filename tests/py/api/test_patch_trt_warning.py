@@ -1,5 +1,6 @@
 """The set-up warning of refined runs with TRT (or the MRT preset trt) at low viscosity: once per run, for both limits, and silent for other collisions and without patches.
 Viscosity 0.004 and u 0.08 with magic 3/16: 1/2 + magic/(3 nu) = 16.1 (limit 7), u sqrt(magic)/(3 nu) = 2.89 (limit 0.8)."""
+import numpy as np
 import pytest
 
 COLLISIONS = {
@@ -94,3 +95,14 @@ def test_restarted_run_warns_again(lb, device, name, tmp_path):
     sim.write_checkpoint()
     del sim
     assert len(odd(lb.Simulation.restart(str(tmp_path / "ck")))) == 1
+
+
+def test_velocity_inside_a_patch_counts(lb, device):
+    """A jet narrower than a cell of the unrefined grid: only the patch sees its velocity."""
+    sim = make(lb, device, lb.TRT(viscosity=0.02), u=0)
+    sim.init("u", "0.15*exp(-25*(y - 15.75)*(y - 15.75)), 0")
+    w = odd(sim)
+    root, patch = (float(np.abs(np.asarray(sim.field("u", patch=p))).max()) for p in (0, 1))
+    limit = 0.8 * 3 * 0.02 / 0.1875**0.5
+    assert root < limit < patch, (root, limit, patch)
+    assert len(w) == 1 and "u_max = 0.15 " in w[0], w

@@ -444,11 +444,21 @@ void MultiLevelEngine::upload_initial(std::size_t patch, std::string_view field,
     patches_[patch].drv->write_field(field, data);
 }
 
-void MultiLevelEngine::setup() {
-    for (PatchNode& p : patches_) {
-        p.drv->setup();
+/* Starts every grid, the unrefined one last: its warning about TRT next to patches needs the velocities of the patches. */
+template <class Start>
+void MultiLevelEngine::patches_first(const Start& start) {
+    double u = 0.0;
+    for (std::size_t i = patches_.size(); i-- > 0;) {
+        PatchNode& p = patches_[i];
+        if (i == 0) p.drv->set_patch_speed(u);
+        start(p, i);
         p.last_f2c = {};
+        u = std::max(u, p.drv->setup_speed());
     }
+}
+
+void MultiLevelEngine::setup() {
+    patches_first([](PatchNode& p, std::size_t) { p.drv->setup(); });
     for (PatchNode& p : patches_) mark_edges(p);
     finish();
     started_ = true;
@@ -463,10 +473,7 @@ std::vector<RawState> MultiLevelEngine::raw_states() {
 
 void MultiLevelEngine::restore(std::span<const RawState> states) {
     if (states.size() != patches_.size()) bad_arg("IO-31: " + std::to_string(states.size()) + " patch states for " + std::to_string(patches_.size()) + " patches");
-    for (std::size_t i = 0; i < patches_.size(); ++i) {
-        patches_[i].drv->restore(states[i]);
-        patches_[i].last_f2c = {};
-    }
+    patches_first([&](PatchNode& p, std::size_t i) { p.drv->restore(states[i]); });
     for (PatchNode& p : patches_) mark_edges(p);
     finish();
     started_ = true;

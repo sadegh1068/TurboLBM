@@ -20,7 +20,7 @@ std::string g6(double v);
 
 std::vector<Warning> core29_warnings(float omega, double u_max);
 
-/* TRT and the MRT preset trt on the unrefined grid of a refined run (nu, u_max in its cells): such a run can blow up next to a refined patch
+/* TRT and the MRT preset trt on the unrefined grid of a refined run (nu in its cells, u_max over all grids): such a run can blow up next to a refined patch
    when u_max sqrt(lambda) / (3 nu) > 0.8 or 1/2 + lambda / (3 nu) > 7. */
 std::optional<Warning> refined_trt_warning(double lambda, double nu, double u_max);
 

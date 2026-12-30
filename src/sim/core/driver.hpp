@@ -256,6 +256,8 @@ public:
     bool started() const;
     RunStats finish();
     std::uint64_t step() const;
+    double setup_speed() const;               // the largest velocity that the last host step found
+    void set_patch_speed(double u);           // the largest setup_speed() of the patches of this unrefined grid, for refined_trt_warning; before setup() or restore()
     void set_parameter(std::string_view name, std::vector<double> value);
     std::optional<Reassembly> prepare_parameter(std::string_view name, const std::vector<double>& value);
     void set_parameter(std::string_view name, std::vector<double> value, std::optional<Reassembly> prepared);

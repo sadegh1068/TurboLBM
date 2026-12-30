@@ -136,6 +136,7 @@ struct Driver::Impl {
     bool fs_user_types = false;
     std::vector<model::HostWarning> external_host_warnings;
     double u_max = 0.0;
+    double patch_speed = 0.0;
     std::set<std::string> prepared;
     std::map<std::string, std::unique_ptr<backend::Buffer>, std::less<>> views;
     std::unique_ptr<backend::Buffer> celltype_next;
@@ -532,6 +533,7 @@ struct Driver::Impl {
     /* p, v: the value v in place of that of parameter p */
     std::optional<Warning> odd_rate_warning(double u, std::uint64_t t, const ParamState* p = nullptr, const std::vector<double>* v = nullptr) const {
         if (!opts.refined_root) return std::nullopt;
+        u = std::max(u, patch_speed);
         const auto value = [&](const ParamState* q) { return q == nullptr ? std::vector<double>{} : q == p ? *v : q->table ? evaluate(*q->table, t) : q->constant; };
         const ParamState* magic = nullptr;
         for (const ParamState& q : params)
@@ -2662,6 +2664,9 @@ std::uint64_t Driver::step() const {
     impl_->check_usable();
     return impl_->step;
 }
+
+double Driver::setup_speed() const { return impl_->u_max; }
+void Driver::set_patch_speed(double u) { impl_->patch_speed = u; }
 
 static bool same_float_bits(const std::vector<double>& a, const std::vector<double>& b) {
     if (a.size() != b.size()) return false;
