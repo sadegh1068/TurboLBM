@@ -456,6 +456,41 @@ void Simulation::Impl::finalize_refined() {
         return std::pair{origin0, step0};
     };
 
+    /* The cells of a patch grid inside a shape. Ghost cells beyond a periodic end take the shape at the cells that they stand for. */
+    const auto cells_in = [&](const GeomDecl& g, const rf::PatchGeometry& pg, std::vector<std::string>* notes) {
+        struct Part {  // cells [at, at + n) of an axis, whose centres `shift` moves into the domain [-0.5, extent - 0.5)
+            std::uint32_t at = 0, n = 0;
+            double shift = 0.0;
+        };
+        const auto [origin, step] = frame0(pg);
+        std::array<std::vector<Part>, 3> parts;
+        for (std::size_t a = 0; a < 3; ++a) {
+            if (a >= D || !per[a]) {
+                parts[a] = {Part{0, pg.shape[a], 0.0}};
+                continue;
+            }
+            const double extent = static_cast<double>(opt.shape[a]);
+            for (std::uint32_t c = 0; c < pg.shape[a]; ++c) {
+                const double shift = -extent * std::floor((origin[a] + static_cast<double>(c) * step[a] + 0.5) / extent);
+                if (parts[a].empty() || parts[a].back().shift != shift) parts[a].push_back(Part{c, 0, shift});
+                ++parts[a].back().n;
+            }
+        }
+        std::vector<std::uint8_t> mask(static_cast<std::size_t>(pg.shape[0]) * pg.shape[1] * pg.shape[2], 0);
+        for (const Part& pz : parts[2])
+            for (const Part& py : parts[1])
+                for (const Part& px : parts[0]) {
+                    const std::array<std::uint32_t, 3> n3 = {px.n, py.n, pz.n};
+                    const std::array<double, 3> first = {origin[0] + static_cast<double>(px.at) * step[0] + px.shift, origin[1] + static_cast<double>(py.at) * step[1] + py.shift, origin[2] + static_cast<double>(pz.at) * step[2] + pz.shift};
+                    const std::vector<std::uint8_t> part = geo::rasterise_mapped(*g.built, n3, first, step, g.shape.si ? std::optional<double>(units->m()) : std::nullopt, 0, notes);
+                    for (std::size_t m = 0; m < part.size(); ++m) {
+                        const std::size_t x = px.at + m % n3[0], y = py.at + (m / n3[0]) % n3[1], z = pz.at + m / (static_cast<std::size_t>(n3[0]) * n3[1]);
+                        mask[x + pg.shape[0] * (y + static_cast<std::size_t>(pg.shape[1]) * z)] = part[m];
+                    }
+                }
+        return mask;
+    };
+
     const bool thermal = thermal_on();
     const auto stamp_thermal = [&](const rf::PatchGeometry& pg, const geo::Grid& grid, const std::vector<std::int32_t>& gsrc, const std::vector<std::int32_t>& order, std::vector<std::uint8_t>& tfixed, std::vector<float>* Tfield) {
         const std::size_t N = grid.kind.size();
@@ -540,7 +575,7 @@ void Simulation::Impl::finalize_refined() {
             for (const Op& op : ops) {
                 if (!op.geometry) continue;
                 const GeomDecl& g = geoms[op.index];
-                const std::vector<std::uint8_t> mask = geo::rasterise_mapped(*g.built, S, origin0, step0, g.shape.si ? std::optional<double>(units->m()) : std::nullopt);
+                const std::vector<std::uint8_t> mask = cells_in(g, pg, nullptr);
                 for (std::size_t n = 0; n < N; ++n) {
                     if (!mask[n]) continue;
                     grid.kind[n] = g.kind == "moving_wall" ? 2 : 1;
@@ -658,9 +693,7 @@ void Simulation::Impl::finalize_refined() {
             if (op.geometry) {
                 const GeomDecl& g = geoms[op.index];
                 std::vector<std::string> notes;
-                const std::vector<std::uint8_t> mask =
-                    geo::rasterise_mapped(*g.built, S, origin0, step0,
-                                          g.shape.si ? std::optional<double>(units->m()) : std::nullopt, 0, &notes);
+                const std::vector<std::uint8_t> mask = cells_in(g, pg, &notes);
                 for (const std::string& note : notes) {
                     turbolbm::sim::Warning w;
                     w.requirement = "IO-5";
