@@ -281,6 +281,7 @@ MultiLevelEngine::MultiLevelEngine(
             if (band.sides != 0) ps.model_cfg.edge_bands.push_back(band);
         }
 
+        ps.driver_opt.refined_root = i == 0 && setups.size() > 1;
         node.built = std::make_unique<BuiltModel>(build_model(dev, modules, std::move(ps.model_cfg)));
         Schedule sched = make_schedule(program_graph(modules, node.built->config), ScheduleOptions{});
         bind_kernels(sched, node.built->source);

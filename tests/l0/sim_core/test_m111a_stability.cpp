@@ -183,3 +183,42 @@ TEST_CASE("run-time sum: 5e-6 warns, 1.01e-5, zero and (6e-6, 9e-6, 0) are silen
         CHECK(w->text == "[CORE-11] force parameters: 0 < |f| < 1e-5 from step 7 on (|f| = 2e-06, set by 'body_force')");
     }
 }
+
+TEST_CASE("CORE-29 TRT next to refined patches: text, both conditions and their limits") {
+    using turbolbm::sim::refined_trt_warning;
+    const double magic = 3.0 / 16.0;
+    SUBCASE("both conditions: the whole text") {
+        const std::optional<Warning> w = refined_trt_warning(magic, 0.004, 0.08);
+        REQUIRE(w.has_value());
+        CHECK(w->requirement == "CORE-29");
+        CHECK(w->subject == "refined patches");
+        CHECK(w->text ==
+              "[CORE-29] a run with refined patches and TRT (or the MRT preset trt) can blow up next to a patch at this viscosity: 1/2 + Lambda/(3 nu) = 16.125 (limit 7), u_max sqrt(Lambda)/(3 nu) = 2.88675 (limit 0.8), "
+              "with nu = 0.004, Lambda = 0.1875, u_max = 0.08 at setup; use nu >= 0.181 U, U the largest velocity of the whole run, and nu >= 0.00962, or the regularised collision with sigma = 1");
+    }
+    SUBCASE("the limits named by the text, used as they stand, are silent") {
+        CHECK_FALSE(refined_trt_warning(magic, 0.00962, 0.0).has_value());
+        CHECK_FALSE(refined_trt_warning(magic, 0.181 * 0.15, 0.15).has_value());
+        const std::optional<Warning> quarter = refined_trt_warning(0.25, 0.004, 0.08);   // 0.2083 U, 0.01282
+        REQUIRE(quarter.has_value());
+        CHECK(quarter->text.find("use nu >= 0.209 U, ") != std::string::npos);
+        CHECK(quarter->text.find("and nu >= 0.0129, ") != std::string::npos);
+    }
+    SUBCASE("the first condition alone: from rest") {
+        CHECK(refined_trt_warning(magic, 0.004, 0.0).has_value());
+        CHECK(refined_trt_warning(magic, 0.0096, 0.0).has_value());         // limit Lambda/19.5 = 0.00961538
+        CHECK_FALSE(refined_trt_warning(magic, 0.0097, 0.0).has_value());
+        CHECK_FALSE(refined_trt_warning(4.875, 0.25, 0.0).has_value());     // the limit 7 exactly
+    }
+    SUBCASE("the second condition alone: nu 0.02 and 0.027 at u 0.15") {
+        CHECK(refined_trt_warning(magic, 0.02, 0.15).has_value());
+        CHECK(refined_trt_warning(magic, 0.027, 0.15).has_value());         // limit sqrt(Lambda)/2.4 U = 0.0270633
+        CHECK_FALSE(refined_trt_warning(magic, 0.0271, 0.15).has_value());
+    }
+    SUBCASE("Lambda decides: nu 0.011 at u 0.05 is silent with 3/16 and warns with 1/4") {
+        CHECK_FALSE(refined_trt_warning(magic, 0.011, 0.05).has_value());
+        CHECK(refined_trt_warning(0.25, 0.011, 0.05).has_value());
+        CHECK_FALSE(refined_trt_warning(1.0 / 12.0, 0.011, 0.05).has_value());
+    }
+    SUBCASE("the usual viscosities are silent") { CHECK_FALSE(refined_trt_warning(magic, 0.1, 0.04).has_value()); }
+}

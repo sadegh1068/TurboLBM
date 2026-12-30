@@ -60,6 +60,10 @@ struct Segment {
 struct Activation { std::string set; std::vector<std::uint64_t> cells; std::vector<float> values; };
 enum class GeometryFault : std::uint8_t { none, no_refile, store_before_types, refile_owned_only, block_local_lever, ghost_density_one, ghost_temperature_ref, t_w_owned_only };
 enum class ForcePass : std::uint8_t { automatic, full };
+struct OddRate {
+    double lambda = 0.0, nu = 0.0;
+};
+
 struct DriverOptions {
     std::uint32_t work_group = 64;
     std::uint32_t event_stride = 64;
@@ -73,6 +77,8 @@ struct DriverOptions {
     bool segments = false;
     std::optional<std::array<bool, 3>> periodic;
     std::array<std::int32_t, 3> origin{0, 0, 0};
+    bool refined_root = false;           // the unrefined grid of a run with refined patches (set by MultiLevelEngine): adds refined_trt_warning
+    std::optional<OddRate> mrt_trt = std::nullopt;  // MRT preset trt, whose matrix does not show the two numbers
     bool allow_lagrangian = false;
     std::array<std::uint32_t, 3> global_shape{0, 0, 0};
     std::uint32_t block_index = 0;

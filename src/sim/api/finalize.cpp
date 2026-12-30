@@ -331,6 +331,8 @@ turbolbm::sim::DriverOptions Simulation::Impl::driver_options() const {
     d.periodic = periodic_axes();
     d.allow_lagrangian = !opt.particles.empty();
     d.fs_init_promote = opt.free_surface && opt.free_surface->init_repair == "promote";
+    if (lower(opt.collision.kind) == "mrt" && turbolbm::model::mrt_preset(opt.collision.preset) == turbolbm::model::MrtPreset::trt)
+        d.mrt_trt = turbolbm::sim::OddRate{opt.collision.magic.value_or(turbolbm::model::MrtRates{}.lambda), opt.collision.viscosity};
     return d;
 }
 
