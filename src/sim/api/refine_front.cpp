@@ -189,7 +189,7 @@ std::array<std::string, 2> one_cell_faces(const rf::PatchGeometry& pg, const rf:
                     const auto wall = [](int k2) { return k2 == 1 || k2 == 2; };
                     if (at(0) != 0) continue;
                     if (wall(at(1))) ++found;                        // the wall beyond the face
-                    if (at(-1) == 0 && wall(at(-2))) ++inner;        // the wall inside the box
+                    if (pg.hi[a] - pg.lo[a] >= 2 && at(-1) == 0 && wall(at(-2))) ++inner;        // the wall inside the box
                 }
             const auto face = [&](std::string& list, std::uint64_t n) {
                 if (n != 0) list += (list.empty() ? "" : ", ") + std::string(kSide[2 * a + hi]) + " (" + std::to_string(n) + " cells)";

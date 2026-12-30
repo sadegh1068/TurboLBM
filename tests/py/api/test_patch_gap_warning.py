@@ -93,3 +93,12 @@ def test_gap_warning_wall_inside_the_box(lb, device, clear, expected):
     assert bool(w) == expected, sim.warnings()
     if expected:
         assert "the wall inside the box" in w[0] and "beyond the face" not in w[0]
+
+
+def test_gap_warning_patch_one_cell_wide(lb, device):
+    """A box one parent cell wide has no second cell inside: a wall that touches its face x- is not a wall inside the box at x+."""
+    sim = lb.Simulation(shape=(48, 34), lattice="D2Q9", collision=lb.TRT(viscosity=0.1), storage="f32", devices=device)
+    sim.geometry.add(lb.Box((10.0, 8.0, -1.0), (15.25, 26.0, 1.0)), kind="wall")
+    sim.add_refinement((16, 12), (17, 22))
+    sim.run(1)
+    assert gap_warnings(sim) == []
