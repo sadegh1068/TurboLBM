@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <exception>
 #include <utility>
@@ -122,6 +123,13 @@ void Simulation::Impl::flush_diagnostics() {
 void Simulation::Impl::flush_diagnostic(DiagDecl& d) {
     if (d.series == npos) return;
     const BodyInfo& info = bodies.at(d.body - 1);
+    if (ml_engine) {
+        const std::uint32_t level = ml_engine->geometry(d.patch).level;
+        const double f_scale = std::pow(2.0, static_cast<double>(level) * (dim - 1)), t_scale = std::pow(2.0, static_cast<double>(level) * dim);
+        for (const turbolbm::sim::ForceResult& r : ml_engine->driver(d.patch).take_force_series(d.series))
+            d.rows.push_back({static_cast<double>(r.step >> level), r.force[0] / f_scale, r.force[1] / f_scale, r.force[2] / f_scale, r.torque[0] / t_scale, r.torque[1] / t_scale, r.torque[2] / t_scale});
+        return;
+    }
     for (const turbolbm::sim::ForceResult& r : engine->take_force_series(d.series)) {
         const std::array<double, 3> T = info.slot != 0 ? shifted_torque(moving[info.slot - 1], r) : r.torque;
         d.rows.push_back({static_cast<double>(r.step), r.force[0], r.force[1], r.force[2], T[0], T[1], T[2]});

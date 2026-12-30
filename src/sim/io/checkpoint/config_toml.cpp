@@ -13,12 +13,11 @@
 
 namespace turbolbm::sim::ckpt {
 
-/* Not stored and not compared: block (stored as the partition), edge_axes and edge_bands (follow from the patch geometry; scale_model_config and MultiLevelEngine set them in every run and restart). */
 #if defined(_MSC_VER) || defined(__GLIBCXX__)
 #ifdef _MSC_VER
-constexpr std::size_t kModelConfigSize = 256;
+constexpr std::size_t kModelConfigSize = 224;
 #else
-constexpr std::size_t kModelConfigSize = 352;
+constexpr std::size_t kModelConfigSize = 320;
 #endif
 static_assert(sizeof(model::ModelConfig) == kModelConfigSize, "ModelConfig changed: add the new member to to_toml, from_toml, check_same_config and the config_diff of the tests");
 #endif

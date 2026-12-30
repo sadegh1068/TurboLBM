@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstring>
 #include <iomanip>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -157,6 +158,46 @@ RefinementPatch to_public_patch(const rf::PatchGeometry& g, int dim) {
         dim == 2 ? 0.0 : (g.cell_lo_0[2] + 0.5 * g.dx),
     };
     return p;
+}
+
+/* The faces of patch `pg` with one parent cell of fluid between the face and a wall, as "y- (48 cells)": [0] the wall beyond the face, [1] the wall inside the box.
+   kind: the cell kinds of the parent on its grid. */
+std::array<std::string, 2> one_cell_faces(const rf::PatchGeometry& pg, const rf::PatchGeometry& par, const std::vector<std::uint8_t>& kind, int dim) {
+    static const char* const kSide[6] = {"x-", "x+", "y-", "y+", "z-", "z+"};
+    std::array<std::string, 2> faces;
+    for (std::size_t a = 0; a < static_cast<std::size_t>(dim); ++a)
+        for (std::size_t hi = 0; hi < 2; ++hi) {
+            if ((hi ? pg.pad_hi[a] : pg.pad_lo[a]) == 0) continue;   // no edge there
+            const std::size_t b = (a + 1) % 3, c = (a + 2) % 3;
+            std::uint64_t found = 0, inner = 0;
+            for (std::int64_t j = pg.lo[b]; j < pg.hi[b]; ++j)
+                for (std::int64_t k = pg.lo[c]; k < pg.hi[c]; ++k) {
+                    // The kind of the parent cell s cells outwards of the first cell outside the box (-1 and -2: the first two cells inside); -1: beyond the parent.
+                    const auto at = [&](std::int64_t s) {
+                        std::array<std::int64_t, 3> v{};
+                        v[a] = hi ? static_cast<std::int64_t>(pg.hi[a]) + s : static_cast<std::int64_t>(pg.lo[a]) - 1 - s;
+                        v[b] = j;
+                        v[c] = k;
+                        for (std::size_t d = 0; d < 3; ++d) {
+                            const std::int64_t n = par.shape[d];
+                            v[d] += par.pad_lo[d];
+                            if (par.periodic[d] && par.pad_lo[d] == 0 && par.pad_hi[d] == 0) v[d] = ((v[d] % n) + n) % n;
+                            else if (v[d] < 0 || v[d] >= n) return -1;
+                        }
+                        return static_cast<int>(kind[static_cast<std::size_t>(v[0] + static_cast<std::int64_t>(par.shape[0]) * (v[1] + static_cast<std::int64_t>(par.shape[1]) * v[2]))]);
+                    };
+                    const auto wall = [](int k2) { return k2 == 1 || k2 == 2; };
+                    if (at(0) != 0) continue;
+                    if (wall(at(1))) ++found;                        // the wall beyond the face
+                    if (pg.hi[a] - pg.lo[a] >= 2 && at(-1) == 0 && wall(at(-2))) ++inner;        // the wall inside the box
+                }
+            const auto face = [&](std::string& list, std::uint64_t n) {
+                if (n != 0) list += (list.empty() ? "" : ", ") + std::string(kSide[2 * a + hi]) + " (" + std::to_string(n) + " cells)";
+            };
+            face(faces[0], found);
+            face(faces[1], inner);
+        }
+    return faces;
 }
 
 std::vector<std::uint32_t> coupled_shell(const std::vector<rf::PatchGeometry>& geoms, std::size_t patch, int dim, const std::array<bool, 3>& per) {
@@ -456,6 +497,58 @@ void Simulation::Impl::finalize_refined() {
         return std::pair{origin0, step0};
     };
 
+    /* The cells of a patch grid inside a shape. Ghost cells beyond a periodic end take the shape at the cells that they stand for. The result for a mesh that is not watertight depends on its ray axis: it is one for
+       the whole grid, and so is the note. */
+    const auto cells_in = [&](const GeomDecl& g, const rf::PatchGeometry& pg, std::vector<geo::MeshNote>* notes) {
+        struct Part {  // cells [at, at + n) of an axis, whose centres `shift` moves into the domain [-0.5, extent - 0.5)
+            std::uint32_t at = 0, n = 0;
+            double shift = 0.0;
+        };
+        const auto [origin, step] = frame0(pg);
+        std::array<std::vector<Part>, 3> parts;
+        for (std::size_t a = 0; a < 3; ++a) {
+            if (a >= D || !per[a]) {
+                parts[a] = {Part{0, pg.shape[a], 0.0}};
+                continue;
+            }
+            const double extent = static_cast<double>(opt.shape[a]);
+            for (std::uint32_t c = 0; c < pg.shape[a]; ++c) {
+                const double shift = -extent * std::floor((origin[a] + static_cast<double>(c) * step[a] + 0.5) / extent);
+                if (parts[a].empty() || parts[a].back().shift != shift) parts[a].push_back(Part{c, 0, shift});
+                ++parts[a].back().n;
+            }
+        }
+        std::vector<std::uint8_t> mask(static_cast<std::size_t>(pg.shape[0]) * pg.shape[1] * pg.shape[2], 0);
+        const bool whole = parts[0].size() == 1 && parts[1].size() == 1 && parts[2].size() == 1;
+        for (const Part& pz : parts[2])
+            for (const Part& py : parts[1])
+                for (const Part& px : parts[0]) {
+                    const std::array<std::uint32_t, 3> n3 = {px.n, py.n, pz.n};
+                    const std::array<double, 3> first = {origin[0] + static_cast<double>(px.at) * step[0] + px.shift, origin[1] + static_cast<double>(py.at) * step[1] + py.shift, origin[2] + static_cast<double>(pz.at) * step[2] + pz.shift};
+                    const std::array<const Part*, 3> own = {&px, &py, &pz};
+                    std::array<std::vector<geo::CellRange>, 3> ranges;
+                    for (std::size_t a = 0; a < 3 && !whole; ++a)
+                        for (const Part& q : parts[a]) ranges[a].push_back({static_cast<double>(q.at) - static_cast<double>(own[a]->at) + (q.shift - own[a]->shift) / step[a], q.n});
+                    std::vector<geo::MeshNote> found;
+                    const std::vector<std::uint8_t> part = geo::rasterise_mapped(*g.built, n3, first, step, g.shape.si ? std::optional<double>(units->m()) : std::nullopt, 0, notes != nullptr ? &found : nullptr, ranges);
+                    if (notes != nullptr && notes->empty())
+                        for (const geo::MeshNote& f : found) notes->push_back({f.mesh, f.axis, 0, {}, f.repair});
+                    for (std::size_t m = 0; m < found.size(); ++m) {
+                        const auto w = static_cast<std::size_t>(found[m].axis);
+                        if (found[m].columns == 0 || own[w] != &parts[w].front()) continue;   // the parts along the rays share their columns
+                        const std::array<std::uint32_t, 2> at = {found[m].first[0] + own[(w + 1) % 3]->at, found[m].first[1] + own[(w + 2) % 3]->at};
+                        geo::MeshNote& sum = (*notes)[m];
+                        if (sum.columns == 0 || at[1] < sum.first[1] || (at[1] == sum.first[1] && at[0] < sum.first[0])) sum.first = at;
+                        sum.columns += found[m].columns;
+                    }
+                    for (std::size_t m = 0; m < part.size(); ++m) {
+                        const std::size_t x = px.at + m % n3[0], y = py.at + (m / n3[0]) % n3[1], z = pz.at + m / (static_cast<std::size_t>(n3[0]) * n3[1]);
+                        mask[x + pg.shape[0] * (y + static_cast<std::size_t>(pg.shape[1]) * z)] = part[m];
+                    }
+                }
+        return mask;
+    };
+
     const bool thermal = thermal_on();
     const auto stamp_thermal = [&](const rf::PatchGeometry& pg, const geo::Grid& grid, const std::vector<std::int32_t>& gsrc, const std::vector<std::int32_t>& order, std::vector<std::uint8_t>& tfixed, std::vector<float>* Tfield) {
         const std::size_t N = grid.kind.size();
@@ -540,7 +633,7 @@ void Simulation::Impl::finalize_refined() {
             for (const Op& op : ops) {
                 if (!op.geometry) continue;
                 const GeomDecl& g = geoms[op.index];
-                const std::vector<std::uint8_t> mask = geo::rasterise_mapped(*g.built, S, origin0, step0, g.shape.si ? std::optional<double>(units->m()) : std::nullopt);
+                const std::vector<std::uint8_t> mask = cells_in(g, pg, nullptr);
                 for (std::size_t n = 0; n < N; ++n) {
                     if (!mask[n]) continue;
                     grid.kind[n] = g.kind == "moving_wall" ? 2 : 1;
@@ -636,6 +729,7 @@ void Simulation::Impl::finalize_refined() {
     std::vector<turbolbm::sim::Warning> mesh_warnings;
     std::vector<Op> inits_first = ops;
     std::stable_partition(inits_first.begin(), inits_first.end(), [](const Op& op) { return !op.geometry; });
+    std::vector<std::vector<std::uint8_t>> parent_kinds(refine_geoms.size());
     for (std::size_t p = 0; p < refine_geoms.size(); ++p) {
         const rf::PatchGeometry& pg = refine_geoms[p];
         const std::array<std::uint32_t, 3> S = pg.shape;
@@ -657,15 +751,14 @@ void Simulation::Impl::finalize_refined() {
         for (const Op& op : inits_first) {
             if (op.geometry) {
                 const GeomDecl& g = geoms[op.index];
-                std::vector<std::string> notes;
-                const std::vector<std::uint8_t> mask =
-                    geo::rasterise_mapped(*g.built, S, origin0, step0,
-                                          g.shape.si ? std::optional<double>(units->m()) : std::nullopt, 0, &notes);
-                for (const std::string& note : notes) {
+                std::vector<geo::MeshNote> notes;
+                const std::vector<std::uint8_t> mask = cells_in(g, pg, &notes);
+                for (const geo::MeshNote& note : notes) {
+                    if (note.columns == 0) continue;
                     turbolbm::sim::Warning w;
                     w.requirement = "IO-5";
                     w.subject = "mesh";
-                    w.text = note + " (patch " + std::to_string(p) + ")";
+                    w.text = note.text() + " (patch " + std::to_string(p) + ")";
                     mesh_warnings.push_back(std::move(w));
                 }
                 const bool is_moving = g.kind == "moving_wall";
@@ -698,6 +791,16 @@ void Simulation::Impl::finalize_refined() {
 
         std::vector<std::int32_t> face_order(thermal ? N : 0, -1);
         apply_touching_faces(grid, pg, opt.shape, face_specs, dim, nullptr, thermal ? &face_order : nullptr);
+        if (std::any_of(refine_geoms.begin() + 1, refine_geoms.end(), [p](const rf::PatchGeometry& ch) { return ch.parent == p; })) parent_kinds[p] = grid.kind;
+        if (p > 0) {
+            const auto [beyond, inside] = one_cell_faces(pg, refine_geoms[pg.parent], parent_kinds[pg.parent], dim);
+            if (!beyond.empty() || !inside.empty())
+                mesh_warnings.push_back(turbolbm::sim::Warning{"BND-16", "patch " + std::to_string(p),
+                                                               "BND-16: one parent cell of fluid lies between a face of refined patch " + std::to_string(p) + " and a wall" + (beyond.empty() ? std::string() : ", the wall beyond the face " + beyond) +
+                                                                   (inside.empty() ? std::string() : ", the wall inside the box at the face " + inside) +
+                                                                   ". The ghost cells there are interpolated from one side only, and the error is larger than with no or with two parent cells of fluid (in a channel 1.25e-3 of the centre velocity "
+                                                                   "against 4e-4). Move the face by one parent cell."});
+        }
         std::vector<std::uint8_t> tfixed;
         if (thermal) stamp_thermal(pg, grid, gsrc, face_order, tfixed, &Tfield);
 
@@ -762,6 +865,8 @@ void Simulation::Impl::finalize_refined() {
 
     for (const auto& [name, val] : params) ml->set_parameter(name, val);
     ml->setup();
+    force_patches.clear();
+    open_refined_series(*ml, 0);
 
     const md::FieldRegistry& freg0 = ml->built_model(0).registry.fields;
     for (const OutputDecl& o : outs) {
@@ -879,6 +984,7 @@ void Simulation::Impl::write_checkpoint_refined() {
     namespace ck = turbolbm::sim::ckpt;
     if (!ml_engine->built_model(0).config.test_faults.empty())
         throw Error(ErrorKind::InvalidArgument, "IO-31: a refined run with test faults cannot be checkpointed (the faults are not stored)");
+    flush_diagnostics();
     const std::vector<turbolbm::sim::RawState> all = ml_engine->raw_states();
     const md::ModelConfig& cfg0 = ml_engine->built_model(0).config;
     ck::Meta meta;
@@ -955,6 +1061,8 @@ void Simulation::Impl::restart_refined(const turbolbm::sim::ckpt::Loaded& loaded
     }
     ml->restore(states);
     ml->require_healthy();
+    force_patches.clear();
+    open_refined_series(*ml, loaded.meta.step);
     ibb_patch_entries.clear();
     if (std::find(root_cfg.modules.begin(), root_cfg.modules.end(), "boundary.interpolated") != root_cfg.modules.end()) {
         for (std::size_t p = 0; p < refine_geoms.size(); ++p) {
@@ -1001,8 +1109,8 @@ FieldArray Simulation::Impl::field_host_patch(const std::string& name, std::size
     return a;
 }
 
-std::size_t Simulation::Impl::force_patch(Body b) {
-    const std::uint32_t user = bodies[b.id - 1].user;
+std::size_t Simulation::Impl::force_patch(rf::MultiLevelEngine& ml, std::uint32_t body_id, const std::string& who) {
+    const std::uint32_t user = bodies.at(body_id - 1).user;
     if (const auto it = force_patches.find(user); it != force_patches.end()) return it->second;
 
     std::vector<std::size_t> holders;
@@ -1026,11 +1134,11 @@ std::size_t Simulation::Impl::force_patch(Body b) {
             return 0;
         };
 
-        const md::CelltypeLayout& layout = ml_engine->built_model(p).registry.celltypes;
+        const md::CelltypeLayout& layout = ml.built_model(p).registry.celltypes;
         const md::BitGroup* kg = layout.find("kind");
         const md::BitGroup* ug = layout.find("user");
         const std::uint32_t body = ug->code("u" + std::to_string(user));
-        const turbolbm::sim::HostArray ct = ml_engine->read_field(p, "celltype", true);
+        const turbolbm::sim::HostArray ct = ml.read_field(p, "celltype", true);
         const std::size_t w = md::elem_bytes(ct.elem);
         const auto word = [&](std::size_t n) {
             std::uint32_t v = 0;
@@ -1085,25 +1193,48 @@ std::size_t Simulation::Impl::force_patch(Body b) {
         }
         why = "is less than one parent cell away from the edge of refined patch " + std::to_string(edge);
     }
-    throw Error(ErrorKind::Configuration, "IO-13: forces() in a refined run needs the whole surface of the body on one grid, at least one parent cell away from the edge of every refined patch, but the surface of body " +
-                                                std::to_string(b.id) + " " + why + "; choose the patches so that the body lies well inside one of them or well outside all of them" +
+    throw Error(ErrorKind::Configuration, who + " in a refined run needs the whole surface of the body on one grid, at least one parent cell away from the edge of every refined patch, but the surface of body " +
+                                                std::to_string(body_id) + " " + why + "; choose the patches so that the body lies well inside one of them or well outside all of them" +
                                                 (wrapped && holders.size() == 1 ? ", and declare a body that covers an outer face of the box with boundary() instead" : ""));
 }
 
-Simulation::ForceValue Simulation::Impl::forces_refined(Body b) {
-    if (b.id == 0 || b.id > bodies.size() || !bodies[b.id - 1].is_force()) {
-        throw Error(ErrorKind::InvalidArgument, "IO-13: body " + std::to_string(b.id) + " is not a force body");
-    }
-    const std::size_t p = force_patch(b);
-    const rf::PatchGeometry& pg = ml_engine->geometry(p);
-    turbolbm::sim::ForceBody fb = force_body_of(bodies[b.id - 1]);
+turbolbm::sim::ForceBody Simulation::Impl::patch_force_body(const rf::PatchGeometry& pg, const BodyInfo& b) const {
+    turbolbm::sim::ForceBody fb = force_body_of(b);
     std::array<double, 3> local_R = *fb.R;
     for (int a = 0; a < dim; ++a) {
         const auto sa = static_cast<std::size_t>(a);
         local_R[sa] = (local_R[sa] - pg.cell_lo_0[sa]) / pg.dx - 0.5 + static_cast<double>(pg.pad_lo[sa]);
     }
     fb.R = local_R;
-    const turbolbm::sim::ForceBody arr[1] = {fb};
+    return fb;
+}
+
+/* The grid that holds the body records its force: patch steps 2^level t for the steps t of the unrefined grid. flush_diagnostic converts the samples. */
+void Simulation::Impl::open_refined_series(rf::MultiLevelEngine& ml, std::uint64_t step) {
+    for (DiagDecl& d : diags) {
+        d.patch = force_patch(ml, d.body, "IO-13: the force diagnostic '" + d.name + "'");
+        const rf::PatchGeometry& pg = ml.geometry(d.patch);
+        constexpr std::uint64_t kNever = std::numeric_limits<std::uint64_t>::max();
+        const std::uint64_t before = d.start > step ? 0 : (step - d.start) / d.every * d.every;   // from the start to the last sample
+        const std::uint64_t first = d.start > step ? d.start : d.every > kNever - d.start - before ? kNever : d.start + before + d.every;
+        const auto patch_steps = [&](std::uint64_t t) { return t > (kNever >> pg.level) ? kNever : t << pg.level; };
+        turbolbm::sim::ForceSeries fs;
+        fs.set = "f";
+        fs.bodies.push_back(patch_force_body(pg, bodies.at(d.body - 1)));
+        fs.start = patch_steps(first);
+        fs.every = patch_steps(d.every);
+        fs.flush = d.flush;
+        d.series = ml.driver(d.patch).add_force_series(std::move(fs));
+    }
+}
+
+Simulation::ForceValue Simulation::Impl::forces_refined(Body b) {
+    if (b.id == 0 || b.id > bodies.size() || !bodies[b.id - 1].is_force()) {
+        throw Error(ErrorKind::InvalidArgument, "IO-13: body " + std::to_string(b.id) + " is not a force body");
+    }
+    const std::size_t p = force_patch(*ml_engine, b.id, "IO-13: forces()");
+    const rf::PatchGeometry& pg = ml_engine->geometry(p);
+    const turbolbm::sim::ForceBody arr[1] = {patch_force_body(pg, bodies[b.id - 1])};
     const turbolbm::sim::ForceResult res = ml_engine->driver(p).forces("f", arr).at(0);
 
     const double f_scale = std::pow(2.0, static_cast<double>(pg.level * static_cast<std::uint32_t>(dim - 1)));

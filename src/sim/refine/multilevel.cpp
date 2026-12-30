@@ -200,10 +200,6 @@ model::ModelConfig scale_model_config(
     std::optional<double> mrt_bulk_visc) {
     model::ModelConfig cfg = root_cfg;
     cfg.block = model::BlockGeometry{geom.shape, {false, false, false}, 0};
-    /* Velocity gradients (HRR, WALE) are one-sided at the border of the patch; wrapping around would take the velocity from its other side. */
-    cfg.edge_axes = 0;
-    for (std::size_t a = 0; a < 3; ++a)
-        if (geom.pad_lo[a] > 0 || geom.pad_hi[a] > 0) cfg.edge_axes = static_cast<std::uint8_t>(cfg.edge_axes | (1u << a));
     if (geom.level == 0) return cfg;
 
     const double scale = static_cast<double>(1ull << geom.level);
@@ -269,18 +265,8 @@ MultiLevelEngine::MultiLevelEngine(
         if (const auto it = ps.model_cfg.params.find("tau_T"); it != ps.model_cfg.params.end() && !it->second.v.empty()) node.tau_T = it->second.v[0];
         if (const auto it = ps.model_cfg.params.find("cum_omega_bulk"); it != ps.model_cfg.params.end() && !it->second.v.empty()) node.tau2 = 1.0 / it->second.v[0];
 
-        ps.model_cfg.edge_bands.clear();
-        for (std::size_t j = i + 1; j < setups.size(); ++j) {
-            const PatchGeometry& ch = setups[j].geom;
-            if (ch.parent != i) continue;
-            model::EdgeBand band{ch.lo_padded, ch.hi_padded, 0, 0};
-            for (std::size_t a = 0; a < 3; ++a) {
-                band.sides = static_cast<std::uint8_t>(band.sides | (ch.pad_lo[a] > 0 ? 1u << a : 0u) | (ch.pad_hi[a] > 0 ? 8u << a : 0u));
-                if (ps.geom.periodic[a] && ps.geom.pad_lo[a] == 0 && ps.geom.pad_hi[a] == 0) band.wraps = static_cast<std::uint8_t>(band.wraps | (1u << a));
-            }
-            if (band.sides != 0) ps.model_cfg.edge_bands.push_back(band);
-        }
-
+        ps.driver_opt.refined_root = i == 0 && setups.size() > 1;
+        ps.driver_opt.level = ps.geom.level;
         node.built = std::make_unique<BuiltModel>(build_model(dev, modules, std::move(ps.model_cfg)));
         Schedule sched = make_schedule(program_graph(modules, node.built->config), ScheduleOptions{});
         bind_kernels(sched, node.built->source);
@@ -338,6 +324,7 @@ MultiLevelEngine::MultiLevelEngine(
             cs.stochastic_rounding = par.built->config.stochastic_rounding;
             cs.les_mode = les_mode;
             cs.les_cs = les_cs;
+            cs.strain = reg_c.fields.find("reg_s") != nullptr && reg_f.fields.find("reg_s") != nullptr;
             cs.shape_c = par.geom.shape;
             cs.shape_f = node.geom.shape;
             cs.lo = node.geom.lo_padded;
@@ -457,11 +444,22 @@ void MultiLevelEngine::upload_initial(std::size_t patch, std::string_view field,
     patches_[patch].drv->write_field(field, data);
 }
 
-void MultiLevelEngine::setup() {
-    for (PatchNode& p : patches_) {
-        p.drv->setup();
+/* Starts every grid, the unrefined one last: its warning about TRT next to patches needs the velocities of the patches. */
+template <class Start>
+void MultiLevelEngine::patches_first(const Start& start) {
+    double u = 0.0;
+    for (std::size_t i = patches_.size(); i-- > 0;) {
+        PatchNode& p = patches_[i];
+        if (i == 0) p.drv->set_patch_speed(u);
+        start(p, i);
         p.last_f2c = {};
+        u = std::max(u, p.drv->setup_speed());
     }
+}
+
+void MultiLevelEngine::setup() {
+    patches_first([](PatchNode& p, std::size_t) { p.drv->setup(); });
+    for (PatchNode& p : patches_) mark_edges(p);
     finish();
     started_ = true;
 }
@@ -475,10 +473,8 @@ std::vector<RawState> MultiLevelEngine::raw_states() {
 
 void MultiLevelEngine::restore(std::span<const RawState> states) {
     if (states.size() != patches_.size()) bad_arg("IO-31: " + std::to_string(states.size()) + " patch states for " + std::to_string(patches_.size()) + " patches");
-    for (std::size_t i = 0; i < patches_.size(); ++i) {
-        patches_[i].drv->restore(states[i]);
-        patches_[i].last_f2c = {};
-    }
+    patches_first([&](PatchNode& p, std::size_t i) { p.drv->restore(states[i]); });
+    for (PatchNode& p : patches_) mark_edges(p);
     finish();
     started_ = true;
 }
@@ -486,6 +482,13 @@ void MultiLevelEngine::restore(std::span<const RawState> states) {
 void MultiLevelEngine::collect_child_f2c_events(std::size_t idx, std::vector<backend::Event>& out) const {
     for (std::size_t c : patches_[idx].children) {
         out.push_back(patches_[c].last_f2c);
+    }
+}
+
+void MultiLevelEngine::mark_edges(PatchNode& par) {
+    for (const std::size_t c : par.children) {
+        RefinementCoupler& coupler = *patches_[c].coupler;
+        if (coupler.spec().strain) (void)coupler.mark_edge(par.drv->queue(), par.drv->buffer("celltype"), par.drv->buffer("reg_s"));
     }
 }
 
@@ -508,6 +511,8 @@ void MultiLevelEngine::advance_one(std::size_t idx) {
     const bool par_has_wale = (par.built->registry.fields.find("wale_nu_t") != nullptr);
     backend::Buffer* nut_c_buf = par_has_wale ? &par.drv->buffer("wale_nu_t") : nullptr;
     const auto u_c_of = [&](const PatchNode& ch) { return ch.coupler->spec().moving_wall ? &par.drv->buffer("u") : nullptr; };
+    const auto nut_f_of = [](PatchNode& ch) { return ch.coupler->spec().les_mode == LesMode::wale ? &ch.drv->buffer("wale_nu_t") : nullptr; };
+    const auto reg_f_of = [](PatchNode& ch) { return ch.coupler->spec().strain ? &ch.drv->buffer("reg_s") : nullptr; };
     std::vector<backend::Event> prev_f2c;
     collect_child_f2c_events(idx, prev_f2c);
     for (std::size_t k = 0; k < nc; ++k) {
@@ -517,6 +522,7 @@ void MultiLevelEngine::advance_one(std::size_t idx) {
     }
 
     par.drv->run(1);
+    mark_edges(par);
 
     const std::uint32_t parity_c1 = par.drv->next_parity("f");
     const std::uint32_t parity_g1 = par_has_g ? par.drv->next_parity("g") : 0u;
@@ -533,7 +539,7 @@ void MultiLevelEngine::advance_one(std::size_t idx) {
         const backend::Event deps[1] = {snap0_ev[k]};
         (void)ch.coupler->coarse_to_fine(
             ch.drv->queue(), 0.0f, ch.drv->buffer("f"), ch.drv->buffer("celltype"), ch.drv->next_parity("f"), deps,
-            ch.has_g ? &ch.drv->buffer("g") : nullptr, ch.has_g ? ch.drv->next_parity("g") : 0u);
+            ch.has_g ? &ch.drv->buffer("g") : nullptr, ch.has_g ? ch.drv->next_parity("g") : 0u, nut_f_of(ch), reg_f_of(ch));
         advance_one(cidx);
     }
 
@@ -543,7 +549,7 @@ void MultiLevelEngine::advance_one(std::size_t idx) {
         const backend::Event deps[2] = {snap0_ev[k], snap1_ev[k]};
         (void)ch.coupler->coarse_to_fine(
             ch.drv->queue(), 0.5f, ch.drv->buffer("f"), ch.drv->buffer("celltype"), ch.drv->next_parity("f"), deps,
-            ch.has_g ? &ch.drv->buffer("g") : nullptr, ch.has_g ? ch.drv->next_parity("g") : 0u);
+            ch.has_g ? &ch.drv->buffer("g") : nullptr, ch.has_g ? ch.drv->next_parity("g") : 0u, nut_f_of(ch), reg_f_of(ch));
         advance_one(cidx);
     }
 
@@ -587,6 +593,10 @@ void MultiLevelEngine::require_healthy() {
 
 std::uint64_t MultiLevelEngine::step() const {
     return patches_.empty() ? 0 : patches_[0].drv->step();
+}
+
+void MultiLevelEngine::check_usable() const {
+    for (const PatchNode& p : patches_) (void)p.drv->step();
 }
 
 std::uint64_t MultiLevelEngine::patch_step(std::size_t patch) const {

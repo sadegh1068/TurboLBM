@@ -323,7 +323,7 @@ KERNEL void refine_c2f(
     const float tau_f,
     const float trt_lambda,
     const float fc_x, const float fc_y, const float fc_z,
-    const float ff_x, const float ff_y, const float ff_z@LES_ARGS@@CUM_ARGS@@G_C2F_ARGS@)
+    const float ff_x, const float ff_y, const float ff_z@LES_ARGS@@CUM_ARGS@@G_C2F_ARGS@@EDGE_ARGS@)
 {
     const uint gid = (uint)get_global_id(0);
     if (gid >= ghost_count) return;
@@ -334,6 +334,7 @@ KERNEL void refine_c2f(
 
     const uint fword = (uint)ct_f_ld(ct_f, nf);
     if ((fword & KIND_MASK_F) != KIND_FLUID_F) return;
+@EDGE_BEGIN@
 
     const int rx = (int)xf - PAD_LO_X;
     const int ry = (int)yf - PAD_LO_Y;
@@ -456,6 +457,7 @@ KERNEL void refine_c2f(
         nut_interp *= inv;
 #endif
     }
+@EDGE_NUT@
 
     float sum_f = 0.0f, jx = 0.0f, jy = 0.0f, jz = 0.0f;
     for (int k = 0; k < REF_Q; ++k) {
@@ -801,6 +803,34 @@ KERNEL void refine_f2c(
                     "        }\n";
     }
     splice_line(src, "@MW_SNAP_APPLY@", mw_apply);
+
+    /* The outermost ghost cells have no neighbour on one side, so no pass of their grid can take a velocity gradient there. The hybrid collision (HRR) uses the strain of the populations alone in them (mark in reg_s);
+       their eddy viscosity (WALE) is one half of that of the parent grid: the same velocity gradient on cells half as wide, in units of the patch. */
+    const bool nut = sp.les_mode == LesMode::wale;
+    std::string outermost;
+    const char *cell[3] = {"xf", "yf", "zf"}, *extent[3] = {"NX_F", "NY_F", "NZ_F"};
+    for (std::size_t a = 0; a < static_cast<std::size_t>(D); ++a) {
+        if (sp.pad_lo[a] > 0) outermost += std::string(outermost.empty() ? "" : " || ") + cell[a] + " == 0u";
+        if (sp.pad_hi[a] > 0) outermost += std::string(outermost.empty() ? "" : " || ") + cell[a] + " == " + extent[a] + " - 1u";
+    }
+    splice_inline(src, "@EDGE_ARGS@", std::string(nut ? ",\n    GLOBAL float* restrict nut_f" : "") + (sp.strain ? ",\n    GLOBAL float* restrict reg_f" : ""));
+    splice_line(src, "@EDGE_BEGIN@", !nut && !sp.strain ? "" : "    const bool outermost = " + (outermost.empty() ? std::string("false") : outermost) + ";\n" + (nut ? "    if (outermost) nut_f[nf] = 0.0f;\n" : "") + (sp.strain ? "    if (outermost) reg_f[nf] = 1.0e30f;\n" : ""));
+    splice_line(src, "@EDGE_NUT@", nut ? "    if (outermost) nut_f[nf] = 0.5f * fmax(0.0f, nut_interp);\n" : "");
+    if (sp.strain)
+        src += R"(
+KERNEL void refine_mark_edge(
+    const GLOBAL uint4* restrict edge_cells,
+    const uint edge_count,
+    const GLOBAL ct_c_t* restrict ct_c,
+    GLOBAL float* restrict reg_c)
+{
+    const uint gid = (uint)get_global_id(0);
+    if (gid >= edge_count) return;
+    const uint4 e = edge_cells[gid];
+    const ulong nc = (ulong)e.x + (ulong)NX_C * ((ulong)e.y + (ulong)NY_C * (ulong)e.z);
+    if (((uint)ct_c_ld(ct_c, nc) & KIND_MASK_C) == KIND_FLUID_C) reg_c[nc] = 1.0e30f;
+}
+)";
     const auto at = [&](const char* marker, const char* text) { splice_line(src, marker, sc ? text : ""); };
     splice_inline(src, "@G_SNAP_ARGS@", sc ? ",\n    GLOBAL float* restrict snap_g,\n    const GLOBAL g_c_t* restrict g_c,\n    const uint parity_g_c" : "");
     splice_inline(src, "@G_C2F_ARGS@", sc ? ",\n    const GLOBAL float* restrict gsnap0,\n    const GLOBAL float* restrict gsnap1,\n    GLOBAL g_f_t* restrict g_f,\n    const uint parity_g_f,\n    const float tauT_c,\n    const float tauT_f" : "");
@@ -926,6 +956,37 @@ backend::Event launch_list(backend::Queue& q, backend::Kernel& k, std::size_t co
 
 }
 
+std::vector<std::uint32_t> edge_cells(const CouplerSpec& sp) {
+    struct At {
+        std::uint32_t cell;
+        bool inside;  // two rows or more inside the box
+    };
+    std::array<std::vector<At>, 3> at;
+    for (std::size_t a = 0; a < 3; ++a) {
+        const int n = static_cast<int>(sp.shape_c[a]), lo = static_cast<int>(sp.lo[a]), hi = static_cast<int>(sp.hi[a]);
+        const int below = sp.pad_lo[a] > 0 ? 2 : 0, above = sp.pad_hi[a] > 0 ? 2 : 0;
+        std::vector<int> place(static_cast<std::size_t>(n), -1);  // a box that nearly fills a periodic axis reaches a cell from both ends
+        for (int v = lo - below; v < hi + above; ++v) {
+            if (!sp.periodic_c[a] && (v < 0 || v >= n)) continue;
+            const std::uint32_t cell = wrap_host(v, sp.shape_c[a]);
+            const bool inside = v >= lo + below && v < hi - above;
+            if (place[cell] < 0) {
+                place[cell] = static_cast<int>(at[a].size());
+                at[a].push_back({cell, inside});
+            } else {
+                At& before = at[a][static_cast<std::size_t>(place[cell])];
+                before.inside = before.inside && inside;
+            }
+        }
+    }
+    std::vector<std::uint32_t> out;
+    for (const At& z : at[2])
+        for (const At& y : at[1])
+            for (const At& x : at[0])
+                if (!(x.inside && y.inside && z.inside)) out.insert(out.end(), {x.cell, y.cell, z.cell, 0u});
+    return out;
+}
+
 RefinementCoupler::RefinementCoupler(backend::Device& dev, CouplerSpec spec) : spec_(std::move(spec)) {
     if (spec_.lat == nullptr) throw Error(ErrorKind::InvalidArgument, "RefinementCoupler: null lattice");
     const int dim = spec_.lat->dim;
@@ -1043,7 +1104,10 @@ RefinementCoupler::RefinementCoupler(backend::Device& dev, CouplerSpec spec) : s
     const std::uint64_t snap_g_bytes = (spec_.lat_g != nullptr)
         ? std::max<std::uint64_t>(4, static_cast<std::uint64_t>(spec_.lat_g->q) * snap_count_ * sizeof(float))
         : 0u;
-    device_bytes_ = 2u * (snap_bytes + valid_bytes + nut_bytes + snap_g_bytes) + snap_cells_bytes + stencil_bytes + ghost_bytes;
+    const std::vector<std::uint32_t> edge = spec_.strain ? edge_cells(spec_) : std::vector<std::uint32_t>{};
+    edge_count_ = edge.size() / 4;
+    const std::uint64_t edge_bytes = edge.size() * sizeof(std::uint32_t);
+    device_bytes_ = 2u * (snap_bytes + valid_bytes + nut_bytes + snap_g_bytes) + snap_cells_bytes + stencil_bytes + ghost_bytes + edge_bytes;
 
     const backend::DeviceInfo& info = dev.info();
     if (info.max_alloc != 0) {
@@ -1053,6 +1117,7 @@ RefinementCoupler::RefinementCoupler(backend::Device& dev, CouplerSpec spec) : s
             {"snap_cells", snap_cells_bytes},
             {"parent_stencil", stencil_bytes},
             {"ghost_cells", ghost_bytes},
+            {"edge_cells", edge_bytes},
         };
         for (const auto& [name, bytes] : parts) {
             if (bytes > info.max_alloc) {
@@ -1072,12 +1137,14 @@ RefinementCoupler::RefinementCoupler(backend::Device& dev, CouplerSpec spec) : s
     snap_cells_buf_ = dev.allocate(backend::BufferDesc{snap_cells_bytes, false, true});
     parent_stencil_buf_ = dev.allocate(backend::BufferDesc{stencil_bytes, false, true});
     ghost_buf_ = dev.allocate(backend::BufferDesc{ghost_bytes, false, true});
+    if (edge_count_ > 0) edge_buf_ = dev.allocate(backend::BufferDesc{edge_bytes, false, true});
 
-    if (!snap_cells.empty() || !parent_stencil.empty() || !ghosts.empty()) {
+    if (!snap_cells.empty() || !parent_stencil.empty() || !ghosts.empty() || !edge.empty()) {
         std::unique_ptr<backend::Queue> q = dev.queue();
         if (!snap_cells.empty()) (void)q->write(*snap_cells_buf_, 0, snap_cells.size() * sizeof(std::uint32_t), snap_cells.data());
         if (!parent_stencil.empty()) (void)q->write(*parent_stencil_buf_, 0, parent_stencil.size() * sizeof(std::int32_t), parent_stencil.data());
         if (!ghosts.empty()) (void)q->write(*ghost_buf_, 0, ghosts.size() * sizeof(std::uint32_t), ghosts.data());
+        if (!edge.empty()) (void)q->write(*edge_buf_, 0, edge.size() * sizeof(std::uint32_t), edge.data());
         q->finish();
     }
 
@@ -1147,6 +1214,11 @@ RefinementCoupler::RefinementCoupler(backend::Device& dev, CouplerSpec spec) : s
         sigs[2].args.insert(sigs[2].args.end(), {{"g_c", A::buffer}, {"parity_g_c", A::u32}, {"g_f", A::buffer_const}, {"parity_g_f", A::u32}, {"tauT_c", A::f32}, {"tauT_f", A::f32}});
     }
     if (spec_.moving_wall) sigs[0].args.push_back({"u_c", A::buffer_const});
+    if (spec_.les_mode == LesMode::wale) sigs[1].args.push_back({"nut_f", A::buffer});
+    if (spec_.strain) {
+        sigs[1].args.push_back({"reg_f", A::buffer});
+        sigs.push_back({"refine_mark_edge", {{"edge_cells", A::buffer_const}, {"edge_count", A::u32}, {"ct_c", A::buffer_const}, {"reg_c", A::buffer}}});
+    }
     backend::BuildOptions bo;
     bo.deterministic = true;
     bo.f16s_variant = std::string(model::variant_name(spec_.f16s_variant));
@@ -1224,9 +1296,12 @@ backend::Event RefinementCoupler::coarse_to_fine(
     std::uint32_t parity_f,
     backend::Deps deps,
     backend::Buffer* g_f,
-    std::uint32_t parity_g_f) {
+    std::uint32_t parity_g_f,
+    backend::Buffer* nut_f,
+    backend::Buffer* reg_f) {
     if (ghost_count_ == 0) return {};
     if ((spec_.lat_g != nullptr) != (g_f != nullptr)) throw Error(ErrorKind::Internal, "refinement coupler: the scalar set is given to the prolongation if and only if the coupler has one");
+    if ((spec_.les_mode == LesMode::wale) != (nut_f != nullptr) || spec_.strain != (reg_f != nullptr)) throw Error(ErrorKind::Internal, "refinement coupler: the eddy viscosity and the strain of the patch are given to the prolongation if and only if the coupler has them");
     backend::Kernel& k = prog_->kernel("refine_c2f");
     k.set("ghost_cells", *ghost_buf_);
     k.set("parent_stencil", *parent_stencil_buf_);
@@ -1250,7 +1325,19 @@ backend::Event RefinementCoupler::coarse_to_fine(
         k.set("tauT_c", static_cast<float>(spec_.tauT_c));
         k.set("tauT_f", static_cast<float>(spec_.tauT_f));
     }
+    if (nut_f != nullptr) k.set("nut_f", *nut_f);
+    if (reg_f != nullptr) k.set("reg_f", *reg_f);
     return launch_list(fine_q, k, ghost_count_, deps);
+}
+
+backend::Event RefinementCoupler::mark_edge(backend::Queue& coarse_q, backend::Buffer& ct_c, backend::Buffer& reg_c, backend::Deps deps) {
+    if (edge_count_ == 0) return {};
+    backend::Kernel& k = prog_->kernel("refine_mark_edge");
+    k.set("edge_cells", *edge_buf_);
+    k.set("edge_count", static_cast<std::uint32_t>(edge_count_));
+    k.set("ct_c", ct_c);
+    k.set("reg_c", reg_c);
+    return launch_list(coarse_q, k, edge_count_, deps);
 }
 
 backend::Event RefinementCoupler::fine_to_coarse(

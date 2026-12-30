@@ -128,7 +128,7 @@ private:
 
 std::vector<std::uint8_t> rasterise_points(const Shape& shape, const Frame& f, unsigned threads);
 
-std::vector<std::uint8_t> raster_of(const Shape& s, const Frame& f, unsigned threads, std::vector<std::string>* notes) {
+std::vector<std::uint8_t> raster_of(const Shape& s, const Frame& f, unsigned threads, std::vector<MeshNote>* notes) {
     std::optional<std::vector<std::uint8_t>> m = s.raster(f, threads, notes);
     return m ? std::move(*m) : rasterise_points(s, f, threads);
 }
@@ -141,7 +141,7 @@ public:
         if (!fa && !fb) return nullptr;
         return remake(fa ? std::move(fa) : a_, fb ? std::move(fb) : b_);
     }
-    std::optional<std::vector<std::uint8_t>> raster(const Frame& f, unsigned threads, std::vector<std::string>* notes) const override {
+    std::optional<std::vector<std::uint8_t>> raster(const Frame& f, unsigned threads, std::vector<MeshNote>* notes) const override {
         std::vector<std::uint8_t> m = raster_of(*a_, f, threads, notes);
         const std::vector<std::uint8_t> mb = raster_of(*b_, f, threads, notes);
         for (std::size_t n = 0; n < m.size(); ++n) m[n] = merge(m[n] != 0, mb[n] != 0) ? 1 : 0;
@@ -251,6 +251,13 @@ std::vector<std::uint8_t> rasterise(const Shape& shape, std::array<std::uint32_t
     return rasterise_mapped(shape, dims, {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, si_m, threads);
 }
 
+std::string MeshNote::text() const {
+    static const char* const kAxis[3] = {"x", "y", "z"};
+    return "IO-5: mesh '" + mesh + "' is not watertight: " + std::to_string(columns) + " column(s) along " + kAxis[axis] + " have an odd number of crossings, the first at (" + kAxis[(axis + 1) % 3] + ", " +
+           kAxis[(axis + 2) % 3] + ") = (" + std::to_string(first[0]) + ", " + std::to_string(first[1]) + ")" +
+           (repair ? "; resolved by the majority vote of the two other axes (repair)" : "; repair=True resolves them by the majority vote of the two other axes");
+}
+
 ShapePtr for_grid(const ShapePtr& s, const Frame& f) {
     ShapePtr g = s->framed(f);
     return g ? g : s;
@@ -258,8 +265,9 @@ ShapePtr for_grid(const ShapePtr& s, const Frame& f) {
 
 std::vector<std::uint8_t> rasterise_mapped(const Shape& shape, std::array<std::uint32_t, 3> dims,
                                            std::array<double, 3> origin, std::array<double, 3> step,
-                                           std::optional<double> si_m, unsigned threads, std::vector<std::string>* notes) {
-    const Frame f{dims, origin, step, si_m};
+                                           std::optional<double> si_m, unsigned threads, std::vector<MeshNote>* notes,
+                                           const std::array<std::vector<CellRange>, 3>& ranges) {
+    const Frame f{dims, origin, step, si_m, ranges};
     if (const ShapePtr g = shape.framed(f)) return raster_of(*g, f, threads, notes);
     return rasterise_points(shape, f, threads);
 }

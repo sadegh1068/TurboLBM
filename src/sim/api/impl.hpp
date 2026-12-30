@@ -95,6 +95,7 @@ struct Simulation::Impl {
         std::uint64_t every = 1, start = 0;
         std::uint32_t flush = 1000;
         std::size_t series = npos;
+        std::size_t patch = 0;  // refined run: the grid that holds the body and records the series
         std::vector<std::array<double, 7>> rows;
     };
     struct OutputDecl {
@@ -284,7 +285,9 @@ struct Simulation::Impl {
     void run_refined(std::uint64_t steps);
     void restart_refined(const turbolbm::sim::ckpt::Loaded&);
     void write_checkpoint_refined();
-    std::size_t force_patch(Body b);
+    std::size_t force_patch(turbolbm::sim::refine::MultiLevelEngine& ml, std::uint32_t body, const std::string& who);
+    turbolbm::sim::ForceBody patch_force_body(const turbolbm::sim::refine::PatchGeometry& pg, const BodyInfo& b) const;
+    void open_refined_series(turbolbm::sim::refine::MultiLevelEngine& ml, std::uint64_t step);
     Simulation::ForceValue forces_refined(Body b);
 
     void fill(const ShapeSpec&);

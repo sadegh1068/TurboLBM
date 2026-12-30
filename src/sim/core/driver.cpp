@@ -136,6 +136,7 @@ struct Driver::Impl {
     bool fs_user_types = false;
     std::vector<model::HostWarning> external_host_warnings;
     double u_max = 0.0;
+    double patch_speed = 0.0;
     std::set<std::string> prepared;
     std::map<std::string, std::unique_ptr<backend::Buffer>, std::less<>> views;
     std::unique_ptr<backend::Buffer> celltype_next;
@@ -529,6 +530,20 @@ struct Driver::Impl {
         return nullptr;
     }
 
+    /* p, v: the value v in place of that of parameter p */
+    std::optional<Warning> odd_rate_warning(double u, std::uint64_t t, const ParamState* p = nullptr, const std::vector<double>* v = nullptr) const {
+        if (!opts.refined_root) return std::nullopt;
+        u = std::max(u, patch_speed);
+        const auto value = [&](const ParamState* q) { return q == nullptr ? std::vector<double>{} : q == p ? *v : q->table ? evaluate(*q->table, t) : q->constant; };
+        const ParamState* magic = nullptr;
+        for (const ParamState& q : params)
+            if (q.name == "trt_lambda") magic = &q;
+        const std::vector<double> lambda = value(magic), omega = value(shear_param());
+        if (!lambda.empty() && !omega.empty()) return refined_trt_warning(lambda[0], (1.0 / omega[0] - 0.5) / 3.0, u);
+        if (opts.mrt_trt) return refined_trt_warning(opts.mrt_trt->lambda, opts.mrt_trt->nu, u);
+        return std::nullopt;
+    }
+
     std::vector<Warning> setup_stability_warnings(double u, std::uint64_t t) const {
         std::vector<Warning> out;
         if (const ParamState* s = shear_param()) {
@@ -536,6 +551,7 @@ struct Driver::Impl {
             if (!v.empty())
                 for (Warning& w : core29_warnings(static_cast<float>(v[0]), u)) out.push_back(std::move(w));
         }
+        if (std::optional<Warning> w = odd_rate_warning(u, t)) out.push_back(std::move(*w));
         for (const ParamState& p : params) {
             if (!p.decl->warn_range) continue;
             const std::vector<double> v = p.table ? evaluate(*p.table, t) : p.constant;
@@ -551,6 +567,8 @@ struct Driver::Impl {
             if (std::optional<Warning> w = warn_range_warning(*p.decl, p.module, v[0], point)) out.push_back(std::move(*w));
         if (p.decl->shear_rate && !v.empty())
             for (Warning& w : core29_warnings(static_cast<float>(v[0]), u_max)) out.push_back(std::move(w));
+        if ((p.decl->shear_rate || p.name == "trt_lambda") && !v.empty())
+            if (std::optional<Warning> w = odd_rate_warning(u_max, t, &p, &v)) out.push_back(std::move(*w));
         if (p.decl->force && p.decl->type == model::ParamType::vec3) {
             float sum[3] = {0.0f, 0.0f, 0.0f};
             for (const ParamState& q : params) {
@@ -1095,7 +1113,7 @@ struct Driver::Impl {
         } catch (const std::exception&) {
         }
         const std::string text = "ARCH-33: " + std::to_string(flagged) + " contribution(s) of 'force_" + s.cfg.set + "' exceed their bound (2^2 per force component) or are not finite (body " +
-                                 std::to_string(j) + ") at step " + std::to_string(t);
+                                 std::to_string(j) + ") at step " + std::to_string(t >> opts.level);
         failure = text;
         throw Error(ErrorKind::Numerical, text);
     }
@@ -2646,6 +2664,9 @@ std::uint64_t Driver::step() const {
     impl_->check_usable();
     return impl_->step;
 }
+
+double Driver::setup_speed() const { return impl_->u_max; }
+void Driver::set_patch_speed(double u) { impl_->patch_speed = u; }
 
 static bool same_float_bits(const std::vector<double>& a, const std::vector<double>& b) {
     if (a.size() != b.size()) return false;

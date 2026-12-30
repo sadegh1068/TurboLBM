@@ -10,6 +10,12 @@ namespace {
 
 const char* const kSuggest = "; consider TRT or MRT with Lambda = 1/4";
 
+/* v rounded up to 3 digits: a limit read from the text and used as it stands keeps the rule */
+std::string up3(double v) {
+    const double unit = std::pow(10.0, std::floor(std::log10(v)) - 2.0);
+    return g6(std::ceil(v / unit) * unit);
+}
+
 Warning core29(const char* subject, std::string text) { return Warning{"CORE-29", subject, std::move(text), 0}; }
 
 }
@@ -32,6 +38,14 @@ std::vector<Warning> core29_warnings(float omega, double u_max) {
         out.push_back(core29("(c)", "[CORE-29] grid Reynolds number u_max/nu = " + g6(u_max / nu) + " > 10 (u_max = " + g6(u_max) + ", nu = " + g6(nu) + ")" + kSuggest));
     if (tau > 2.0) out.push_back(core29("(d)", "[CORE-29] tau = " + g6(tau) + " > 2: accuracy degrades for large tau"));
     return out;
+}
+
+std::optional<Warning> refined_trt_warning(double lambda, double nu, double u_max) {
+    const double k = u_max * std::sqrt(lambda) / (3.0 * nu), tau_minus = 0.5 + lambda / (3.0 * nu);
+    if (!(k > 0.8 || tau_minus > 7.0)) return std::nullopt;
+    return core29("refined patches", "[CORE-29] a run with refined patches and TRT (or the MRT preset trt) can blow up next to a patch at this viscosity: 1/2 + Lambda/(3 nu) = " + g6(tau_minus) + " (limit 7), u_max sqrt(Lambda)/(3 nu) = " + g6(k) +
+                      " (limit 0.8), with nu = " + g6(nu) + ", Lambda = " + g6(lambda) + ", u_max = " + g6(u_max) + " at setup; use nu >= " + up3(std::sqrt(lambda) / 2.4) + " U, U the largest velocity of the whole run, and nu >= " +
+                      up3(lambda / 19.5) + ", or the regularised collision with sigma = 1");
 }
 
 std::optional<Warning> warn_range_warning(const model::ParamDecl& d, std::string_view module, double v, std::optional<double> time) {

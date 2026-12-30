@@ -1447,6 +1447,8 @@ class Simulation:
         """Add a static 2:1 cell-centered refined box [lo, hi) in parent interior coordinates. Returns patch index (1, 2, ...).
 
         Leave at least one parent cell between the box and a moving wall or velocity inlet, and three between the box and a pressure outlet or an inlet with synthetic turbulence. Moving walls and pressure cells inside a box must be at least four fine cells away from its edge. Set-ups that break these rules are refused.
+
+        TRT, and MRT with the preset "trt", can blow up next to a refined patch at low viscosity. Keep the viscosity of the unrefined grid at nu >= U sqrt(magic) / 2.4 and nu >= magic / 19.5, U being the largest velocity of the whole run (0.181 U and 0.0097 for the default magic 3/16), or use Regularised(sigma=1). warnings() reports a set-up below these limits, but it knows only the velocity at set-up: it cannot see a flow that speeds up later.
         """
         lo3 = [int(x) for x in lo]
         hi3 = [int(x) for x in hi]

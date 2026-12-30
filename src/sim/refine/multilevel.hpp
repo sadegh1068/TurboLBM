@@ -105,6 +105,7 @@ public:
     void require_healthy();
 
     std::uint64_t step() const;
+    void check_usable() const;   // refuses after a failure on any grid
     std::uint64_t patch_step(std::size_t patch) const;
     bool started() const;
 
@@ -133,6 +134,9 @@ private:
     };
 
     void advance_one(std::size_t idx);
+    void mark_edges(PatchNode& par);
+    template <class Start>
+    void patches_first(const Start& start);
     void collect_child_f2c_events(std::size_t idx, std::vector<backend::Event>& out) const;
 
     std::vector<PatchNode> patches_;

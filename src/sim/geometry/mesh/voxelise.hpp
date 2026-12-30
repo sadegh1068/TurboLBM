@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "sim/geometry/mesh/mesh.hpp"
+#include "sim/geometry/shapes.hpp"
 
 namespace turbolbm::sim::mesh {
 
@@ -21,13 +22,16 @@ struct VoxelReport {
     std::optional<std::array<std::uint32_t, 2>> first_odd;
 };
 
+/* The axis across which the vertices cover the fewest cells; ranges: the cells of the grid along each axis. */
+int choose_axis(const std::vector<std::array<double, 3>>& vertices, const std::array<std::vector<geo::CellRange>, 3>& ranges);
+
 std::vector<std::uint8_t> voxelise(const Mesh&, std::array<std::uint32_t, 3> shape, const VoxelOptions&, VoxelReport* = nullptr);
 
 std::vector<float> volume_fraction(const Mesh&, std::array<std::uint32_t, 3> shape, std::uint32_t sub, const VoxelOptions&);
 
 class PointTest {
 public:
-    PointTest(Mesh mesh, std::array<std::uint32_t, 3> shape, bool repair);
+    PointTest(Mesh mesh, std::array<std::uint32_t, 3> shape, bool repair, std::optional<int> axis = {});
     bool inside(const std::array<double, 3>& p) const;
 
 private:

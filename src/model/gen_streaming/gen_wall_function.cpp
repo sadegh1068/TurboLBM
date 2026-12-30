@@ -200,7 +200,7 @@ public:
             e.line("if (st[3] > 0.0f) for (int k = 0; k < 6; k++) {");
             e.indent(1);
             e.line("const ulong q = (ulong)k * (ulong)N_PAD + (ulong)n;");
-            e.line("if (fld_reg_s_ld(fld_reg_s, (ulong)n) < 1.0e29f) fld_reg_s_st(fld_reg_s, q, st[3] * sr[k] + (1.0f - st[3]) * fld_reg_s_ld(fld_reg_s, q));  /* not in cells marked next to a patch interface */");
+            e.line("if (fld_reg_s_ld(fld_reg_s, (ulong)n) < 1.0e29f) fld_reg_s_st(fld_reg_s, q, st[3] * sr[k] + (1.0f - st[3]) * fld_reg_s_ld(fld_reg_s, q));  /* always true: the marks next to a patch edge are set after this pass */");
             e.indent(-1);
             e.line("}");
         }
