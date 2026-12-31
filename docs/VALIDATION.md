@@ -349,7 +349,7 @@ The weak roll starts at 1 % of the temperature difference. With 0.1 % and 128 ce
 
 ![Kinetic energy, dissipation rate, enstrophy](images/validation/taylor_green3d.png)
 
-A smooth vortex at Re = 1600 breaks down into turbulence and decays. D3Q27 with cumulant collision, no turbulence model, 128^3, 256^3 and 384^3 cells. The dissipation rate is the measured decay of the kinetic energy. The enstrophy needs the smallest scales and therefore converges more slowly than the dissipation.
+A smooth vortex at Re = 1600 breaks down into turbulence and decays. D3Q27 with cumulant collision, no turbulence model, 128^3, 256^3 and 384^3 cells. The run with 384^3 cells stores the populations as 16-bit numbers (`f16s_sr`), the others use 32 bits. The dissipation rate is the measured decay of the kinetic energy. The enstrophy needs the smallest scales and therefore converges more slowly than the dissipation.
 
 The reference is the file `spectral_Re1600_512.gdiag`, a 512^3 pseudo-spectral computation that is passed on as data of the International Workshop on High-Order CFD Methods (case C3.5). We found no workshop document that names its authors. Van Rees et al. (2011) describe a computation with the same method and resolution.
 
@@ -378,9 +378,9 @@ The reference is the file `spectral_Re1600_512.gdiag`, a 512^3 pseudo-spectral c
 
 ![Mean velocity, fluctuations, shear stress](images/validation/channel180.png)
 
-Direct numerical simulation of the flow between two plates at a friction Reynolds number of 178, D3Q27 with cumulant collision, 180 cells between the walls, no turbulence model. The box is 6.28 x 2 x 3.14 half-heights; the reference used a box twice as long and a third wider. The statistics cover 14 h / u_tau after a start-up of 8.
+Direct numerical simulation of the flow between two plates at a friction Reynolds number of 178, D3Q27 with cumulant collision, 180 cells between the walls, no turbulence model. The populations are stored as 16-bit numbers (`f16s_sr`). The box is 6.28 x 2 x 3.14 half-heights; the reference used a box twice as long and a third wider. The statistics cover 14 h / u_tau after a start-up of 8.
 
-The mean velocity is 3 % too high at the centre line and up to 5 % too high between y+ = 15 and 40, and the peak of the streamwise fluctuation is 7 % too high. The other fluctuations and the shear stress lie within 3 %. We did not test whether the shorter box, the grid or the collision operator causes this.
+The mean velocity is 3 % too high at the centre line and up to 5 % too high between y+ = 15 and 40, and the peak of the streamwise fluctuation is 7 % too high. The other fluctuations and the shear stress lie within 3 %. We did not test whether the shorter box, the grid, the collision operator or the 16-bit storage causes this.
 
 <!-- table: Turbulent channel -->
 | Quantity | TurboLBM | Reference | Difference | Source |
