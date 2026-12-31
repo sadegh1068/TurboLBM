@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -12,6 +13,7 @@
 #include <vector>
 
 #include "backend/backend.hpp"
+#include "base/error.hpp"
 #include "model/lattice/lattice.hpp"
 #include "turbolbm/turbolbm.hpp"
 #include "sim/api/engine.hpp"
@@ -25,6 +27,8 @@
 #include "sim/io/output/series.hpp"
 #include "sim/lagrangian/particle_set.hpp"
 #include "sim/refine/multilevel.hpp"
+#include "sim/refine/regrid_plan.hpp"
+#include "sim/refine/sensor.hpp"
 #include "sim/units/units.hpp"
 
 namespace turbolbm::sim::run {
@@ -230,6 +234,23 @@ struct Simulation::Impl {
     std::vector<turbolbm::sim::refine::PatchDecl> refinements;
     std::vector<turbolbm::sim::refine::PatchGeometry> refine_geoms;
     std::map<std::uint32_t, std::size_t> force_patches;
+    struct AmrState {   /* adaptive refinement; vectors by level have the index level - 1 */
+        Amr opt;                                                              // with coarsen and every filled in
+        turbolbm::sim::refine::SensorKind kind{};
+        turbolbm::sim::refine::PlanSpec plan;
+        std::vector<turbolbm::sim::refine::TileSpec> specs;
+        std::vector<turbolbm::sim::refine::ActiveTiles> tiles;
+        std::uint64_t possible = 0;                                           // the blocks of the finest level that can have a tile
+        std::vector<std::map<std::uint32_t, std::vector<std::byte>>> walls;   // the cell types of the stored cells of every possible tile that holds a wall
+        bool kept_cells = false;                                              // a fluid cell under a possible tile has wall cells only as children: its level is stepped with every block in use too
+        std::vector<std::unique_ptr<turbolbm::sim::refine::BlockSensor>> sensors;                // by the level that they read
+        std::uint64_t last_step = 0;                                          // of the last regrid
+        AmrInfo count;                                                        // the counters and times only
+        bool warned = false, cost_warned = false;
+        std::optional<std::uint64_t> device_bytes;                            // for tests: in place of the memory of the device
+        bool slots_only = false;                                              // for tests: no level is stored whole
+    };
+    std::optional<AmrState> amr_state;
     std::unique_ptr<turbolbm::sim::refine::MultiLevelEngine> ml_engine;
     std::unique_ptr<turbolbm::sim::GpuFieldOps> gpu_ops;
     std::vector<turbolbm::sim::SpanwiseStatsBuffer> spanwise_stats;
@@ -269,6 +290,49 @@ struct Simulation::Impl {
     std::uint64_t known_time() const { return ml_engine ? ml_engine->known_step() : (engine ? engine->known_step() : 0); }   // for the run record: time() refuses after a failure
 
     std::uint32_t add_refinement(std::array<std::uint32_t, 3> lo, std::array<std::uint32_t, 3> hi, std::uint32_t parent);
+    bool refined() const { return !refinements.empty() || amr_state.has_value(); }
+    using AmrChoice = std::map<std::uint32_t, std::vector<std::array<std::uint32_t, 3>>>;
+    void amr_declare(const Amr&);
+    void amr_check() const;
+    void amr_plan_spec();
+    void amr_capacity(const turbolbm::backend::Device&, const turbolbm::model::ModuleRegistry&, const turbolbm::model::ModelConfig& root_cfg);
+    void amr_eligibility(const turbolbm::sim::refine::MultiLevelEngine&);
+    void amr_setups(const turbolbm::model::ModelConfig& root_cfg, const std::array<double, 3>& f0, std::vector<turbolbm::sim::refine::MultiLevelEngine::PatchSetup>& out) const;
+    void amr_upload_tiles(turbolbm::sim::refine::MultiLevelEngine&, std::uint32_t level) const;
+    void amr_start(turbolbm::sim::refine::MultiLevelEngine&, turbolbm::backend::Device&, const std::function<void()>& upload_root);
+    static std::vector<std::vector<std::uint32_t>> amr_ids(const std::vector<turbolbm::sim::refine::ActiveTiles>&);
+    std::vector<turbolbm::sim::refine::Signals> amr_signals(turbolbm::sim::refine::MultiLevelEngine&, turbolbm::backend::Device&);
+    void amr_count(const std::vector<turbolbm::sim::refine::LevelPlan>&, std::uint64_t step);
+    double amr_cost(const turbolbm::sim::refine::MultiLevelEngine&) const;
+    void amr_warn_cost(const turbolbm::sim::refine::MultiLevelEngine&, const turbolbm::backend::Device&, std::uint64_t step, bool chosen);
+    void amr_warn_buffer();
+    std::uint64_t amr_interval() const;
+    bool amr_alone(const turbolbm::sim::refine::MultiLevelEngine&) const;
+    void amr_fill(std::vector<turbolbm::sim::refine::LevelPlan>& plan, const turbolbm::sim::refine::MultiLevelEngine&);
+    std::uint64_t next_amr_step(std::uint64_t t) const;
+    void amr_follow();
+    template <class F>
+    void amr_advise(F&& f) const {   /* an error for lack of device memory also names the ways to need less of it */
+        try {
+            f();
+        } catch (const turbolbm::Error& e) {
+            const std::string more = amr_state ? turbolbm::sim::refine::memory_advice(e.what()) : std::string();
+            if (more.empty()) throw;
+            throw turbolbm::Error(e.kind(), e.what() + more);
+        }
+    }
+    void require_amr(const char* call, std::optional<std::uint32_t> level = std::nullopt);
+    void amr_regrid(const std::optional<AmrChoice>& choice);
+    std::vector<std::array<std::uint32_t, 3>> amr_tiles(std::uint32_t level);
+    AmrInfo amr_info();
+    AmrField amr_field(const std::string& name, std::uint32_t level);
+    FieldArray amr_composite(const std::string& name, std::optional<std::uint32_t> level);
+    std::string amr_describe() const;
+    std::vector<std::uint8_t> shape_cells(const GeomDecl& g, const turbolbm::sim::refine::PatchGeometry& pg, std::vector<turbolbm::sim::geo::MeshNote>* notes, bool of_level = false) const;
+    void stamp_thermal(const turbolbm::sim::refine::PatchGeometry& pg, const turbolbm::sim::geo::Grid& grid, const std::vector<std::int32_t>& gsrc, const std::vector<std::int32_t>& order, std::vector<std::uint8_t>& tfixed, std::vector<float>* Tfield) const;
+    std::optional<turbolbm::sim::geo::Frame::Whole> whole_level(const std::array<double, 3>& origin, const std::array<double, 3>& step) const;
+    turbolbm::sim::geo::Grid box_grid(const turbolbm::sim::refine::PatchGeometry& pg, std::vector<std::int32_t>* src = nullptr, std::vector<std::int32_t>* order = nullptr, std::vector<turbolbm::sim::geo::MeshNote>* notes = nullptr) const;
+    std::vector<std::byte> box_celltypes(const turbolbm::sim::refine::PatchGeometry& pg, const turbolbm::sim::BuiltModel& built, const turbolbm::model::ModelRegistry& of_box, std::vector<turbolbm::sim::geo::MeshNote>* notes = nullptr) const;
     std::size_t patch_count() const;
     RefinementPatch patch_info(std::size_t patch) const;
     FieldArray field_host_patch(const std::string& name, std::size_t patch);

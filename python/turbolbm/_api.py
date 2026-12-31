@@ -722,6 +722,12 @@ class Fields:
         self.path, self.fields, self.every, self.box, self.stride = os.fspath(path), list(fields), every, box, stride
         self.formats = [formats] if isinstance(formats, str) else list(formats)
 
+def _whole(what, v):
+    """An integer, never a rounded float."""
+    if isinstance(v, bool) or not isinstance(v, numbers.Integral):
+        raise TypeError(f"{what} must be an integer, not {type(v).__name__} {v!r}")
+    return int(v)
+
 def _int_key(v, key, low=0):
     """An integer >= low for the key `key`. Another type (float, bool, text) raises TypeError and is never coerced; a value below `low` raises ConfigurationError."""
     if isinstance(v, bool) or not isinstance(v, numbers.Integral):
@@ -1462,6 +1468,86 @@ class Simulation:
         res = []
         self._declare(lambda c: res.append(c.add_refinement(tuple(lo3), tuple(hi3), p)))
         return int(res[-1])
+
+    def amr(self, levels: int = 1, block: int = 16, sensor: str = "vorticity", u_ref: float = 0.05, refine: float = 0.05, coarsen: float | None = None, every: int | None = None, buffer: int = 4, dwell: int = 2,
+            max_tiles: int | Sequence[int] | None = None, region: tuple[Sequence[int], Sequence[int]] | None = None, fill: bool = True) -> None:
+        """Adaptive refinement: fine tiles where a sensor finds that the flow needs them. A declaration: call it before the first run().
+
+        levels: levels of tiles; each has half the cell size of the one below. block: cells per axis (of the level below) that one tile covers; even, at least 4, and the shape is a multiple of it.
+        sensor: "vorticity" (|curl u| / u_ref), "gradient" (|grad u| / u_ref) or "scalar" (|grad T| / u_ref, with u_ref a temperature), per cell of the level that is examined: the change across one cell. refine=0.05 asks for about 20 cells across a shear layer. The default is for thin layers in calm surroundings; it refines most of a turbulent jet or wake, where 0.2 to 0.4 is the place to start.
+        coarsen: below it a tile is switched off (None: refine / 2) after `dwell` evaluations in a row.
+        every: steps between two evaluations; 0: only the start of the run and amr_regrid() choose tiles. None: the steps in which a feature with twice the velocity u_ref crosses the buffer, buffer / (2 u_ref 2^(levels - 1)), at most 80: 40 with the defaults; 16 for "scalar".
+        buffer: cells around a feature that are refined too. The feature must not cross them between two evaluations. Keep it at 3 or more: an edge of the refined region closer than that to a thin layer disturbs it.
+        max_tiles: the largest number of tiles in use, one int or one per level. None: every block, as far as the memory allows. Levels that fit are stored as one grid and take the memory of all their blocks, whatever max_tiles is, up to 85 % of the memory of a GPU together with the unrefined grid. Other levels take memory per tile. When a wanted block finds no tile the run warns: a feature that is refined in part only can give a larger error than no refinement.
+        region: (lo, hi) in cells of the unrefined grid; only blocks inside are refined.
+        fill: refine more blocks than the sensor asks for where that makes the run faster: a coarse gap that costs less than the edges around it, or the whole domain when most of it is refined (the sensor then looks less often). False: the blocks of the sensor alone.
+
+        Walls at rest can lie in tiles. Blocks near another boundary (inlets, outlets, moving walls, fixed temperatures) are not refined. Curved walls, bodies that measure their force, synthetic turbulence, wet faces, sponge layers and checkpoints cannot be used with adaptive refinement yet. Field outputs hold the unrefined grid.
+        Reading or changing the state between two run() calls costs about the time of one step, because the tiles are then averaged onto the cells below them.
+        """
+        a = _ext._Amr()
+        a.levels, a.block, a.sensor, a.u_ref, a.refine = _whole("amr: levels", levels), _whole("amr: block", block), str(sensor), float(u_ref), float(refine)
+        a.coarsen = None if coarsen is None else float(coarsen)
+        a.every, a.buffer, a.dwell, a.fill = None if every is None else _whole("amr: every", every), _whole("amr: buffer", buffer), _whole("amr: dwell", dwell), bool(fill)
+        cap = [] if max_tiles is None else [max_tiles] if isinstance(max_tiles, numbers.Real) else list(max_tiles)
+        if max_tiles is not None and not cap:
+            raise ValueError("amr: max_tiles is an empty list; give one number, one per level, or None")
+        a.max_tiles = [min(_whole("amr: max_tiles", v), 2**32 - 1) for v in cap]
+        if region is not None:
+            lo, hi = ([_whole("amr: region", v) for v in p] for p in region)
+            if len(lo) not in (2, 3) or len(hi) != len(lo) or min(lo + hi) < 0:
+                raise ValueError("amr: region must be (lo, hi) with 2 (2D) or 3 (3D) integer coordinates >= 0")
+            if len(lo) == 2:
+                lo, hi = lo + [0], hi + [0]   # refused in 3D
+            a.region = (tuple(lo), tuple(hi))
+        self._declare(lambda c: c.amr(a))
+
+    def _amr_dim(self) -> int:
+        return 2 if self._c.patch_info(0).interior[2] == 1 else 3   # a 3D shape is a multiple of `block` on z
+
+    def amr_regrid(self, tiles: Mapping[int, Iterable[Sequence[int]]] | None = None) -> None:
+        """Choose the tiles now, between two runs: by the sensor, or tiles={level: [(i, j[, k]), ...]}, the blocks to refine.
+
+        A level that is not named gets only the tiles that finer ones need; blocks that cannot be refined and max_tiles still apply. At the next multiple of `every` the sensor decides again; amr(every=0) keeps the choice. New tiles are filled from the level below.
+        """
+        choice = None
+        if tiles is not None:
+            choice = {}
+            self.finalize()
+            dim = self._amr_dim()
+            for level, blocks in dict(tiles).items():
+                rows = [tuple(_whole("amr_regrid: tiles", v) for v in b) for b in blocks]
+                if int(level) < 1 or any(len(b) not in (dim, 3) or min(b) < 0 for b in rows):
+                    raise ValueError("amr_regrid: tiles must map a level >= 1 to blocks of 2 (2D) or 3 (3D) indices >= 0")
+                choice[int(level)] = [b + (0,) * (3 - len(b)) for b in rows]
+        self._do(lambda c: c.amr_regrid(choice))
+
+    def amr_tiles(self, level: int) -> np.ndarray:
+        """The blocks of `level` in use: int array (n, 2 or 3), ordered by i + nx (j + ny k)."""
+        t = self._do(lambda c: c.amr_tiles(int(level)))
+        return np.array(t, dtype=np.int64).reshape(-1, 3)[:, :self._amr_dim()]
+
+    def amr_info(self) -> dict[str, Any]:
+        """Dict: block, levels (level, tiles, capacity, candidates, cells, whole: stored as one grid), regrids, added, removed, dropped, blocked, cost, seconds.
+
+        regrids, added and removed count after the start of the run. dropped (wanted blocks without a free tile) and blocked (wanted blocks that cannot be refined) are summed over the start and all regrids. cost estimates the time of a step with the present tiles over that on a uniform grid of the finest cells, from measurements on one GPU: above 1 the uniform grid is the faster one.
+        """
+        return self._do(lambda c: c.amr_info())
+
+    def amr_field(self, name: str, level: int) -> tuple[np.ndarray, np.ndarray]:
+        """(tiles, array): the tiles of amr_tiles(level) and their cells, (n, nx, ny, nz[, C]) with nz = 1 in 2D.
+
+        Cell i of tile t is centred at t * block / 2**(level - 1) - 1/2 + (i + 1/2) / 2**level on each axis, in cells of the unrefined grid, whose cell i is centred at i. The values are in the lattice units of `level` (nu_t is 2**level times its value on the unrefined grid). A wall cell reads as fluid at rest.
+        """
+        tiles, arr = self._do(lambda c: c.amr_field(str(name), int(level)))
+        return np.array(tiles, dtype=np.int64).reshape(-1, 3)[:, :self._amr_dim()], arr
+
+    def amr_composite(self, name: str, level: int | None = None) -> np.ndarray:
+        """The whole domain as one array (Nx, Ny, Nz[, C]) with the cells of `level` (None: the finest).
+
+        Each cell has the value of the finest level, up to `level`, that covers it. For "rho", "u", "T", "nu_t" and "wale_nu_t", all in the lattice units of the unrefined grid; other fields are refused: read them per level. Refused above 2 GiB.
+        """
+        return self._do(lambda c: c.amr_composite(str(name), None if level is None else int(level)))
 
     @property
     def patches(self) -> list[dict[str, Any]]:

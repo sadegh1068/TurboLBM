@@ -128,17 +128,18 @@ void column(const std::vector<Vec3>& P, const std::vector<std::array<std::uint32
     }
 }
 
-AxisResult run_axis(const std::vector<Vec3>& verts, const std::vector<std::array<std::uint32_t, 3>>& tris, const Shape3& shape, int axis, std::uint32_t threads) {
+AxisResult run_axis(const std::vector<Vec3>& verts, const std::vector<std::array<std::uint32_t, 3>>& tris, const Shape3& shape, int axis, std::uint32_t threads, const std::array<std::int64_t, 3>& first) {
     const std::size_t w = static_cast<std::size_t>(axis), u = static_cast<std::size_t>((axis + 1) % 3), v = static_cast<std::size_t>((axis + 2) % 3);
     const std::uint64_t nu = shape[u], nv = shape[v], nw = shape[w];
     const std::uint64_t ncol = nu * nv;
+    const std::int64_t fu = first[u], fv = first[v], fw = first[w];
     std::uint64_t stride[3] = {1, shape[0], static_cast<std::uint64_t>(shape[0]) * shape[1]};
 
     std::vector<Vec3> P(verts.size());
     for (std::size_t i = 0; i < verts.size(); ++i) P[i] = {verts[i][u], verts[i][v], verts[i][w]};
 
-    auto range = [&](double lo, double hi, std::uint64_t n, std::uint64_t& i0, std::uint64_t& i1) {
-        const double a = std::ceil(lo - kBinMargin), b = std::floor(hi + kBinMargin);
+    auto range = [&](double lo, double hi, std::int64_t f, std::uint64_t n, std::uint64_t& i0, std::uint64_t& i1) {
+        const double a = std::ceil(lo - kBinMargin) - static_cast<double>(f), b = std::floor(hi + kBinMargin) - static_cast<double>(f);
         if (!(b >= 0.0) || !(a <= static_cast<double>(n) - 1.0) || a > b) return false;
         i0 = a <= 0.0 ? 0 : static_cast<std::uint64_t>(a);
         i1 = b >= static_cast<double>(n) - 1.0 ? n - 1 : static_cast<std::uint64_t>(b);
@@ -146,8 +147,8 @@ AxisResult run_axis(const std::vector<Vec3>& verts, const std::vector<std::array
     };
     auto tri_range = [&](const std::array<std::uint32_t, 3>& t, std::uint64_t& i0, std::uint64_t& i1, std::uint64_t& j0, std::uint64_t& j1) {
         const Vec3 &a = P[t[0]], &b = P[t[1]], &c = P[t[2]];
-        return range(std::min({a[0], b[0], c[0]}), std::max({a[0], b[0], c[0]}), nu, i0, i1) &&
-               range(std::min({a[1], b[1], c[1]}), std::max({a[1], b[1], c[1]}), nv, j0, j1);
+        return range(std::min({a[0], b[0], c[0]}), std::max({a[0], b[0], c[0]}), fu, nu, i0, i1) &&
+               range(std::min({a[1], b[1], c[1]}), std::max({a[1], b[1], c[1]}), fv, nv, j0, j1);
     };
     std::vector<std::uint64_t> offset(ncol + 1, 0);
     for (const auto& t : tris) {
@@ -180,7 +181,7 @@ AxisResult run_axis(const std::vector<Vec3>& verts, const std::vector<std::array
         std::vector<double> merged;
         for (std::uint64_t c = c0; c < c1; ++c) {
             const std::uint64_t ci = c % nu, cj = c / nu;
-            const double x0 = static_cast<double>(ci), y0 = static_cast<double>(cj);
+            const double x0 = static_cast<double>(fu + static_cast<std::int64_t>(ci)), y0 = static_cast<double>(fv + static_cast<std::int64_t>(cj));
             column(P, tris, list.data() + offset[c], offset[c + 1] - offset[c], x0, y0, cr, merged);
             if (merged.size() & 1u) {
                 r.odd[c] = 1;
@@ -190,18 +191,18 @@ AxisResult run_axis(const std::vector<Vec3>& verts, const std::vector<std::array
             const std::uint64_t base = ci * stride[u] + cj * stride[v];
             std::size_t ptr = 0;
             for (std::uint64_t k = 0; k < nw; ++k) {
-                while (ptr < merged.size() && merged[ptr] < static_cast<double>(k)) ++ptr;
+                while (ptr < merged.size() && merged[ptr] < static_cast<double>(fw + static_cast<std::int64_t>(k))) ++ptr;
                 r.mask[base + k * stride[w]] = static_cast<std::uint8_t>(ptr & 1u);
             }
         }
     });
 
-    std::uint64_t first = std::numeric_limits<std::uint64_t>::max();
+    std::uint64_t col = std::numeric_limits<std::uint64_t>::max();
     for (unsigned t = 0; t < T; ++t) {
         r.odd_count += odd_count[t];
-        first = std::min(first, first_col[t]);
+        col = std::min(col, first_col[t]);
     }
-    if (r.odd_count > 0) r.first = std::array<std::uint32_t, 2>{static_cast<std::uint32_t>(first % nu), static_cast<std::uint32_t>(first / nu)};
+    if (r.odd_count > 0) r.first = std::array<std::uint32_t, 2>{static_cast<std::uint32_t>(col % nu), static_cast<std::uint32_t>(col / nu)};
     return r;
 }
 
@@ -224,13 +225,13 @@ std::vector<std::uint8_t> voxelise_lattice(const std::vector<Vec3>& verts, const
     }
     const int axis = opt.axis ? *opt.axis : choose_axis(verts, shape);
     rep.axis = axis;
-    AxisResult main = run_axis(verts, tris, shape, axis, opt.threads);
+    AxisResult main = run_axis(verts, tris, shape, axis, opt.threads, opt.first);
     rep.odd_columns = main.odd_count;
     rep.first_odd = main.first;
 
     if (opt.repair && main.odd_count > 0) {
         const int b1 = (axis + 1) % 3, b2 = (axis + 2) % 3;
-        const AxisResult other[2] = {run_axis(verts, tris, shape, b1, opt.threads), run_axis(verts, tris, shape, b2, opt.threads)};
+        const AxisResult other[2] = {run_axis(verts, tris, shape, b1, opt.threads, opt.first), run_axis(verts, tris, shape, b2, opt.threads, opt.first)};
         const int bax[2] = {b1, b2};
         const std::size_t u = static_cast<std::size_t>((axis + 1) % 3), v = static_cast<std::size_t>((axis + 2) % 3), w = static_cast<std::size_t>(axis);
         const std::uint64_t stride[3] = {1, shape[0], static_cast<std::uint64_t>(shape[0]) * shape[1]};

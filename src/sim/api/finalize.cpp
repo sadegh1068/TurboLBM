@@ -207,7 +207,7 @@ md::ModelConfig Simulation::Impl::build_config() const {
     if (thermal_on() && need.pressure) cfg.modules.push_back("thermal.outlet");
     if (n_force > 0 || moving_force) cfg.modules.push_back("observe.force");
     if (moving_force) cfg.modules.push_back("observe.body_ids");
-    if (n_force > 0 && moving.empty() && refinements.empty()) cfg.modules.push_back("observe.force_wall");
+    if (n_force > 0 && moving.empty() && !refined()) cfg.modules.push_back("observe.force_wall");
     if (opt.health) cfg.modules.push_back("observe.health");
     if (subgrid_cs) cfg.modules.push_back(subgrid_model == "wale" ? "subgrid.wale" : "subgrid.smagorinsky");
     if (!opt.particles.empty()) {
@@ -432,8 +432,14 @@ void Simulation::Impl::finalize() {
     check_output_fields();
     fs_check_declarations();
     pf_check_declarations();
-    if (!refinements.empty()) {
-        finalize_refined();
+    if (refined()) {
+        const std::size_t n_warn = own_warnings.size();
+        try {
+            amr_advise([&] { finalize_refined(); });
+        } catch (...) {
+            own_warnings.resize(n_warn);
+            throw;
+        }
         return;
     }
     const Needs need = needs();

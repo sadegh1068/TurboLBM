@@ -93,6 +93,61 @@ nb::tuple field_host_patch(turbolbm::Simulation& s, const std::string& name, std
     return field_array_to_tuple(std::move(a));
 }
 
+nb::tuple amr_field(turbolbm::Simulation& s, const std::string& name, std::uint32_t level) {
+    turbolbm::AmrField a;
+    {
+        nb::gil_scoped_release release;
+        a = s.amr_field(name, level);
+    }
+    const std::int64_t nx = a.shape[0], ny = a.shape[1], nz = a.shape[2], n = static_cast<std::int64_t>(a.tiles.size());
+    std::vector<std::size_t> shape{a.tiles.size(), a.shape[0], a.shape[1], a.shape[2]};
+    std::vector<std::int64_t> strides{nx * ny * nz, 1, nx, nx * ny};
+    if (a.components > 1) {
+        shape.push_back(a.components);
+        strides.push_back(n * nx * ny * nz);
+    }
+    return nb::make_tuple(a.tiles, owned_array(std::move(a.bytes), dtype_of(a.element), shape, strides));
+}
+
+nb::object amr_composite(turbolbm::Simulation& s, const std::string& name, std::optional<std::uint32_t> level) {
+    turbolbm::FieldArray a;
+    {
+        nb::gil_scoped_release release;
+        a = s.amr_composite(name, level);
+    }
+    return field_array_to_tuple(std::move(a))[0];
+}
+
+nb::dict amr_info(turbolbm::Simulation& s) {
+    turbolbm::AmrInfo a;
+    {
+        nb::gil_scoped_release release;
+        a = s.amr_info();
+    }
+    nb::dict d;
+    d["block"] = a.block;
+    nb::list levels;
+    for (const turbolbm::AmrInfo::Level& l : a.levels) {
+        nb::dict e;
+        e["level"] = l.level;
+        e["tiles"] = l.tiles;
+        e["capacity"] = l.capacity;
+        e["candidates"] = l.candidates;
+        e["cells"] = l.cells;
+        e["whole"] = l.whole;
+        levels.append(e);
+    }
+    d["levels"] = levels;
+    d["regrids"] = a.regrids;
+    d["added"] = a.added;
+    d["removed"] = a.removed;
+    d["dropped"] = a.dropped;
+    d["blocked"] = a.blocked;
+    d["cost"] = a.cost;
+    d["seconds"] = a.seconds;
+    return d;
+}
+
 nb::object field_slice(turbolbm::Simulation& s, const std::string& name, const std::vector<std::uint32_t>& z_indices,
                        std::size_t patch, std::optional<std::array<std::uint32_t, 4>> xy_box) {
     turbolbm::FieldArray a;
@@ -458,6 +513,21 @@ NB_MODULE(_turbolbm, m) {
         .def_ro("links", &turbolbm::Simulation::ForceValue::links)
         .def_ro("step", &turbolbm::Simulation::ForceValue::step);
 
+    nb::class_<turbolbm::Amr>(m, "_Amr")
+        .def(nb::init<>())
+        .def_rw("levels", &turbolbm::Amr::levels)
+        .def_rw("block", &turbolbm::Amr::block)
+        .def_rw("sensor", &turbolbm::Amr::sensor)
+        .def_rw("u_ref", &turbolbm::Amr::u_ref)
+        .def_rw("refine", &turbolbm::Amr::refine)
+        .def_rw("coarsen", &turbolbm::Amr::coarsen, nb::arg().none())
+        .def_rw("every", &turbolbm::Amr::every, nb::arg().none())
+        .def_rw("buffer", &turbolbm::Amr::buffer)
+        .def_rw("dwell", &turbolbm::Amr::dwell)
+        .def_rw("max_tiles", &turbolbm::Amr::max_tiles)
+        .def_rw("region", &turbolbm::Amr::region, nb::arg().none())
+        .def_rw("fill", &turbolbm::Amr::fill);
+
     nb::class_<turbolbm::Simulation>(m, "_Simulation")
         .def(nb::init<turbolbm::Options>(), "options"_a)
         .def_static("restart",
@@ -484,6 +554,12 @@ NB_MODULE(_turbolbm, m) {
         .def("boundary", &turbolbm::Simulation::boundary)
         .def("init", &turbolbm::Simulation::init, "field"_a, "expression"_a, "constants"_a = std::map<std::string, double>{}, "si"_a = false)
         .def("add_refinement", &turbolbm::Simulation::add_refinement, "lo"_a, "hi"_a, "parent"_a = 0u)
+        .def("amr", &turbolbm::Simulation::amr, "settings"_a)
+        .def("amr_regrid", &turbolbm::Simulation::amr_regrid, "tiles"_a.none() = nb::none(), nb::call_guard<nb::gil_scoped_release>())
+        .def("amr_tiles", &turbolbm::Simulation::amr_tiles, "level"_a)
+        .def("amr_info", &amr_info)
+        .def("amr_field", &amr_field, "name"_a, "level"_a)
+        .def("amr_composite", &amr_composite, "name"_a, "level"_a.none() = nb::none())
         .def("patch_count", &turbolbm::Simulation::patch_count)
         .def("patch_info", &turbolbm::Simulation::patch_info, "patch"_a)
         .def("patch_time", &turbolbm::Simulation::patch_time, "patch"_a)

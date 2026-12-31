@@ -39,6 +39,7 @@ public:
         const double dx = p[0] - c_[0], dy = p[1] - c_[1], dz = p[2] - c_[2];
         return std::sqrt(dx * dx + dy * dy + dz * dz) - r_;
     }
+    Bounds bounds() const override { return {{c_[0] - r_, c_[1] - r_, c_[2] - r_}, {c_[0] + r_, c_[1] + r_, c_[2] + r_}}; }
 
 private:
     Vec3 c_;
@@ -53,6 +54,7 @@ public:
         for (int a = 1; a < 3; ++a) m = std::max(m, std::max(lo_[a] - p[a], p[a] - hi_[a]));
         return m;
     }
+    Bounds bounds() const override { return {lo_, hi_}; }
 
 private:
     Vec3 lo_, hi_;
@@ -66,6 +68,16 @@ public:
         const double radial = perp(d, axis_) - r_;
         if (!length_) return radial;
         return std::max(radial, std::fabs(d[axis_]) - *length_ / 2);
+    }
+    Bounds bounds() const override {
+        Bounds b;
+        for (int a = 0; a < 3; ++a) {
+            if (a == axis_ && !length_) continue;
+            const double h = a == axis_ ? *length_ / 2 : r_;
+            b.lo[a] = c_[a] - h;
+            b.hi[a] = c_[a] + h;
+        }
+        return b;
     }
 
 private:
@@ -85,6 +97,14 @@ public:
         const double bound = (r_ * (h_ - s)) / h_;
         return std::max(perp(d, axis_) - bound, axial);
     }
+    Bounds bounds() const override {
+        Bounds b;
+        for (int a = 0; a < 3; ++a) {
+            b.lo[a] = base_[a] + (a == axis_ ? std::min(h_, 0.0) : -r_);
+            b.hi[a] = base_[a] + (a == axis_ ? std::max(h_, 0.0) : r_);
+        }
+        return b;
+    }
 
 private:
     Vec3 base_;
@@ -100,6 +120,15 @@ public:
         const double q = perp(d, axis_) - R_;
         const double z = d[axis_];
         return std::sqrt(q * q + z * z) - r_;
+    }
+    Bounds bounds() const override {
+        Bounds b;
+        for (int a = 0; a < 3; ++a) {
+            const double h = a == axis_ ? r_ : R_ + r_;
+            b.lo[a] = c_[a] - h;
+            b.hi[a] = c_[a] + h;
+        }
+        return b;
     }
 
 private:
@@ -119,6 +148,12 @@ public:
     double sd(const Vec3& p) const override {
         const double dot = (p[0] - point_[0]) * n_[0] + (p[1] - point_[1]) * n_[1] + (p[2] - point_[2]) * n_[2];
         return dot / len_;
+    }
+    Bounds bounds() const override {   // bounded along the normal when the normal is an axis
+        Bounds b;
+        for (int a = 0; a < 3; ++a)
+            if (n_[(a + 1) % 3] == 0.0 && n_[(a + 2) % 3] == 0.0) (n_[a] > 0.0 ? b.hi : b.lo)[a] = point_[a];
+        return b;
     }
 
 private:
@@ -159,6 +194,15 @@ public:
     using Binary::Binary;
     double sd(const Vec3& p) const override { return std::min(a_->sd(p), b_->sd(p)); }
     bool inside(const Vec3& p, double tol) const override { return a_->inside(p, tol) || b_->inside(p, tol); }
+    Bounds bounds() const override {
+        Bounds a = a_->bounds();
+        const Bounds b = b_->bounds();
+        for (std::size_t i = 0; i < 3; ++i) {
+            a.lo[i] = std::min(a.lo[i], b.lo[i]);
+            a.hi[i] = std::max(a.hi[i], b.hi[i]);
+        }
+        return a;
+    }
 
 private:
     ShapePtr remake(ShapePtr a, ShapePtr b) const override { return std::make_shared<Union>(std::move(a), std::move(b)); }
@@ -170,6 +214,15 @@ public:
     using Binary::Binary;
     double sd(const Vec3& p) const override { return std::max(a_->sd(p), b_->sd(p)); }
     bool inside(const Vec3& p, double tol) const override { return a_->inside(p, tol) && b_->inside(p, tol); }
+    Bounds bounds() const override {
+        Bounds a = a_->bounds();
+        const Bounds b = b_->bounds();
+        for (std::size_t i = 0; i < 3; ++i) {
+            a.lo[i] = std::max(a.lo[i], b.lo[i]);
+            a.hi[i] = std::min(a.hi[i], b.hi[i]);
+        }
+        return a;
+    }
 
 private:
     ShapePtr remake(ShapePtr a, ShapePtr b) const override { return std::make_shared<Intersection>(std::move(a), std::move(b)); }
@@ -181,6 +234,7 @@ public:
     using Binary::Binary;
     double sd(const Vec3& p) const override { return std::max(a_->sd(p), -b_->sd(p)); }
     bool inside(const Vec3& p, double tol) const override { return a_->inside(p, tol) && !b_->inside(p, tol); }
+    Bounds bounds() const override { return a_->bounds(); }
 
 private:
     ShapePtr remake(ShapePtr a, ShapePtr b) const override { return std::make_shared<Difference>(std::move(a), std::move(b)); }
@@ -266,8 +320,8 @@ ShapePtr for_grid(const ShapePtr& s, const Frame& f) {
 std::vector<std::uint8_t> rasterise_mapped(const Shape& shape, std::array<std::uint32_t, 3> dims,
                                            std::array<double, 3> origin, std::array<double, 3> step,
                                            std::optional<double> si_m, unsigned threads, std::vector<MeshNote>* notes,
-                                           const std::array<std::vector<CellRange>, 3>& ranges) {
-    const Frame f{dims, origin, step, si_m, ranges};
+                                           const std::array<std::vector<CellRange>, 3>& ranges, const std::optional<Frame::Whole>& whole) {
+    const Frame f{dims, origin, step, si_m, whole, ranges};
     if (const ShapePtr g = shape.framed(f)) return raster_of(*g, f, threads, notes);
     return rasterise_points(shape, f, threads);
 }

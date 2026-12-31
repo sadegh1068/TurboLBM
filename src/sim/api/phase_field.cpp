@@ -32,6 +32,7 @@ void Simulation::Impl::pf_check_declarations() const {
     if (!moving.empty()) refuse("cannot be used with moving bodies");
     if (n_force > 0) refuse("cannot be used with force diagnostics (module observe.force)");
     if (!refinements.empty()) refuse("cannot be used with refinement patches");
+    if (amr_state) refuse("cannot be used with adaptive refinement");
     const Collision c0;
     if (opt.collision.kind != c0.kind || opt.collision.viscosity != c0.viscosity || opt.collision.magic || opt.collision.preset != c0.preset || opt.collision.bulk_viscosity || opt.collision.sigma)
         refuse("has its own collision and viscosities nu_light, nu_heavy: a collision declaration (Options::collision) is refused");

@@ -51,6 +51,21 @@ TEST_CASE("a block in bricks keeps every cell once, brick after brick, and coord
     CHECK(plain.axis_index(2, 5) == 1920u);
 }
 
+TEST_CASE("the places of cells in bricks, worked out by hand") {
+    const md::BlockGeometry b = bricks({24, 16, 8}, {8, 8, 8}, 8);   // 3 x 2 x 1 bricks of 512 cells
+    CHECK(b.owned_index(7, 0, 0) == 7u);
+    CHECK(b.owned_index(0, 7, 0) == 56u);
+    CHECK(b.owned_index(0, 0, 7) == 448u);
+    CHECK(b.owned_index(8, 0, 0) == 512u);
+    CHECK(b.owned_index(0, 8, 0) == 1536u);
+    CHECK(b.owned_index(9, 10, 3) == 2257u);   // brick 1 + 3, cell 1 + 8 * 2 + 64 * 3 of it
+    CHECK(b.owned_index(23, 15, 7) == 3071u);
+    const md::BlockGeometry flat = bricks({32, 24, 1}, {8, 8, 1}, 8);
+    CHECK(flat.owned_index(17, 9, 0) == 393u);   // brick 2 + 4, cell 1 + 8 of it
+    const md::BlockGeometry small = bricks({8, 8, 8}, {4, 4, 4}, 4);
+    CHECK(small.owned_index(5, 2, 6) == 361u);   // brick 1 + 4, cell 1 + 4 * 2 + 16 * 2 of it
+}
+
 TEST_CASE("the table of a list of rows holds the rows, the work items and the flags, and refuses what does not fit") {
     const md::BlockGeometry b = bricks({16, 16, 8}, {8, 8, 8}, 8);
     const md::CellRowsTable all = md::cell_rows_table(b, {{}, 0, 0, true}, 256);

@@ -26,9 +26,9 @@ PatchGpuTarget resolve_gpu_target(ImplT& impl, std::size_t patch) {
         if (g.brick[0] != 0 || g.tile != 0) throw turbolbm::Error(turbolbm::ErrorKind::Internal, "gpu_ops on a block of bricks or tiles: the kernels know the plain order of the cells only");
     };
     if (impl.ml_engine) {
-        if (patch >= impl.ml_engine->patch_count()) {
+        if (patch >= impl.patch_count()) {
             throw turbolbm::Error(turbolbm::ErrorKind::InvalidArgument,
-                              "gpu_ops: patch index " + std::to_string(patch) + " out of range");
+                              "gpu_ops: patch index " + std::to_string(patch) + " out of range" + (impl.amr_state ? "; the levels of adaptive refinement are read with amr_field" : ""));
         }
         turbolbm::sim::Driver* drv = &impl.ml_engine->driver(patch);
         const turbolbm::sim::BuiltModel& bm = impl.ml_engine->built_model(patch);

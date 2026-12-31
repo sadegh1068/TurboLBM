@@ -59,7 +59,7 @@ void Simulation::Impl::check_bnd_declarations() const {
     const auto no = [&](const std::string& reason) { refuse("BND-16: " + what + "cannot be used with " + reason + " (version 1)"); };
     const std::string kind = lower_of(opt.collision.kind);
     if (opt.blocks[0] * opt.blocks[1] * opt.blocks[2] != 1) no("more than one block (" + std::to_string(opt.blocks[0]) + " x " + std::to_string(opt.blocks[1]) + " x " + std::to_string(opt.blocks[2]) + ")");
-    if (!refinements.empty() && (n.wet || sponge))
+    if (refined() && (n.wet || sponge))
         refuse("BND-16: " + std::string(n.wet ? "wet faces " : "") + (sponge ? "the sponge layer " : "") + "cannot be used with mesh refinement (version 1)");
     const bool q27 = lat->name == "d3q27" && !n.wet && !sponge;
     if (lat->name != "d2q9" && lat->name != "d3q19" && !q27) no("the lattice " + opt.lattice + (n.wet || sponge ? " (D2Q9 and D3Q19 only)" : " (D2Q9, D3Q19 and D3Q27 only)"));
