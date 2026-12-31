@@ -1,6 +1,6 @@
 # Validation
 
-Sixteen flows with published reference data, from the lid-driven cavity to turbulent channel flow and a dam break, and a test of grid refinement. The scripts, the results (CSV) and the reference values with their origin are in [benchmarks/validation](../benchmarks/validation). Films of all cases: [part 1](https://youtu.be/QN8CTC6sUbI) (cavities, wakes, grid refinement) and [part 2](https://youtu.be/f_yHiQeHwTc) (convection, turbulence, two-phase flows).
+Sixteen flows with published reference data, from the lid-driven cavity to turbulent channel flow and a dam break, and two tests of grid refinement. The scripts, the results (CSV) and the reference values with their origin are in [benchmarks/validation](../benchmarks/validation). Films of all cases: [part 1](https://youtu.be/QN8CTC6sUbI) (cavities, wakes, grid refinement) and [part 2](https://youtu.be/f_yHiQeHwTc) (convection, turbulence, two-phase flows).
 
 How to read the tables: "Difference" is (TurboLBM - reference) / reference. A row without values is an rms difference along a curve, in per cent of the scale of that curve. Published values have errors of their own; where two sources disagree, the text says so. All results here come from the runs in `benchmarks/validation/results/`, made on an NVIDIA GeForce RTX 5050 and a Quadro RTX 4000.
 
@@ -32,6 +32,7 @@ python benchmarks/validation/validate.py all
 | 15 | [Capillary wave](#15-capillary-wave) | phase-field model, surface tension |
 | 16 | [Dam break](#16-dam-break) | free-surface model |
 | 17 | [Grid refinement](#17-grid-refinement) | nested refined patches with a curved wall inside |
+| 18 | [Adaptive refinement](#18-adaptive-refinement) | tiles that follow thin shear layers |
 
 ## 1. Lid-driven cavity, 2D
 
@@ -546,3 +547,26 @@ The patches remove most of the error of the coarse grid: 4.2 to 0.1 % in the dra
 | uniform coarse against uniform fine: St | 0.1571 | 0.166 | -5.38 % | uniform fine grid |
 <!-- end -->
 
+## 18. Adaptive refinement
+
+![Vorticity on three grids, the error of the coarse and the adaptive grid, the error of four grids over time](images/validation/shear_layer_adaptive.png)
+
+*Vorticity and velocity error at time 1.2 N/U. The thin lines are the tiles, grey for level 1 and black for the finer levels.*
+
+Two thin shear layers in a periodic box roll up into two vortices (Minion and Brown 1997), here at Re = U N / nu = 10,000. D2Q9 with regularised collision, U = 0.04. The coarse grid has N = 256 cells per side. The adaptive grid starts from it and adds up to three levels of tiles with `sim.amr(levels=3, block=16, refine=0.02)`. The reference is a uniform grid with the finest cells, 2048 per side, so this test shows what the tiles lose against the same solver without them. It is not a comparison with published data, and `validate.py` does not run it.
+
+The error is the rms difference of the velocity from the fine run, averaged onto the cells of the coarse grid. Each run was timed once, and the times hold for this card.
+
+| At time 1.2 N/U | Cells | rms velocity error, % of U | Time on the RTX 5050 |
+|---|---|---|---|
+| uniform coarse, 256 per side | 65,536 | 3.20 | 0.27 s |
+| uniform, 512 per side | 262,144 | 0.54 | 0.84 s |
+| uniform, 1024 per side | 1,048,576 | 0.074 | 16 s |
+| adaptive | 1,871,872 | 0.041 | 44 s |
+| uniform fine, 2048 per side | 4,194,304 | reference | 128 s |
+
+The adaptive run comes within 0.041 % of the fine grid in a third of its time. The uniform grid with 1024 cells per side is a strong rival here: it has 1.8 times the error of the adaptive run and takes about a third of its time. At the end the wound-up layers fill much of the box, and the adaptive grid holds 45 % as many cells as the fine grid. If an error of about half a per cent is enough, the uniform grid with 512 cells per side gets there in 0.84 s, and you need no tiles. So compare with a moderately finer uniform grid first.
+
+The gain is larger while the thin layers fill less of the box. Up to time 0.2 the adaptive grid had 25 % as many cells as the fine grid, and it took 4.5 s against 21 s.
+
+The grid with 512 cells per side computes 2.4 times as many cells per second as the two larger uniform grids, probably because its data fit into the cache of the card. From 1024 to 2048 cells per side the speed is constant, at 2,020 million cell updates per second. The script is [`shear_layer_adaptive.py`](../benchmarks/validation/shear_layer_adaptive.py).
