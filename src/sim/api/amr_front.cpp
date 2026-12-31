@@ -106,6 +106,9 @@ std::vector<rf::Signals> Simulation::Impl::amr_signals(rf::MultiLevelEngine& ml,
     return out;
 }
 
+static const char* const kDroppedAdvice =
+    "A feature that is refined in part only can give a larger error than no refinement at all. Raise max_tiles, use a larger `refine`, fewer levels, or a region. This is reported once; amr_info counts it (dropped)";
+
 void Simulation::Impl::amr_count(const std::vector<rf::LevelPlan>& plan, std::uint64_t step) {
     AmrState& s = *amr_state;
     std::uint64_t dropped = 0;
@@ -119,7 +122,7 @@ void Simulation::Impl::amr_count(const std::vector<rf::LevelPlan>& plan, std::ui
     turbolbm::sim::Warning w;
     w.requirement = "AMR";
     w.subject = "amr capacity";
-    w.text = "amr: at step " + std::to_string(step) + " there was no tile for " + std::to_string(dropped) + " wanted block(s). A feature that is refined in part only can give a larger error than no refinement at all. Raise max_tiles, use a larger `refine`, fewer levels, or a region. This is reported once; amr_info counts it (dropped)";
+    w.text = "amr: at step " + std::to_string(step) + " there was no tile for " + std::to_string(dropped) + " wanted block(s). " + kDroppedAdvice;
     w.step = step;
     own_warnings.push_back(std::move(w));
 }
@@ -152,6 +155,33 @@ void Simulation::Impl::amr_warn_cost(const rf::MultiLevelEngine& ml, const turbo
     if (fill) w.text += ". Or leave `fill` on: blocks are then added where that saves time, up to the whole domain, which takes about the time of that grid";
     w.step = step;
     own_warnings.push_back(std::move(w));
+}
+
+/* What the interrupted run warned of, and a choice of tiles that can differ from the one that it would have made. */
+void Simulation::Impl::amr_warn_restart(std::uint64_t step) {
+    AmrState& s = *amr_state;
+    amr_warn_buffer();
+    const auto warn = [&](const char* subject, std::string text) {
+        turbolbm::sim::Warning w;
+        w.requirement = "AMR";
+        w.subject = subject;
+        w.text = std::move(text);
+        w.step = step;
+        own_warnings.push_back(std::move(w));
+    };
+    if (s.count.dropped > 0) {
+        s.warned = true;
+        warn("amr capacity", "amr: up to the restart at step " + std::to_string(step) + " there was no tile for " + std::to_string(s.count.dropped) + " wanted block(s), summed over the changes of the tiles. " + kDroppedAdvice);
+    }
+    const auto form = [](bool whole, std::uint32_t room) { return std::string(whole ? "whole" : "tile by tile") + ", room for " + std::to_string(room); };
+    std::string other;
+    for (std::size_t i = 0; i < s.specs.size(); ++i) {
+        const auto& [whole, room] = s.stored[i];
+        const rf::TileSpec& now = s.specs[i];
+        if (room == now.capacity && (whole == now.whole || !s.opt.fill)) continue;   // without `fill` the form alone changes nothing
+        other += (other.empty() ? "" : "; ") + std::string("level ") + std::to_string(i + 1) + " was stored " + form(whole, room) + " tiles, now " + form(now.whole, now.capacity);
+    }
+    if (!other.empty()) warn("amr restart", "amr: the restart stores the tiles in another way than the interrupted run: " + other + ". The tiles, and with them the results, can differ from those of a run without the interruption. The memory of the device decides this, or max_tiles");
 }
 
 void Simulation::Impl::amr_warn_buffer() {

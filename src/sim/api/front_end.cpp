@@ -345,7 +345,7 @@ std::string Simulation::Impl::front_end_text() const {
     return t;
 }
 
-/* The settings of the adaptive refinement and, per level, the tile of every slot in use, the evaluations in a row that found it idle, and the blocks that can be refined (lengths of runs, the first one of blocks
+/* The settings of the adaptive refinement and, per level, the form of storage, the room for tiles, the tile of every slot in use, the evaluations in a row that found it idle, and the blocks that can be refined (lengths of runs, the first one of blocks
    that cannot). */
 std::string Simulation::Impl::amr_text() const {
     if (!amr_state) return {};
@@ -365,13 +365,13 @@ std::string Simulation::Impl::amr_text() const {
     t += std::string("fill = ") + (o.fill ? "true" : "false") + "\nkept_cells = " + (s.kept_cells ? "true" : "false") + "\n";
     if (o.region) t += "region = [" + u3((*o.region)[0]) + ", " + u3((*o.region)[1]) + "]\n";
     t += "last_step = " + std::to_string(s.last_step) + "\nregrids = " + std::to_string(s.count.regrids) + "\nadded = " + std::to_string(s.count.added) + "\nremoved = " + std::to_string(s.count.removed) +
-         "\ndropped = " + std::to_string(s.count.dropped) + "\nblocked = " + std::to_string(s.count.blocked) + "\nwarned = " + (s.warned ? "true" : "false") + "\ncost_warned = " + (s.cost_warned ? "true" : "false") +
+         "\ndropped = " + std::to_string(s.count.dropped) + "\nblocked = " + std::to_string(s.count.blocked) +
          "\nseconds = " + d3({s.count.seconds_sensor, s.count.seconds_plan, s.count.seconds_change}) + "\n\n";
     for (std::uint32_t l = 1; l <= o.levels; ++l) {
         const std::vector<std::uint32_t>& slots = ml_engine->tile_grid(l).slots();
         std::vector<std::uint32_t> idle;
         for (const std::uint32_t id : slots) idle.push_back(s.tiles[l - 1].at(id));
-        t += "[[amr_level]]\nslots = " + list(slots) + "\nidle = " + list(idle) + "\n";
+        t += std::string("[[amr_level]]\nwhole = ") + (s.specs[l - 1].whole ? "true" : "false") + "\ncapacity = " + std::to_string(s.specs[l - 1].capacity) + "\nslots = " + list(slots) + "\nidle = " + list(idle) + "\n";
         if (l <= s.plan.eligible.size() && !s.plan.eligible[l - 1].empty()) {
             std::vector<std::uint64_t> runs{0};
             std::uint8_t now = 0;
@@ -442,6 +442,9 @@ std::vector<std::vector<std::uint32_t>> Simulation::Impl::amr_restore(const void
         if (e == nullptr) bad("has an [[amr_level]] entry that is not a table");
         const std::string which = " of level " + std::to_string(l);
         const std::uint64_t total = turbolbm::sim::refine::TileGrid(s.specs[l - 1]).candidate_count();
+        const std::int64_t room = int_of(*e, "capacity");
+        if (room < 0 || static_cast<std::uint64_t>(room) > total) bad("has room for " + std::to_string(room) + " of " + std::to_string(total) + " tiles" + which);
+        s.stored.emplace_back(bool_of(*e, "whole"), static_cast<std::uint32_t>(room));
         slots.push_back(ints(*e, "slots"));
         const std::vector<std::uint32_t> idle = ints(*e, "idle");
         if (idle.size() != slots.back().size()) bad("has lists of tiles" + which + " that do not fit");
@@ -465,8 +468,6 @@ std::vector<std::vector<std::uint32_t>> Simulation::Impl::amr_restore(const void
     s.count.removed = count("removed");
     s.count.dropped = count("dropped");
     s.count.blocked = count("blocked");
-    s.warned = bool_of(a, "warned");
-    s.cost_warned = bool_of(a, "cost_warned");
     const std::array<double, 3> sec = d3_of(a, "seconds");
     s.count.seconds_sensor = sec[0];
     s.count.seconds_plan = sec[1];

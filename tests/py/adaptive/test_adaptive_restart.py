@@ -313,6 +313,77 @@ def test_the_dwell_counters_start_at_zero(lb, device, tmp_path):
     counters = re.findall(r"idle = \[([^\]]*)\]", text)
     assert len(counters) == 2 and all(set(re.findall(r"\d+", c)) == {"0"} for c in counters), counters
 
+def filled(lb, device, root, **amr):
+    sim = with_root(filling.moving(lb, device, **amr), root)
+    sim.run(23)
+    sim.write_checkpoint()
+    return sim
+
+def test_a_restart_in_another_form_warns(lb, device, tmp_path, monkeypatch):
+    """Only levels stored whole are filled. So with `fill` the other form chooses other tiles, and the restart says so; in the same form, and without `fill`, there is nothing to say."""
+    first = filled(lb, device, tmp_path / "ck")
+    assert 0 < len(first.amr_tiles(2)) < first.amr_info()["levels"][1]["candidates"]
+    bare = filled(lb, device, tmp_path / "bare", fill=False)
+    same = lb.Simulation.restart(tmp_path / "ck")
+    assert not [w for w in same.warnings() if "another way" in w]
+    monkeypatch.setenv("TURBOLBM_AMR_TILES", "slots")
+    other, plain = lb.Simulation.restart(tmp_path / "ck"), lb.Simulation.restart(tmp_path / "bare")
+    (text,) = [w for w in other.warnings() if "another way" in w]
+    assert "level 1 was stored whole" in text and "now tile by tile" in text
+    assert not [w for w in plain.warnings() if "another way" in w]
+    for sim in (first, same, other, bare, plain):
+        sim.run(78)
+    filling.assert_same(filling.state(first), filling.state(same), "in the same form")
+    assert filling.sets(other) != filling.sets(first), "test case: the form made no difference"
+    skip = lambda s: {k: v for k, v in s.items() if k != "info"}
+    filling.assert_same(skip(filling.state(bare)) | {"info": 0}, skip(filling.state(plain)) | {"info": 0}, "without fill")
+
+def test_a_restart_with_other_room_warns(lb, device, tmp_path):
+    first = filled(lb, device, tmp_path / "ck")
+    file = tmp_path / "ck" / "ckpt_000000000023" / "checkpoint.toml"
+    text = file.read_text()
+    file.write_text(re.sub(r"capacity = \d+", "capacity = 90", text, count=1))
+    (w,) = [w for w in lb.Simulation.restart(tmp_path / "ck").warnings() if "another way" in w]
+    assert "level 1 was stored whole, room for 90 tiles, now whole, room for " + str(first.amr_info()["levels"][0]["capacity"]) in w
+    file.write_text(re.sub(r"capacity = \d+", "capacity = 4000000", text, count=1))
+    with pytest.raises(ValueError, match="has room for 4000000 of"):
+        lb.Simulation.restart(tmp_path / "ck")
+
+def test_warnings_come_again_after_a_restart(lb, device, tmp_path):
+    """No tile for a wanted block, and the narrow buffer. The step and the count are those of the restart."""
+    sim = filled(lb, device, tmp_path / "ck", max_tiles=5, fill=False, buffer=2)
+    dropped = sim.amr_info()["dropped"]
+    assert dropped > 0 and any("there was no tile" in w for w in sim.warnings())
+    again = lb.Simulation.restart(tmp_path / "ck")
+    (w,) = [w for w in again.warnings() if "there was no tile" in w]
+    assert f"up to the restart at step 23 there was no tile for {dropped} wanted block(s)" in w
+    assert len([w for w in again.warnings() if "buffer = 2 is below 3 cells" in w]) == 1
+    again.run(40)
+    assert again.amr_info()["dropped"] > dropped and len([w for w in again.warnings() if "there was no tile" in w]) == 1
+
+@pytest.mark.parametrize("what", ["les_cs", "wale", "f16s"])
+def test_restart_of_models(lb, device, tmp_path, what):
+    """A parameter set before the checkpoint, the lagged eddy viscosity of WALE, and 16-bit populations."""
+    def make():
+        sim = lb.Simulation(shape=(32, 32), lattice="D2Q9", collision=lb.TRT(viscosity=0.002) if what == "f16s" else lb.Regularised(viscosity=0.002, sigma=1.0), storage="f16s" if what == "f16s" else "f32", devices=device)
+        if what != "f16s":
+            sim.add(lb.Subgrid("wale", 0.5) if what == "wale" else lb.Subgrid("smagorinsky", 0.1))
+        sim.init("u", "0.05*tanh((0.25 - abs((y + 0.5)/32 - 0.5))*30), 0.002*sin(6.2831853*(x + 0.5)/32)")
+        sim.amr(levels=2, block=8, buffer=3, u_ref=0.05, refine=0.1, every=10, fill=False)
+        return sim
+    whole, first = make(), with_root(make(), tmp_path / "ck")
+    for sim in (whole, first):
+        sim.run(12)
+        if what == "les_cs":
+            sim.set_parameter("les_cs", 0.2)
+        sim.run(11)
+    first.write_checkpoint()
+    second = lb.Simulation.restart(tmp_path / "ck")
+    for sim in (whole, second):
+        sim.run(40)
+    assert len(second.amr_tiles(2)) > 0
+    filling.assert_same(filling.state(whole), filling.state(second), what)
+
 def test_checkpoint_format_and_refusals(lb, device, tmp_path):
     sim = with_root(front.make(lb, device, region=((0, 0), (28, 24))), tmp_path / "ck")
     sim.run(3)

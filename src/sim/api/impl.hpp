@@ -248,6 +248,7 @@ struct Simulation::Impl {
         std::uint64_t last_step = 0;                                          // of the last regrid
         AmrInfo count;                                                        // the counters and times only
         bool warned = false, cost_warned = false;
+        std::vector<std::pair<bool, std::uint32_t>> stored;                   // after a restart: whether the checkpoint had the level stored whole, and its room for tiles
         std::optional<std::uint64_t> device_bytes;                            // for tests: in place of the memory of the device
         bool slots_only = false;                                              // for tests: no level is stored whole
     };
@@ -312,6 +313,7 @@ struct Simulation::Impl {
     double amr_cost(const turbolbm::sim::refine::MultiLevelEngine&) const;
     void amr_warn_cost(const turbolbm::sim::refine::MultiLevelEngine&, const turbolbm::backend::Device&, std::uint64_t step, bool chosen);
     void amr_warn_buffer();
+    void amr_warn_restart(std::uint64_t step);
     std::uint64_t amr_interval() const;
     bool amr_alone(const turbolbm::sim::refine::MultiLevelEngine&) const;
     void amr_fill(std::vector<turbolbm::sim::refine::LevelPlan>& plan, const turbolbm::sim::refine::MultiLevelEngine&);

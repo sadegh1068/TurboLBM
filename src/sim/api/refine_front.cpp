@@ -905,6 +905,7 @@ void Simulation::Impl::restart_refined(const turbolbm::sim::ckpt::Loaded& loaded
     }
     if (amr_state) {
         amr_capacity(*dev, mreg, root_cfg);
+        amr_warn_restart(loaded.meta.step);
         amr_state->possible = rf::possible_tiles(amr_state->plan, amr_state->opt.levels);
         for (std::size_t i = 0; i < amr_slots.size(); ++i)
             if (amr_slots[i].size() > amr_state->plan.capacity[i])
