@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <optional>
 #include <sstream>
 
 #include "base/error.hpp"
@@ -302,6 +303,14 @@ CouplerSpec MultiLevelEngine::coupler_spec(const PatchNode& par, const PatchNode
     cs.hi = node.geom.hi_padded;
     cs.pad_lo = node.geom.pad_lo;
     cs.pad_hi = node.geom.pad_hi;
+    if (node.tiles) {
+        cs.tiles = node.tiles->grid.spec().block;
+        cs.whole = node.tiles->whole();
+        cs.parent_tiles = par.tiles && !par.tiles->whole();
+        cs.brick_f = node.tiles->grid.brick();
+        if (par.tiles) cs.brick_c = par.tiles->grid.brick();
+        cs.pad_lo = cs.pad_hi = {TileGrid::kGhost, TileGrid::kGhost, lat->dim == 3 ? TileGrid::kGhost : 0u};
+    }
     for (int a = 0; a < 3; ++a) {
         const auto sa = static_cast<std::size_t>(a);
         cs.periodic_c[sa] = par.geom.periodic[sa] && par.geom.pad_lo[sa] == 0 && par.geom.pad_hi[sa] == 0;
@@ -391,6 +400,7 @@ MultiLevelEngine::MultiLevelEngine(
     const model::ModuleRegistry& modules,
     std::vector<PatchSetup> setups) {
     if (setups.empty()) bad_arg("MultiLevelEngine requires at least one root patch");
+    if (std::any_of(setups.begin(), setups.end(), [](const PatchSetup& p) { return p.tiles.has_value(); })) prepare_tiles(dev, modules, setups);
     patches_.resize(setups.size());
 
     for (std::size_t i = 0; i < setups.size(); ++i) {
@@ -414,10 +424,15 @@ MultiLevelEngine::MultiLevelEngine(
             const std::size_t pidx = node.geom.parent;
             if (pidx >= i) bad_cfg("patch parent must precede child in setup list");
             patches_[pidx].children.push_back(i);
+            if (ps.tiles) init_tiles(dev, node, *ps.tiles, ps.driver_opt.work_group);
 
             CouplerSpec cs = coupler_spec(patches_[pidx], node);
             node.has_g = cs.lat_g != nullptr;
             node.coupler = std::make_unique<RefinementCoupler>(dev, std::move(cs));
+            if (node.tiles) {   // no tile is in use until assign_tiles()
+                node.coupler->set_links(patches_[pidx].drv->tile_links(), node.drv->tile_links());
+                install_tiles(node, install_for(node, node.tiles->grid, nullptr));
+            }
         }
     }
 
@@ -438,6 +453,8 @@ const PatchGeometry& MultiLevelEngine::geometry(std::size_t patch) const {
 
 Driver& MultiLevelEngine::driver(std::size_t patch) {
     if (patch >= patches_.size()) bad_arg("patch index out of range");
+    check_state();
+    settle(patch);
     return *patches_[patch].drv;
 }
 
@@ -448,12 +465,16 @@ const BuiltModel& MultiLevelEngine::built_model(std::size_t patch) const {
 
 void MultiLevelEngine::upload_initial(std::size_t patch, std::string_view field, std::span<const std::byte> data) {
     if (patch >= patches_.size()) bad_arg("patch index out of range");
+    if (patches_[patch].tiles) bad_arg("a level of tiles takes its fields from upload_tiles()");
+    make_valid();
+    std::optional<Inside> inside;
+    if (old_cells_) inside.emplace(*this);   // a new state may be written
     patches_[patch].drv->write_field(field, data);
+    if (field == "celltype") walls_changed_ = true;   // kept_of() reads them
 }
 
 /* Starts every grid, the unrefined one last: its warning about TRT next to patches needs the velocities of the patches. */
-template <class Start>
-void MultiLevelEngine::patches_first(const Start& start) {
+void MultiLevelEngine::patches_first(const std::function<void(PatchNode&, std::size_t)>& start) {
     double u = 0.0;
     for (std::size_t i = patches_.size(); i-- > 0;) {
         PatchNode& p = patches_[i];
@@ -465,6 +486,7 @@ void MultiLevelEngine::patches_first(const Start& start) {
 }
 
 void MultiLevelEngine::setup() {
+    if (tile_levels() != 0) return setup_tiles();
     patches_first([](PatchNode& p, std::size_t) { p.drv->setup(); });
     for (PatchNode& p : patches_) mark_edges(p);
     finish();
@@ -472,6 +494,7 @@ void MultiLevelEngine::setup() {
 }
 
 std::vector<RawState> MultiLevelEngine::raw_states() {
+    if (tile_levels() != 0) bad_cfg("checkpoints of a run with adaptive levels are not supported yet");
     finish();
     std::vector<RawState> v;
     for (PatchNode& p : patches_) v.push_back(p.drv->raw_state());
@@ -479,6 +502,7 @@ std::vector<RawState> MultiLevelEngine::raw_states() {
 }
 
 void MultiLevelEngine::restore(std::span<const RawState> states) {
+    if (tile_levels() != 0) bad_cfg("a run with adaptive levels cannot be restored from a checkpoint yet");
     if (states.size() != patches_.size()) bad_arg("IO-31: " + std::to_string(states.size()) + " patch states for " + std::to_string(patches_.size()) + " patches");
     patches_first([&](PatchNode& p, std::size_t i) { p.drv->restore(states[i]); });
     for (PatchNode& p : patches_) mark_edges(p);
@@ -569,7 +593,8 @@ void MultiLevelEngine::advance_one(std::size_t idx) {
     par.drv->invalidate_derived();
 }
 
-void MultiLevelEngine::run(std::uint64_t coarse_steps) {
+void MultiLevelEngine::run(std::uint64_t coarse_steps, std::uint64_t more, std::uint64_t until_read) {
+    if (tile_levels() != 0) return run_tiles(coarse_steps, more, until_read);
     try {
         for (std::uint64_t s = 0; s < coarse_steps; ++s) advance_one(0);
         finish();
@@ -587,7 +612,11 @@ void MultiLevelEngine::finish() {
 }
 
 void MultiLevelEngine::require_healthy() {
-    for (PatchNode& p : patches_) p.drv->require_healthy();
+    check_state();
+    for (std::size_t i = 0; i < patches_.size(); ++i) {
+        settle(i);
+        if (!idle(patches_[i])) patches_[i].drv->require_healthy();
+    }
 }
 
 std::uint64_t MultiLevelEngine::step() const {
@@ -615,7 +644,9 @@ bool MultiLevelEngine::started() const { return started_; }
 
 HostArray MultiLevelEngine::read_field(std::size_t patch, std::string_view field, bool include_ghost) {
     if (patch >= patches_.size()) bad_arg("patch index out of range");
+    check_state();
     finish();
+    settle(patch);
     PatchNode& node = patches_[patch];
     HostArray full = node.access->host(field);
     if (include_ghost) return full;
@@ -657,8 +688,13 @@ HostArray MultiLevelEngine::read_field(std::size_t patch, std::string_view field
 
 void MultiLevelEngine::set_parameter(std::string_view name, std::vector<double> value) {
     finish();
+    make_valid();   // with the parameters of the steps that are done
+    const auto acts = [](const std::vector<double>& v) { return std::any_of(v.begin(), v.end(), [](double x) { return x != 0.0; }); };
     if (name == "mrt_q" || name == "stg_meta" || name == "stg_bc_meta") {
         bad_cfg("runtime set_parameter('" + std::string(name) + "') is not supported with mesh refinement");
+    }
+    if (tile_levels() != 0 && (name == "beta" || name == "gravity")) {
+        if (acts(value) && (name == "beta" ? gravity_acts_ : beta_acts_)) bad_cfg("buoyancy (beta != 0 and a non-zero gravity) cannot be used with levels of tiles; a passive scalar can");
     }
     if (name == "omega" || name == "tau_T") {
         const bool omega = name == "omega";
@@ -722,6 +758,8 @@ void MultiLevelEngine::set_parameter(std::string_view name, std::vector<double> 
     if (name == "les_cs" && value.size() == 1) {
         for (std::size_t i = 1; i < patches_.size(); ++i) patches_[i].coupler->set_les_cs(value[0]);
     }
+    if (name == "beta") beta_acts_ = acts(value);   // only a value that every grid took
+    if (name == "gravity") gravity_acts_ = acts(value);
 }
 
 std::vector<Warning> MultiLevelEngine::warnings() const {
@@ -748,6 +786,7 @@ std::string MultiLevelEngine::describe() const {
           << ", dx " << g.dx << ", tau " << p.tau;
         if (p.tau_T > 0.0) o << ", tau_T " << p.tau_T;
         if (p.tau2 > 0.0) o << ", omega_2 " << 1.0 / p.tau2;
+        if (p.tiles) o << ", tiles " << p.tiles->grid.active() << " of " << p.tiles->grid.candidate_count() << " in " << p.tiles->grid.spec().capacity << " slots, block " << p.tiles->grid.spec().block;
         if (p.coupler) {
             o << ", ghosts " << p.coupler->ghost_cell_count() << ", snap " << p.coupler->snap_cell_count();
         }
