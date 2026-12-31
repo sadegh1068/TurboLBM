@@ -72,25 +72,32 @@ bool has_word(const std::string& text, std::string_view word) {
     return false;
 }
 
-// The modules whose kernels and host code follow the storage form of the block. Every other one is refused, because it could take the cells of the plain order without a sign.
+// The modules whose kernels and host code follow the storage form of the block: those for linked tiles, and with them those for bricks. Every other one is refused, because it could take the cells of the plain order without a sign.
+constexpr std::string_view kBoth[] = {"lattice.", "collision.", "streaming.", "subgrid.", "force.uniform", "force.static", "boundary.wall", "boundary.moving_wall", "boundary.equilibrium", "observe.health", "output.fields", "thermal.d2q5", "thermal.d3q7"};
+constexpr std::string_view kBricks[] = {"boundary.interpolated", "boundary.open", "boundary.pressure", "observe.", "thermal."};
+
+bool follows_storage(const std::string& module, bool tiles) {
+    const auto in = [&](const auto& list) { return std::any_of(std::begin(list), std::end(list), [&](std::string_view k) { return k.back() == '.' ? module.starts_with(k) : module == k; }); };
+    return in(kBoth) || (!tiles && in(kBricks));
+}
+
 void check_storage_form(const ModuleRegistry& reg, const ModelConfig& cfg) {
     const bool bricks = has_bricks(cfg.block.brick), tiles = cfg.block.tile != 0;
     if (!bricks && !tiles) return;
-    static constexpr std::string_view kBoth[] = {"lattice.", "collision.", "streaming.", "subgrid.", "force.uniform", "force.static", "boundary.wall", "boundary.moving_wall", "boundary.equilibrium", "observe.health", "output.fields"};
-    static constexpr std::string_view kBricks[] = {"boundary.interpolated", "boundary.open", "boundary.pressure", "observe.", "thermal."};
-    const auto names = [](std::string_view known, std::string_view m) { return known.back() == '.' ? m.starts_with(known) : m == known; };
+    if (const auto no = refused_by_storage(reg, cfg, tiles)) throw Error(ErrorKind::Internal, "the module '" + no->module + "' on a block of " + (tiles ? "tiles" : "bricks") + ": " + no->why);
+}
+
+}
+
+std::optional<StorageRefusal> refused_by_storage(const ModuleRegistry& reg, const ModelConfig& cfg, bool tiles) {
     for (const Module* m : resolve(reg, cfg).modules) {
-        const auto takes = [&](const auto& list) { return std::any_of(std::begin(list), std::end(list), [&](std::string_view k) { return names(k, m->name); }); };
-        if (!takes(kBoth) && (tiles || !takes(kBricks)))
-            throw Error(ErrorKind::Internal, "the module '" + m->name + "' on a block of " + (tiles ? "tiles" : "bricks") + ": it knows the plain order of the cells only");
+        if (!follows_storage(m->name, tiles)) return StorageRefusal{m->name, "it knows the plain order of the cells only"};
         if (!tiles) continue;
         for (const auto& [file, text] : m->fragment_text)
             for (const char* word : {"nb_at", "xyz"})
-                if (has_word(strip_comments_and_strings(text), word))
-                    throw Error(ErrorKind::Internal, "the module '" + m->name + "' on a block of tiles: '" + word + "' in " + file + " means a place in the stack of tiles");
+                if (has_word(strip_comments_and_strings(text), word)) return StorageRefusal{m->name, std::string("'") + word + "' in " + file + " means a place in the stack of tiles"};
     }
-}
-
+    return std::nullopt;
 }
 
 ProgramSource assemble(const ModuleRegistry& reg, const ModelConfig& cfg) {
