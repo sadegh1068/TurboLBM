@@ -23,11 +23,6 @@ def implicit(lb, sim, out):
 def turbulence(lb, sim, out):
     sim.add(lb.SyntheticTurbulence(lo=(1, 1, 1), hi=(4, 14, 14), intensity=0.05, length_scale=3.0, convection=(0.03, 0, 0), n_modes=8))
 
-def inlet_turbulence(lb, sim, out):
-    sim.boundary("x-", lb.EquilibriumBoundary(1.0, (0.03, 0.0, 0.0)))
-    sim.boundary("x+", lb.PressureOutlet(density=1.0))
-    sim.add(lb.SyntheticTurbulence(lo=(0, 0, 0), hi=(1, 16, 16), intensity=0.05, length_scale=3.0, convection=(0.03, 0, 0), mode="velocity", n_modes=8))
-
 def sponge(lb, sim, out):
     sim.boundary("x-", lb.VelocityInlet((0.03, 0.0, 0.0)))
     sim.boundary("x+", lb.PressureOutlet(density=1.0))
@@ -56,8 +51,7 @@ def nothing(lb, sim, out):
 FEATURES = {
     "add_refinement": (add_refinement, lambda lb: {}, "add_refinement"),
     "implicit walls": (implicit, lambda lb: {"wall_mode": "implicit"}, "wall_mode"),
-    "synthetic turbulence": (turbulence, lambda lb: {}, "synthetic turbulence"),
-    "synthetic turbulence at an inlet": (inlet_turbulence, lambda lb: {}, "synthetic turbulence"),
+    "synthetic turbulence": (turbulence, lambda lb: {}, "synthetic turbulence as a volume force"),
     "sponge": (sponge, lambda lb: {}, "sponge"),
     "wall function": (wall_function, lambda lb: {"shape": (32, 32, 32), "collision": lb.Regularised(viscosity=0.001, sigma=0.9)}, "wall function"),
     "stochastic rounding": (nothing, lambda lb: {"storage": "f16s_sr"}, "_sr"),
