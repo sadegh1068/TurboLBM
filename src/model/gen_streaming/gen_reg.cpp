@@ -48,12 +48,13 @@ public:
         KernelInfo info = emit_gen_pass_head(e, plan, "collision.hrr", pass, std::move(args));
         index->emit_cell(e);
         emit_velocity_gradient(e, GradientEmission{*index, dim, pad, sfx, gen_pass_open_bounded(plan), "turbolbm_reg_ddx", has_bricks(blk.brick)});
+        /* In two dimensions the components zz, xz and yz stay at zero, and the collision does not read them. */
         e.line("fld_reg_s_st(fld_reg_s, (ulong)n, g[0]);");
         e.line("fld_reg_s_st(fld_reg_s, 1ul * (ulong)N_PAD + (ulong)n, g[4]);");
-        e.line("fld_reg_s_st(fld_reg_s, 2ul * (ulong)N_PAD + (ulong)n, g[8]);");
+        if (dim == 3) e.line("fld_reg_s_st(fld_reg_s, 2ul * (ulong)N_PAD + (ulong)n, g[8]);");
         e.line("fld_reg_s_st(fld_reg_s, 3ul * (ulong)N_PAD + (ulong)n, 0.5f * (g[1] + g[3]));");
-        e.line("fld_reg_s_st(fld_reg_s, 4ul * (ulong)N_PAD + (ulong)n, 0.5f * (g[2] + g[6]));");
-        e.line("fld_reg_s_st(fld_reg_s, 5ul * (ulong)N_PAD + (ulong)n, 0.5f * (g[5] + g[7]));");
+        if (dim == 3) e.line("fld_reg_s_st(fld_reg_s, 4ul * (ulong)N_PAD + (ulong)n, 0.5f * (g[2] + g[6]));");
+        if (dim == 3) e.line("fld_reg_s_st(fld_reg_s, 5ul * (ulong)N_PAD + (ulong)n, 0.5f * (g[5] + g[7]));");
         e.indent(-1);
         e.line("}");
         e.line("");
