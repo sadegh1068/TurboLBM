@@ -39,7 +39,7 @@ struct Manifest {
     std::uint64_t last_step = 0;
     std::string message;
     std::string modules_dir;
-    std::string model_table, grid_table, blocks_table;
+    std::string model_table, grid_table, blocks_table, amr_table;   // amr_table: the settings of the adaptive refinement, empty without it
     std::vector<DeviceRecord> devices;
     bool deterministic = true, correctly_rounded_divide_sqrt = true;
     std::string build_options, storage_selftest;

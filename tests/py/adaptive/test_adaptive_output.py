@@ -399,3 +399,24 @@ def test_outputs_of_long_runs(lb, device, tmp_path):
         for bx, by in zip(x["boxes"], y["boxes"]):
             for name in bx[2]:
                 same(bx[2][name], by[2][name], name)
+
+def test_run_record(lb, device, tmp_path):
+    """run_manifest.toml holds the settings of sim.amr."""
+    import tomllib
+    for amr in (True, False):
+        out = tmp_path / str(amr)
+        sim = lb.Simulation(shape=(64, 32), lattice="D2Q9", collision=lb.TRT(viscosity=1 / 64), storage="f32", devices=device)
+        sim.init("u", "0.04 + 0.01*sin(2*pi*y/32), 0.01*sin(2*pi*x/64)")
+        if amr:
+            sim.amr(levels=2, block=8, buffer=3, u_ref=0.04, refine=0.07, region=((32, 0), (64, 32)), max_tiles=[5, 6])
+        sim.output.add(lb.Fields(str(out), every=4, fields=["u"]))
+        sim.run(4)
+        files = list(out.rglob("run_manifest.toml"))
+        assert len(files) == 1
+        record = tomllib.loads(files[0].read_text(encoding="utf8"))
+        if not amr:
+            assert "amr" not in record
+            continue
+        amr = record["amr"]
+        assert (amr["levels"], amr["block"], amr["buffer"], amr["sensor"], amr["refine"], amr["u_ref"], amr["max_tiles"]) == (2, 8, 3, "vorticity", 0.07, 0.04, [5, 6])
+        assert amr["region"] == [[32, 0, 0], [64, 32, 1]] and amr["coarsen"] < amr["refine"] and amr["every"] > 0

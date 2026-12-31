@@ -2,6 +2,9 @@
 #include <cmath>
 #include <cstring>
 #include <exception>
+#include <iomanip>
+#include <locale>
+#include <sstream>
 #include <utility>
 
 #include "base/error.hpp"
@@ -65,6 +68,20 @@ void Simulation::Impl::write_manifests(const std::string& status_now, const std:
     m.model_table = ck::to_toml(cfg);
     const auto triple = [](const auto& v) { return "[" + std::to_string(v[0]) + ", " + std::to_string(v[1]) + ", " + std::to_string(v[2]) + "]"; };
     m.grid_table = "shape = " + triple(opt.shape) + "\n";
+    if (amr_state) {
+        const Amr& o = amr_state->opt;
+        const auto number = [](double v) {
+            std::ostringstream s;
+            s.imbue(std::locale::classic());
+            s << std::showpoint << std::setprecision(17) << v;
+            return s.str();
+        };
+        std::string tiles;
+        for (const std::uint32_t n : amr_state->plan.capacity) tiles += (tiles.empty() ? "" : ", ") + std::to_string(n);
+        m.amr_table = "levels = " + std::to_string(o.levels) + "\nblock = " + std::to_string(o.block) + "\nsensor = \"" + o.sensor + "\"\nu_ref = " + number(o.u_ref) + "\nrefine = " + number(o.refine) + "\ncoarsen = " + number(*o.coarsen) +
+                      "\nevery = " + std::to_string(*o.every) + "\nbuffer = " + std::to_string(o.buffer) + "\ndwell = " + std::to_string(o.dwell) + "\nmax_tiles = [" + tiles + "]\nfill = " + (o.fill ? "true" : "false") + "\n";
+        if (o.region) m.amr_table += "region = [" + triple((*o.region)[0]) + ", " + triple((*o.region)[1]) + "]\n";
+    }
     std::vector<ck::BlockPlace> places;
     if (ml_engine) places.push_back({0, cfg.block.owned, {0, 0, 0}, cfg.block.split, cfg.block.halo});
     else places = engine->partition();
