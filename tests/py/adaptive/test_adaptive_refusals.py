@@ -9,7 +9,9 @@ def storage(request, monkeypatch):
     monkeypatch.setenv("TURBOLBM_AMR_TILES", request.param)
 
 def box(lb, device, shape=(16, 16, 16), collision=None, **kw):
-    return lb.Simulation(shape=shape, lattice="D3Q19", collision=collision or lb.SRT(viscosity=0.05), devices=device, **kw)
+    if not any(isinstance(m, lb.PhaseField) for m in kw.get("modules", ())):   # it brings its own
+        kw["collision"] = collision or lb.SRT(viscosity=0.05)
+    return lb.Simulation(shape=shape, lattice="D3Q19", devices=device, **kw)
 
 def add_refinement(lb, sim, out):
     sim.add_refinement((4, 4, 4), (12, 12, 12))
