@@ -1,4 +1,4 @@
-#include "sim/refine/coupler.hpp"
+#include "sim/refine/coupler_text.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -7,12 +7,12 @@
 #include <string>
 #include <vector>
 
+#include "backend/probe.hpp"
 #include "model/gen_storage/gen_storage.hpp"
 #include "model/gen_streaming/slot_tables.hpp"
+#include "sim/refine/tile_lists.hpp"
 
 namespace turbolbm::sim::refine {
-
-namespace {
 
 std::string fmt_f(double v) {
     std::ostringstream os;
@@ -20,7 +20,7 @@ std::string fmt_f(double v) {
     return os.str();
 }
 
-void splice_line(std::string& s, const std::string& marker, const std::string& text) {
+static void splice_line(std::string& s, const std::string& marker, const std::string& text) {
     for (std::size_t at = s.find(marker); at != std::string::npos; at = s.find(marker, at)) {
         const std::size_t nl = s.rfind('\n', at);
         const std::size_t b = (nl == std::string::npos) ? 0 : nl + 1;
@@ -37,6 +37,33 @@ void splice_inline(std::string& s, const std::string& marker, const std::string&
     }
 }
 
+/* The sizes of the tiles, their blocks and work groups. A restriction takes the first covered parent cell of a tile from a list. */
+static std::string tile_defines(const CouplerSpec& sp) {
+    const int dim = sp.lat->dim;
+    const bool d3 = dim == 3;
+    const std::uint32_t B = sp.tiles;
+    const RestrictionBlock block = RestrictionBlock::of(dim);
+    std::ostringstream o;
+    o << "#define TILE_B " << B << "u\n"
+      << "#define TILE_BZ " << (d3 ? B : 1u) << "u\n"
+      << "#define TILE_T " << 2 * B + 2 * TileGrid::kGhost << "u\n"
+      << "#define CHILDREN " << (d3 ? 8 : 4) << "u\n"
+      << "#define FILL_PARENTS " << (d3 ? 8 : 16) << "u\n"
+      << "#define GROUP_PARENTS " << StencilGroup::of(dim).parents << "u\n"
+      << "#define GROUP_CELLS " << StencilGroup::of(dim).cells << "u\n"
+      << "#define GROUP_CELL(s) (corner + (uint)(s) % 3u + row * (((uint)(s) / 3u) % 3u) + layer * ((uint)(s) / 9u))\n"
+      << "#define BLOCK_CELLS " << block.cells << "u\n"
+      << "#define BLOCK_LONG " << block.side << "u\n"
+      << "#define BOX_CELLS " << block.box << "u\n"
+      << "#define BLOCK_WORKERS " << RestrictionBlock::kWorkers << "\n"
+      << "#define TILE_BLOCKS " << block.per_tile(B) << "u\n"
+      << "#define TILE_F " << B + 2 << "u\n"
+      << "#define TILE_PARENTS " << B * B * (d3 ? B : 1u) << "u\n"
+      << "#define TILE_BOX " << (B + 2) * (B + 2) * (d3 ? B + 2 : 1u) << "u\n"
+      << "#define LO_X tile_origin[tile].x\n"
+      << "#define LO_Y tile_origin[tile].y\n"
+      << "#define LO_Z tile_origin[tile].z\n";
+    return o.str();
 }
 
 std::string generate_coupler_source(const CouplerSpec& sp, std::size_t snap_count) {
@@ -51,8 +78,7 @@ std::string generate_coupler_source(const CouplerSpec& sp, std::size_t snap_coun
     const std::uint64_t ns = std::max<std::uint64_t>(1, snap_count);
 
     std::ostringstream o;
-    o << "#define GLOBAL __global\n"
-      << "#define KERNEL __kernel\n"
+    o << (sp.tiles != 0 ? backend::portability_prologue() : "#define GLOBAL __global\n#define KERNEL __kernel\n")   /* a tile level: contraction off, as in the programs of the grids */
       << "#define REF_Q " << Q << "\n"
       << "#define REF_DIM " << D << "\n"
       << "#define STENCIL_N " << stencil_n << "\n"
@@ -67,17 +93,20 @@ std::string generate_coupler_source(const CouplerSpec& sp, std::size_t snap_coun
       << "#define NX_F " << sp.shape_f[0] << "u\n"
       << "#define NY_F " << sp.shape_f[1] << "u\n"
       << "#define NZ_F " << sp.shape_f[2] << "u\n"
-      << "#define N_F " << nf << "ul\n"
-      << "#define LO_X " << sp.lo[0] << "\n"
-      << "#define LO_Y " << sp.lo[1] << "\n"
-      << "#define LO_Z " << sp.lo[2] << "\n"
-      << "#define HI_X " << sp.hi[0] << "\n"
-      << "#define HI_Y " << sp.hi[1] << "\n"
-      << "#define HI_Z " << sp.hi[2] << "\n"
-      << "#define PAD_LO_X " << sp.pad_lo[0] << "\n"
+      << "#define N_F " << nf << "ul\n";
+    if (sp.tiles != 0)
+        o << tile_defines(sp);
+    else
+        o << "#define LO_X " << sp.lo[0] << "\n"
+          << "#define LO_Y " << sp.lo[1] << "\n"
+          << "#define LO_Z " << sp.lo[2] << "\n"
+          << "#define HI_X " << sp.hi[0] << "\n"
+          << "#define HI_Y " << sp.hi[1] << "\n"
+          << "#define HI_Z " << sp.hi[2] << "\n";
+    o << "#define PAD_LO_X " << sp.pad_lo[0] << "\n"
       << "#define PAD_LO_Y " << sp.pad_lo[1] << "\n"
       << "#define PAD_LO_Z " << sp.pad_lo[2] << "\n"
-      << "#define N_SNAP " << ns << "ul\n"
+      << "#define N_SNAP " << (sp.tiles != 0 ? std::string("n_snap") : std::to_string(ns) + "ul") << "\n"
       << "#define PER_X " << (sp.periodic_c[0] ? 1 : 0) << "\n"
       << "#define PER_Y " << (sp.periodic_c[1] ? 1 : 0) << "\n"
       << "#define PER_Z " << (sp.periodic_c[2] ? 1 : 0) << "\n"
@@ -797,15 +826,15 @@ KERNEL void refine_f2c(
 
     /* The outermost ghost cells have no neighbour on one side, so no pass of their grid can take a velocity gradient there. The hybrid collision (HRR) uses the strain of the populations alone in them (mark in reg_s);
        their eddy viscosity (WALE) is one half of that of the parent grid: the same velocity gradient on cells half as wide, in units of the patch. */
-    const bool nut = sp.les_mode == LesMode::wale;
+    const bool nut = sp.tiles == 0 && sp.les_mode == LesMode::wale, mark = sp.tiles == 0 && sp.strain;   /* a tile level has kernels of its own for both */
     std::string outermost;
     const char *cell[3] = {"xf", "yf", "zf"}, *extent[3] = {"NX_F", "NY_F", "NZ_F"};
     for (std::size_t a = 0; a < static_cast<std::size_t>(D); ++a) {
         if (sp.pad_lo[a] > 0) outermost += std::string(outermost.empty() ? "" : " || ") + cell[a] + " == 0u";
         if (sp.pad_hi[a] > 0) outermost += std::string(outermost.empty() ? "" : " || ") + cell[a] + " == " + extent[a] + " - 1u";
     }
-    splice_inline(src, "@EDGE_ARGS@", std::string(nut ? ",\n    GLOBAL float* restrict nut_f" : "") + (sp.strain ? ",\n    GLOBAL float* restrict reg_f" : ""));
-    splice_line(src, "@EDGE_BEGIN@", !nut && !sp.strain ? "" : "    const bool outermost = " + (outermost.empty() ? std::string("false") : outermost) + ";\n" + (nut ? "    if (outermost) nut_f[nf] = 0.0f;\n" : "") + (sp.strain ? "    if (outermost) reg_f[nf] = 1.0e30f;\n" : ""));
+    splice_inline(src, "@EDGE_ARGS@", std::string(nut ? ",\n    GLOBAL float* restrict nut_f" : "") + (mark ? ",\n    GLOBAL float* restrict reg_f" : ""));
+    splice_line(src, "@EDGE_BEGIN@", !nut && !mark ? "" : "    const bool outermost = " + (outermost.empty() ? std::string("false") : outermost) + ";\n" + (nut ? "    if (outermost) nut_f[nf] = 0.0f;\n" : "") + (mark ? "    if (outermost) reg_f[nf] = 1.0e30f;\n" : ""));
     splice_line(src, "@EDGE_NUT@", nut ? "    if (outermost) nut_f[nf] = 0.5f * fmax(0.0f, nut_interp);\n" : "");
     if (sp.strain)
         src += R"(
@@ -913,6 +942,7 @@ static inline float geq_sh_k(const int k, const float T, const float ux, const f
                          "            g_c_st(g_c, slot_addr_g(cx, cy, cz, NX_C, NY_C, NZ_C, N_C, k, parity_g_c), g_out);\n"
                          "        }\n"
                          "    }\n").c_str());
+    if (sp.tiles != 0) tile_coupler_text(src, sp);
     o << src;
     return o.str();
 }
