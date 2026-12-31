@@ -1,6 +1,6 @@
 # Validation suite
 
-Sixteen flows with published reference data and a test of grid refinement. The results and figures are in [docs/VALIDATION.md](../../docs/VALIDATION.md).
+Sixteen flows with published reference data and two tests of grid refinement. The results and figures are in [docs/VALIDATION.md](../../docs/VALIDATION.md).
 
 To check that the solver still gives the same physics, run one case with `validate.py`:
 
@@ -21,6 +21,7 @@ The single scripts:
 ```powershell
 py -3.13 cavity2d.py                                    # one case; CSV files go to results/
 py -3.13 cavity2d.py --quick --device cpu               # smoke test, seconds
+py -3.13 shear_layer_adaptive.py                        # adaptive refinement: runs, table and figure (not part of validate.py)
 py -3.13 compare.py                                     # all results against reference/, writes results/summary.csv
 py -3.13 cavity2d.py --frames frames                    # also save field snapshots
 py -3.13 figures.py --frames frames                     # figures of the validation page

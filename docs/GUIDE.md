@@ -11,6 +11,7 @@ The example is a cylinder of 1 cm in water that flows at 1 cm/s. The Reynolds nu
 - [5. Stop and restart](#5-stop-and-restart)
 - [6. If the run fails](#6-if-the-run-fails)
 - [7. Wall function for turbulent flow](#7-wall-function-for-turbulent-flow)
+- [8. Adaptive refinement](#8-adaptive-refinement)
 
 ## 1. Choose cells, speed and viscosity
 
@@ -270,3 +271,46 @@ What to expect:
 - Along flat, tilted and round walls without separation, the friction came out 4 to 7 % too low.
 - Where the flow separates from the wall, it was no better than a plain wall.
 - A flow that starts abruptly from rest can fail with it. Start such a flow without it: call `sim.set_parameter("wm_max", 0.0)` and `sim.set_parameter("wm_mix", 0.0)` before the run, and set them to 1.0 and 1.3 once the flow has developed.
+
+## 8. Adaptive refinement
+
+With `sim.amr`, the grid refines itself where the flow needs it. The domain is divided into blocks. Where a sensor finds a thin layer or a vortex, fine tiles cover the blocks, and they go away again when it has passed:
+
+```python
+import turbolbm as lb
+
+N, u = 256, 0.04
+sim = lb.Simulation(shape=(N, N), lattice="D2Q9", collision=lb.Regularised(viscosity=u * N / 10_000))
+sim.init("u", f"{u}*tanh(20*sin(2*pi*(y + 0.5)/{N})), {0.05 * u}*sin(2*pi*(x + 0.5)/{N})")
+sim.amr(levels=2, block=8, u_ref=u, refine=0.03)
+sim.run(3000)
+
+for level in sim.amr_info()["levels"]:
+    print(level["level"], level["tiles"], "of", level["candidates"], "blocks refined")
+velocity = sim.amr_composite("u")            # the whole domain on the finest cells, shape (1024, 1024, 1, 2)
+```
+
+[`shear_layer_adaptive.py`](../examples/shear_layer_adaptive.py) draws such a flow with its tiles.
+
+**The settings that matter:**
+
+- `levels`: each level halves the cells. The viscosity, the speed and the shape are those of the unrefined grid, as with fixed patches.
+- `u_ref` and `refine`: a block is refined where the vorticity, times the cell size and divided by `u_ref`, is above `refine`. So `refine=0.05` asks for about 20 cells across a shear layer. For a turbulent jet or wake, start with 0.2 to 0.4, or most of the domain is refined.
+- `buffer`: so many cells around a feature are refined as well. Keep 3 or more.
+- `region`: only blocks inside this box are refined.
+
+**Check the result.** Look at `sim.warnings()`, and draw the tiles over the vorticity as the example does. If parts of a thin layer stay coarse, the error jumps. In the flow of the example on a coarse grid of 128 cells, it rose from 0.4 to 2.1 % of the speed when `refine` went from 0.2 to 0.3. With a `max_tiles` far too low it was above 20 %, worse than the 8 % without any refinement. So lower `refine`, and act on a warning that there was no tile for some blocks. `sim.amr_info()["cost"]` compares the time of a step with that of a uniform fine grid. Above 1, the uniform grid is faster.
+
+**Read the results.** `sim.amr_field("u", level)` gives the tiles of one level, `sim.amr_composite("u")` the whole domain as one array, and `lb.Fields(..., levels="all")` writes every level for ParaView. `sim.field("u")` and the other calls stay on the unrefined grid, where the cells below the tiles hold the averages of the fine ones. Checkpoints contain the tiles, and a restart goes on bit for bit. On a device with another amount of memory the restart can choose other tiles later on, and it warns about that.
+
+**Turbulence at an inlet** (`lb.SyntheticTurbulence` with `mode="velocity"`) works with `sim.amr`. The inlet has to be a `VelocityInlet`, an `EquilibriumBoundary` or a `MovingWall`; TurboLBM refuses the turbulence at a `RegularisedInlet`. The unrefined grid makes the eddies there, and the tiles refine them further downstream. So choose `length_scale` large enough for the cells of the unrefined grid.
+
+**Buoyancy** (`lb.Thermal` with `beta` and `gravity`) works with `sim.amr` and with fixed patches. Give both values other than 0 when you set up the run. After that, `sim.set_parameter` can change them, also to 0 and back. Heat is not conserved exactly at the edges of a refined region: in our 2D test with a rising warm blob, the total heat changed over 2000 steps by 0.14 % of the heat of the blob with a fixed patch and by 0.04 % with tiles, against 0.01 % on the unrefined grid. A temperature that does not drive the flow drifts as well, by 0.17 % and 0.22 % in the same test with a prescribed flow.
+
+**What it cannot do yet:**
+
+- Tiles can touch plain walls at rest, but blocks next to other boundaries (inlets, outlets, moving walls, walls with a temperature) stay coarse.
+- Curved walls (`interpolated=True`) and bodies with `force=True` stay on the unrefined grid too, with the tiles at least 4 of its cells away. So the wake behind a cylinder is refined, but not its surface.
+- For the forces on a body, put a fixed patch around the body and its near wake, without `sim.amr`. Because the tiles stay away from a body that measures its force, `sim.amr` does not make its forces more accurate. In our test, a cylinder at Re = 100 with 20 cells across the diameter, refining only the wake changed the rms lift by about 6 % in the wrong direction. With 40 cells across, `sim.amr` changed the drag by 0.4 % and the rms lift by 0.7 %.
+- With regularised collision and `sigma` below 1, part of the shear stress is lost where the cells change size, as at the edge of a fixed patch. We measured it once per setting in a turbulent channel at Re_tau = 180, with 48 cells across the channel and the edge 7 cells from the wall. With `sigma=0.9`, about 6 % of the stress was missing at the edge, for tiles and for a fixed patch alike. With `sigma=1.0`, the difference was about 1 %, and both lost 0.14 % of the mass in 10 H/u_tau.
+- TurboLBM refuses `sim.amr` together with fixed patches, more than one block of the domain, moving bodies, free slip, sponge layers, the wall function, synthetic turbulence as a volume force (use `mode="velocity"`), the free surface, the phase field, particles, image outputs and the live window. It also refuses the storage types that end in `_sr`, `streaming="two_array"`, `wall_mode="implicit"` and `policy="strict"`. The WALE model with a temperature is refused with and without refinement.

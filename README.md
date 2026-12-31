@@ -30,7 +30,7 @@ All 17 cases next to the published data, on YouTube: [part 1](https://youtu.be/Q
 - **Boundaries:** walls, moving walls, interpolated bounce-back for curved walls, a [wall function](docs/GUIDE.md#7-wall-function-for-turbulent-flow) for turbulent flow along walls, velocity inlet, pressure outlet, outflow, equilibrium, characteristic and regularised open boundaries, free slip, periodic, sponge layers.
 - **Geometry:** import of 3D models as triangle meshes (STL, OBJ); spheres, boxes, cylinders, cones, tori and half-spaces; boolean combinations; smooth curved walls for bodies at rest; bodies that move or rotate as you prescribe; force and torque on bodies.
 - **Multiphysics:** free surface with surface tension ([limit for small, slow drops](docs/VALIDATION.md#moving-drops-with-surface-tension)), two-phase phase-field model, thermal flow (D2Q5, D3Q7), tracer and two-way coupled particles.
-- **Grid refinement:** nested refined patches that you place where you need detail. They can't be combined with the free surface yet.
+- **Grid refinement:** nested refined patches that you place where you need detail, or [adaptive refinement](docs/GUIDE.md#8-adaptive-refinement) that follows the flow by itself. Neither can be combined with the free surface yet.
 - **Storage:** 32-bit populations, or 16-bit compressed storage (FP16), which lowers the memory of a D3Q19 run from 93 to 55 bytes per cell.
 - **Output:** fields (HDF5, for ParaView), checkpoints and restart. In Python also single planes, vertical lines and turbulence statistics from the GPU.
 - **Graphics (optional, Windows only):** in-situ images (raster and ray-traced free surface), slices, Q-criterion surfaces, and a live window.
@@ -38,7 +38,7 @@ All 17 cases next to the published data, on YouTube: [part 1](https://youtu.be/Q
 ### Not included yet
 
 - Runs on a cluster (MPI).
-- Refinement that follows the flow by itself (adaptive mesh refinement, in development). For now, you place the patches before the run.
+- Adaptive refinement at curved walls, inlets and outlets. The grid stays coarse there. Around a curved wall, use a fixed patch instead.
 - Bodies that the flow moves or bends, and collisions between bodies.
 - Non-Newtonian fluids, porous media, and heat conduction inside solids.
 
@@ -47,6 +47,8 @@ If you want to work on one of these, open an [issue](https://github.com/sadegh10
 ## Install
 
 The package is on [PyPI](https://pypi.org/project/turbolbm/) for Python 3.13 on 64-bit Windows and Linux. With another Python version, pip says "No matching distribution found". The commands further down are written for Windows; on Linux, use `python` instead of `py -3.13`.
+
+The [wall function](docs/GUIDE.md#7-wall-function-for-turbulent-flow), [adaptive refinement](docs/GUIDE.md#8-adaptive-refinement) and buoyancy with refinement are newer than version 0.1.2 on PyPI. Until the next release, [build from source](#build-from-source) to use them.
 
 ### Windows
 
@@ -183,6 +185,9 @@ Each script draws a picture and prints one number next to its published value. T
 | **[Cylinder in a channel](examples/cylinder_drag.py)** | **[Lid-driven cavity](examples/lid_driven_cavity.py)** |
 | <img src="docs/images/examples/cylinder_drag.png" width="440" alt="Speed of the flow past a cylinder in a channel, and the drag coefficient settling at 5.61"> | <img src="docs/images/examples/lid_driven_cavity.png" width="440" alt="Both centre-line velocity profiles compared with Ghia et al. at Re = 100"> |
 | curved wall, drag over time | moving lid, centre-line velocities |
+| **[Shear layers on an adaptive grid](examples/shear_layer_adaptive.py)** | |
+| <img src="docs/images/examples/shear_layer_adaptive.png" width="440" alt="Two shear layers roll up into vortices at three times, with the fine tiles that follow them drawn on top"> | |
+| refinement that follows the flow | |
 
 On Windows, [`live_window_demo.py`](examples/live_window_demo.py) shows the 3D flow past a sphere in a live window.
 
