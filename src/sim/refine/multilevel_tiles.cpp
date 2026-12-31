@@ -197,6 +197,7 @@ void MultiLevelEngine::prepare_tiles(backend::Device& dev, const model::ModuleRe
         const TileSpec &t = *s.tiles, &first = *setups[1].tiles;
         if (t.level != l || s.geom.index != l || s.geom.parent != l - 1 || s.geom.level != l || s.geom.shape != TileGrid(t).stored_shape()) bad_cfg(what + ": the setups are levels 1, 2, ... in order, with geom = tile_level_geometry(tiles)");
         if (t.dim != first.dim || t.block != first.block || t.root != setups[0].geom.shape || t.periodic != first.periodic) bad_cfg(what + ": the block size, the unrefined grid and the periodic axes are the same on every level");
+        if (l > 1 && t.whole && !setups[l - 1].tiles->whole) bad_cfg(what + ": a level cannot be stored whole when its parent is stored tile by tile");
     }
     for (const PatchSetup& s : setups) check_model(modules, s.model_cfg, s.tiles.has_value());
 

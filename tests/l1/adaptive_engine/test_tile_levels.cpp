@@ -685,4 +685,3 @@ TEST_CASE("tile levels beside walls: one level over the whole domain equals the 
             CHECK(d.differ == 0u);
         }
 }
-

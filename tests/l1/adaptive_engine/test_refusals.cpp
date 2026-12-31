@@ -153,6 +153,18 @@ TEST_CASE("tile levels: refusals leave the state as it was; tiles that do not fi
     };
     CHECK(refused([](auto& s) { s.tiles->block = 5; }));
     CHECK(refused([](auto& s) { s.tiles->root = {28, 24, 1}; }));
+    // Level 1 tile by tile with level 2 stored whole. The other way round runs (test_health_and_walls.cpp).
+    const auto forms = [&](bool first, bool second) {
+        std::vector<rf::MultiLevelEngine::PatchSetup> s = {level_setup(f, uniform_geometry(f, 0), options(f))};
+        for (std::uint32_t l = 1; l <= 2; ++l) {
+            rf::TileSpec t = tile_spec(f, l, 2);
+            t.whole = l == 1 ? first : second;
+            s.push_back(level_setup(f, rf::tile_level_geometry(t), options(f)));
+            s.back().tiles = t;
+        }
+        return kind_of([&] { rf::MultiLevelEngine e(be::test_device(), modules(), std::move(s)); });
+    };
+    CHECK(forms(false, true) == K::Configuration);
 }
 
 TEST_CASE("tile levels: a tile takes fluid and walls at rest without a fixed temperature only, and the run goes on after the refusal") {
