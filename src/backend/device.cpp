@@ -133,11 +133,11 @@ struct Queue::Impl {
     template <class Enqueue>
     Event transfer(Deps deps, std::uint64_t n, std::atomic<std::uint64_t>& bytes, std::atomic<std::uint64_t>* calls, Enqueue&& enqueue) const {
         const std::vector<cl_event> wait = wait_list(deps);
-        cl_event ev = nullptr;
-        enqueue(static_cast<cl_uint>(wait.size()), wait.empty() ? nullptr : wait.data(), &ev);
+        Event e = wrap(nullptr);   // before the command starts: an allocation that fails after it would leave a transfer to or from memory that the caller frees
+        enqueue(static_cast<cl_uint>(wait.size()), wait.empty() ? nullptr : wait.data(), &e.impl_->ev);
         bytes.fetch_add(n);
         if (calls != nullptr) calls->fetch_add(1);
-        return wrap(ev);
+        return e;
     }
 
     Event write(cl_mem mem, std::uint64_t off, std::uint64_t n, const void* src, Deps deps, cl_bool blocking) const {
@@ -382,11 +382,11 @@ Event Queue::launch(Kernel& k, const Launch& l, Deps deps) {
                               std::to_string(d));
     }
     const std::vector<cl_event> wait = Impl::wait_list(deps);
-    cl_event ev = nullptr;
+    Event e = impl_->wrap(nullptr);   // before the command starts, as in transfer
     check(clEnqueueNDRangeKernel(impl_->queue, k.impl_->kernel, l.dims, has_offset ? offset : nullptr, global, local, static_cast<cl_uint>(wait.size()),
-                                 wait.empty() ? nullptr : wait.data(), &ev),
+                                 wait.empty() ? nullptr : wait.data(), &e.impl_->ev),
           "clEnqueueNDRangeKernel");
-    return impl_->wrap(ev);
+    return e;
 }
 
 Event Queue::write(Buffer& b, std::uint64_t off, std::uint64_t n, const void* src, Deps deps) {

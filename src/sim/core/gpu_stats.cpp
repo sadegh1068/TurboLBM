@@ -457,10 +457,8 @@ SpanwiseStatsResult GpuFieldOps::spanwise_read(backend::Queue& q, const Spanwise
     const std::size_t total = static_cast<std::size_t>(SpanwiseStatsBuffer::kChannels) * n_xy;
     std::vector<float> h_sum(total);
     std::vector<float> h_comp(total);
-    backend::Event e1 = q.read(*buf.acc_sum, 0, total * sizeof(float), h_sum.data());
-    backend::Event e2 = q.read(*buf.acc_comp, 0, total * sizeof(float), h_comp.data());
-    e1.wait();
-    e2.wait();
+    q.read(*buf.acc_sum, 0, total * sizeof(float), h_sum.data()).wait();
+    q.read(*buf.acc_comp, 0, total * sizeof(float), h_comp.data()).wait();
 
     const double inv_n = 1.0 / static_cast<double>(buf.count);
     const auto chan = [&](std::size_t k, std::size_t i) -> double {

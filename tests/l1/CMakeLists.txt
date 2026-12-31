@@ -41,7 +41,7 @@ turbolbm_add_test(turbolbm_adaptive_engine_l1 GLOB adaptive_engine/test_*.cpp IN
 turbolbm_add_test_entry(turbolbm_adaptive_engine_whole_l1 turbolbm_adaptive_engine_l1 LABELS l1)   # the same tests with the levels stored whole
 set_tests_properties(turbolbm_adaptive_engine_whole_l1 PROPERTIES ENVIRONMENT "TURBOLBM_TEST_TILES=whole")
 turbolbm_add_test(turbolbm_adaptive_cell_order_l1 GLOB adaptive_storage/allocations.cpp adaptive_storage/test_cell_order*.cpp INCLUDES . LABELS l1)
-turbolbm_add_test(turbolbm_adaptive_storage_l1 GLOB adaptive_storage/allocations.cpp adaptive_storage/test_covered*.cpp adaptive_storage/test_hybrid*.cpp adaptive_storage/test_whole*.cpp INCLUDES . LABELS l1)
+turbolbm_add_test(turbolbm_adaptive_storage_l1 GLOB adaptive_storage/allocations.cpp adaptive_storage/test_covered*.cpp adaptive_storage/test_failed*.cpp adaptive_storage/test_hybrid*.cpp adaptive_storage/test_whole*.cpp INCLUDES . LABELS l1)
 turbolbm_add_test_entry(turbolbm_adaptive_storage_whole_l1 turbolbm_adaptive_storage_l1 LABELS l1)
 set_tests_properties(turbolbm_adaptive_storage_whole_l1 PROPERTIES ENVIRONMENT "TURBOLBM_TEST_TILES=whole")
 turbolbm_add_test(turbolbm_adaptive_front_l1 GLOB adaptive_front/test_*.cpp INCLUDES . LABELS l1)
