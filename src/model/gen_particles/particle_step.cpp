@@ -132,6 +132,23 @@ static inline void ps_lost(const ps_ctx* cx, GLOBAL uint* acc, GLOBAL uint* heal
       }
 }
 
+static inline void ps_fail(GLOBAL uint* health, GLOBAL uint* fail, const uint i, const ulong id, const ulong step_number, const uint what, const float moved)
+{
+  const uint step = (uint)step_number;
+  const uint old = atomic_min(&health[1], step);
+  if (old >= step) {
+    atomic_min(&health[2], i);
+    fail[6u * i] = what;
+    fail[6u * i + 1u] = as_uint(moved);
+    fail[6u * i + 2u] = (uint)id;
+    fail[6u * i + 3u] = (uint)(id >> 32);
+    fail[6u * i + 4u] = (uint)step_number;
+    fail[6u * i + 5u] = (uint)(step_number >> 32);
+  }
+  atomic_inc(&health[0]);
+}
+
+/* 0: stays, 1: outside the domain, 2: at an outlet, 3: in a wall, 4: the cell next to the particle is not stored in this block */
 static inline uint ps_reason(const ps_ctx* cx, const int* i, const float* s)
 {
   for (int a = 0; a < 3; ++a) {
@@ -151,6 +168,7 @@ static inline uint ps_reason(const ps_ctx* cx, const int* i, const float* s)
       nc[a] = nearest < 0 ? 0 : (nearest >= L ? L - 1 : nearest);
     }
   }
+  if (ps_stored(cx, nc[0], nc[1], nc[2]) == 0u) return 4u;
   if (ps_class_of(cx, ps_cell_of(cx, ic[0], ic[1], ic[2])) == PS_PRESSURE) return 2u;
   if (ps_class_of(cx, ps_cell_of(cx, nc[0], nc[1], nc[2])) == PS_WALL) return 3u;
   return 0u;
@@ -163,7 +181,6 @@ KERNEL void particle_step(GLOBAL uchar* pb, const uint cap, const uint nown, con
 {
   const uint i = (uint)get_global_id(0);
   if (i >= nown) return;
-  const uint step = (uint)step_number;
   GLOBAL uchar* act = ps_active(pb, cap);
   if (act[i] == 0) return;
   ps_ctx cx;
@@ -194,18 +211,7 @@ KERNEL void particle_step(GLOBAL uchar* pb, const uint cap, const uint nown, con
 %AB%
   for (uint a = 0; a < 3u; ++a) {
     if (!(fabs(d[a]) < 1.0f)) {
-      const uint old = atomic_min(&health[1], step);
-      if (old >= step) {
-        atomic_min(&health[2], i);
-        const ulong id = ps_id(pb, cap)[i];
-        fail[6u * i] = a;
-        fail[6u * i + 1u] = as_uint(d[a]);
-        fail[6u * i + 2u] = (uint)id;
-        fail[6u * i + 3u] = (uint)(id >> 32);
-        fail[6u * i + 4u] = (uint)step_number;
-        fail[6u * i + 5u] = (uint)(step_number >> 32);
-      }
-      atomic_inc(&health[0]);
+      ps_fail(health, fail, i, ps_id(pb, cap)[i], step_number, a, d[a]);
       return;
     }
   }
@@ -226,14 +232,40 @@ KERNEL void particle_step(GLOBAL uchar* pb, const uint cap, const uint nown, con
     ps_off(pb, cap, a)[i] = as_uint(s2);
   }
   const uint why = ps_reason(&cx, index, offset);
-  if (why != 0u) {
+  if (why == 4u) {
+    uint far = 0u;
+    for (uint a = 1; a < 3u; ++a) far = fabs(d[a]) > fabs(d[far]) ? a : far;
+    ps_fail(health, fail, i, ps_id(pb, cap)[i], step_number, 4u + far, d[far]);
+  } else if (why != 0u) {
     act[i] = 0;
     atomic_inc(&acc[why == 3u ? 0u : (why == 1u ? 1u : 2u)]);
-  } else if (ps_kind(pb, cap)[i] == (uchar)1) {
-    float f[3];
-    for (uint a = 0; a < 3u; ++a) f[a] = as_float(ps_force(pb, cap, a)[i]);
-    ps_lost(&cx, acc, health, index, offset, f);
   }
+}
+
+)CL";
+
+/* The force that falls on cells outside the fluid. A pass of its own after the particles have changed blocks: at a new position beyond its block, a particle asks for cells that the block does not store. */
+const char* const kLostText = R"CL(
+KERNEL void particle_lost(GLOBAL uchar* pb, const uint cap, const uint nown, const int L0, const int L1, const int L2, const uint pmask, GLOBAL uint* health, GLOBAL uint* acc%ARGS%)
+{
+  const uint i = (uint)get_global_id(0);
+  if (i >= nown) return;
+  if (ps_active(pb, cap)[i] == (uchar)0 || ps_kind(pb, cap)[i] != (uchar)1) return;
+  ps_ctx cx;
+  cx.u = 0;
+  cx.L[0] = L0;
+  cx.L[1] = L1;
+  cx.L[2] = L2;
+  cx.per = pmask;
+%CTX%
+  int index[3];
+  float offset[3], f[3];
+  for (uint a = 0; a < 3u; ++a) {
+    index[a] = ps_idx(pb, cap, a)[i];
+    offset[a] = as_float(ps_off(pb, cap, a)[i]);
+    f[a] = as_float(ps_force(pb, cap, a)[i]);
+  }
+  ps_lost(&cx, acc, health, index, offset, f);
 }
 
 )CL";
@@ -305,7 +337,15 @@ typedef struct { GLOBAL const float* u; GLOBAL const uchar* cls; ulong nc; int L
 static inline ulong ps_cell_of(const ps_ctx* c, const int x, const int y, const int z) { return (ulong)x + (ulong)c->L[0] * ((ulong)y + (ulong)c->L[1] * (ulong)z); }
 static inline float ps_u_of(const ps_ctx* c, const uint comp, const ulong n) { return c->u[(ulong)comp * c->nc + n]; }
 static inline uint ps_class_of(const ps_ctx* c, const ulong n) { return (uint)c->cls[n]; }
+static inline uint ps_stored(const ps_ctx* c, const int x, const int y, const int z) { return 1u; }
 )CL";
+
+std::string lost_text(const std::string& args, const std::string& ctx) {
+    std::string t = kLostText;
+    replace_all(t, "%ARGS%", args);
+    replace_all(t, "%CTX%", ctx);
+    return t;
+}
 
 std::string assemble_text(const ParticleStepOptions& o, const std::string& binding, const std::string& args, const std::string& ctx) {
     std::string t = std::string(particle_layout_source()) + kernel_text(o.kernel) + kClassDefs + binding + kDefsText;
@@ -323,12 +363,17 @@ std::string assemble_text(const ParticleStepOptions& o, const std::string& bindi
 
 std::string particle_finish_source() { return kFinishText; }
 
+std::string particle_lost_production_source() {
+    return lost_text(", const GLOBAL fld_celltype_t* restrict fld_celltype, const int ps_ox, const int ps_oy, const int ps_oz", "  cx.ct = fld_celltype;\n  cx.org[0] = ps_ox;\n  cx.org[1] = ps_oy;\n  cx.org[2] = ps_oz;");
+}
+
 std::string particle_weights_source(int kernel) { return kernel_text(kernel); }
 
 const char* particle_class_defs() { return kClassDefs; }
 
 std::string particle_step_harness_source(const ParticleStepOptions& o) {
-    return particle_finish_source() + assemble_text(o, kHarnessBinding, ", GLOBAL const float* gu, GLOBAL const uchar* gcls, const uint ncell", "  cx.u = gu;\n  cx.cls = gcls;\n  cx.nc = (ulong)ncell;");
+    return particle_finish_source() + assemble_text(o, kHarnessBinding, ", GLOBAL const float* gu, GLOBAL const uchar* gcls, const uint ncell", "  cx.u = gu;\n  cx.cls = gcls;\n  cx.nc = (ulong)ncell;") +
+           lost_text(", GLOBAL const uchar* gcls, const uint ncell", "  cx.cls = gcls;\n  cx.nc = (ulong)ncell;");
 }
 
 std::vector<backend::KernelSignature> particle_step_harness_signatures() {
@@ -336,6 +381,8 @@ std::vector<backend::KernelSignature> particle_step_harness_signatures() {
         {"particle_step",
          {{"pb", A::buffer}, {"cap", A::u32}, {"nown", A::u32}, {"step_number", A::u64}, {"L0", A::i32}, {"L1", A::i32}, {"L2", A::i32}, {"pmask", A::u32}, {"health", A::buffer}, {"fail", A::buffer}, {"acc", A::buffer},
           {"gu", A::buffer_const}, {"gcls", A::buffer_const}, {"ncell", A::u32}}},
+        {"particle_lost",
+         {{"pb", A::buffer}, {"cap", A::u32}, {"nown", A::u32}, {"L0", A::i32}, {"L1", A::i32}, {"L2", A::i32}, {"pmask", A::u32}, {"health", A::buffer}, {"acc", A::buffer}, {"gcls", A::buffer_const}, {"ncell", A::u32}}},
         {"particle_finish", {{"acc", A::buffer}, {"st", A::buffer}}},
     };
 }
@@ -355,6 +402,9 @@ std::string particle_step_production_source(const ParticleStepOptions& o, const 
         "static inline ulong ps_cell_of(const ps_ctx* c, const int x, const int y, const int z)\n{\n"
         "  return (ulong)ps_sto(x, c->org[0], " + std::to_string(pad[0]) + ", c->L[0], c->per & 1u) + (ulong)" + std::to_string(padded[0]) + "u * ((ulong)ps_sto(y, c->org[1], " + std::to_string(pad[1]) +
         ", c->L[1], c->per & 2u) + (ulong)" + std::to_string(padded[1]) + "u * (ulong)ps_sto(z, c->org[2], " + std::to_string(pad[2]) + ", c->L[2], c->per & 4u));\n}\n"
+        "static inline uint ps_stored(const ps_ctx* c, const int x, const int y, const int z)\n{\n"
+        "  return ps_sto(x, c->org[0], " + std::to_string(pad[0]) + ", c->L[0], c->per & 1u) < " + std::to_string(padded[0]) + "u && ps_sto(y, c->org[1], " + std::to_string(pad[1]) + ", c->L[1], c->per & 2u) < " +
+        std::to_string(padded[1]) + "u && ps_sto(z, c->org[2], " + std::to_string(pad[2]) + ", c->L[2], c->per & 4u) < " + std::to_string(padded[2]) + "u ? 1u : 0u;\n}\n"
         + ps_u_of_text(u_components) +
         "static inline uint ps_class_of(const ps_ctx* c, const ulong n)\n{\n  const uint k = (uint)CELL_KIND(fld_celltype_ld(c->ct, n));\n"
         "#ifdef KIND_WALL\n  if (k == (uint)KIND_WALL) return PS_WALL;\n#endif\n#ifdef KIND_MOVING_WALL\n  if (k == (uint)KIND_MOVING_WALL) return PS_MOVING;\n#endif\n"

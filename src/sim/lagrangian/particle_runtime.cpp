@@ -57,6 +57,18 @@ struct ParticleRuntime::Impl {
             for (int a = 0; a < 3; ++a) k.set(on[a], cfg.origin[a]);
         }
         program.kernel("particle_finish").set("acc", *acc);
+        {
+            be::Kernel& k = program.kernel("particle_lost");
+            k.set("cap", cfg.capacity);
+            k.set("L0", L[0]);
+            k.set("L1", L[1]);
+            k.set("L2", L[2]);
+            k.set("pmask", pmask);
+            k.set("health", *health);
+            k.set("acc", *acc);
+            const char* const on[3] = {"ps_ox", "ps_oy", "ps_oz"};
+            for (int a = 0; a < 3; ++a) k.set(on[a], cfg.origin[a]);
+        }
         if (cfg.scatter) {
             be::Kernel& k = program.kernel("spread_scatter");
             k.set("cap", cfg.capacity);
@@ -109,6 +121,7 @@ ParticleSet& ParticleRuntime::set() { return p_->particles; }
 
 LagPass ParticleRuntime::pass_of(const std::string& name) {
     if (name == "particle_step") return LagPass::particle_step;
+    if (name == "particle_lost") return LagPass::particle_lost;
     if (name == "particle_finish") return LagPass::particle_finish;
     if (name == "spread_gather") return LagPass::spread_gather;
     if (name == "spread_scatter") return LagPass::spread_scatter;
@@ -148,6 +161,7 @@ be::Event ParticleRuntime::launch(LagPass which, be::Kernel& kernel) {
             kernel.set("nown", view.owned);
             return view.queue.launch(kernel, s.items(s.cells));
         }
+        case LagPass::particle_lost:
         case LagPass::spread_scatter: {
             const ParticleSet::PassView view = s.particles.pass_view();
             kernel.set("pb", view.arrays);
@@ -185,6 +199,9 @@ void ParticleRuntime::raise_health(const std::uint32_t* h) {
     char moved[40];
     std::snprintf(moved, sizeof moved, "%.9g", static_cast<double>(d));
     const std::uint64_t step = static_cast<std::uint64_t>(rec[4]) | (static_cast<std::uint64_t>(rec[5]) << 32);
+    if (rec[0] >= 4u)
+        throw Error(ErrorKind::Numerical, "ARCH-30: particle " + std::to_string(id) + " moved " + moved + " cells on axis " + std::string(1, "xyz"[std::min<std::uint32_t>(rec[0] - 4u, 2)]) + " in the pass with step number " + std::to_string(step) +
+                                              " and crossed the edge of block " + std::to_string(s.cfg.block) + "; with several blocks and the kernel phi2 such a particle may move at most half a cell per step. Use the kernel phi3, a lower speed or one block");
     const std::string axis(1, "xyz"[std::min<std::uint32_t>(rec[0], 2)]);
     throw Error(ErrorKind::Numerical, "ARCH-30: particle " + std::to_string(id) + " moved " + moved + " cells on axis " + axis + " in the pass with step number " + std::to_string(step) + " (block " + std::to_string(s.cfg.block) + "); EXT-32 allows less than 1");
 }
@@ -194,6 +211,7 @@ void ParticleRuntime::set_periodic(const std::array<bool, 3>& periodic) {
     s.cfg.periodic = periodic;
     const std::uint32_t pmask = static_cast<std::uint32_t>((periodic[0] ? 1u : 0u) | (periodic[1] ? 2u : 0u) | (periodic[2] ? 4u : 0u));
     s.program.kernel("particle_step").set("pmask", pmask);
+    s.program.kernel("particle_lost").set("pmask", pmask);
     if (s.cfg.gather) s.program.kernel("spread_gather").set("pmask", pmask);
     if (s.cfg.scatter) s.program.kernel("spread_scatter").set("pmask", pmask);
 }

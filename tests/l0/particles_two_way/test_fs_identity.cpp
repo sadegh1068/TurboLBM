@@ -44,20 +44,20 @@ md::ModelConfig two_way(int kernel, std::uint32_t halo, const std::vector<std::s
 
 std::vector<DetCase> det_cases() {
     std::vector<DetCase> v;
-    v.push_back({"phi2_one_block", two_way(0, 0), 80525, 0x3bfc558957b2b328ull});
-    v.push_back({"phi3_one_block", two_way(1, 0), 80769, 0x6b18528aa480da51ull});
-    v.push_back({"phi2_split_x", two_way(0, 1), 105843, 0x386221178b88551dull});
-    v.push_back({"phi3_split_x", two_way(1, 2), 106534, 0x36704edba84327bbull});
-    v.push_back({"phi4_split_x", two_way(2, 2), 106422, 0x8c4d79c51391cfa4ull});
+    v.push_back({"phi2_one_block", two_way(0, 0), 82020, 0x22ef9622a5af92c6ull});
+    v.push_back({"phi3_one_block", two_way(1, 0), 82264, 0xdef762674d18ca79ull});
+    v.push_back({"phi2_split_x", two_way(0, 1), 107339, 0x6117e4656d58ee71ull});
+    v.push_back({"phi3_split_x", two_way(1, 2), 108030, 0x242a3ab63980fc96ull});
+    v.push_back({"phi4_split_x", two_way(2, 2), 107918, 0x0338e180f565b331ull});
     {
         md::ModelConfig c = two_way(1, 2);
         c.params.erase("spreading");
-        v.push_back({"phi3_split_x_default", c, 106534, 0x36704edba84327bbull});
+        v.push_back({"phi3_split_x_default", c, 108030, 0x242a3ab63980fc96ull});
     }
     {
         md::ModelConfig c = two_way(0, 0);
         c.modules = {kD3Q19.module, "streaming.inplace", "boundary.wall", "collision.srt", "force.uniform", "output.fields", "particles"};
-        v.push_back({"phi2_one_way", c, 71873, 0xd1096c50232d5b6bull});
+        v.push_back({"phi2_one_way", c, 73368, 0x81be2ff37445952full});
     }
     return v;
 }

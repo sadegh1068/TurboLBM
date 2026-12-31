@@ -57,6 +57,7 @@ public:
 
     KernelInfo emit_pass(Emitter& e, const ProgramPlan& plan, const std::string& set, const PassDecl& pass) const override {
         if (pass.name == "spread_scatter") return emit_scatter(e, plan);
+        if (pass.name == "particle_lost") return emit_lost(e, plan);
         if (pass.name != "spread_gather") return emit(e, plan, set);
         if (e.text().find("ps_axis") == std::string::npos)
             throw Error(ErrorKind::Internal, "EXT-24: the pass spread_gather needs the weight functions of the pass particle_step in the program text before it");
@@ -85,7 +86,7 @@ public:
     }
 
     void emit_more_pass(Emitter& e, const ProgramPlan& plan, const std::string& set, const PassDecl& pass, std::vector<KernelInfo>& infos) const override {
-        if (pass.name == "spread_gather" || pass.name == "spread_scatter") return;
+        if (pass.name != "particle_lost") return;
         emit_more(e, plan, set, infos);
     }
 
@@ -98,6 +99,23 @@ public:
         info.args.push_back(out("acc", ArgType::buffer, Elem::u32));
         info.args.push_back(out("st", ArgType::buffer, Elem::u64));
         infos.push_back(std::move(info));
+    }
+
+    KernelInfo emit_lost(Emitter& e, const ProgramPlan& plan) const {
+        e.section("particles", "particles");
+        lines(e, particle_lost_production_source());
+        KernelInfo info;
+        info.name = "particle_lost";
+        info.domain = plan.config.block.owned;
+        info.args.push_back(out("pb", ArgType::buffer, Elem::u8));
+        info.args.push_back(out("cap", ArgType::u32, Elem::u32));
+        info.args.push_back(out("nown", ArgType::u32, Elem::u32));
+        for (const char* n : {"L0", "L1", "L2"}) info.args.push_back(out(n, ArgType::i32, Elem::i32));
+        info.args.push_back(out("pmask", ArgType::u32, Elem::u32));
+        for (const char* n : {"health", "acc"}) info.args.push_back(out(n, ArgType::buffer, Elem::u32));
+        info.args.push_back(KernelArg{"fld_celltype", ArgType::buffer_const, plan.registry.celltypes.elem(), {ArgSource::Kind::field, "celltype", 0}});
+        for (const char* n : {"ps_ox", "ps_oy", "ps_oz"}) info.args.push_back(out(n, ArgType::i32, Elem::i32));
+        return info;
     }
 
     KernelInfo emit_scatter(Emitter& e, const ProgramPlan& plan) const {
