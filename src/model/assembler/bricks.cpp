@@ -20,6 +20,8 @@ const char* const kWrap = "static inline uint brick_wrap(const uint c, const int
 
 }
 
+U3 tile_brick(int dim, std::uint32_t edge) { return {4, 2, dim == 2 ? 1u : edge % 8 == 0 ? 8u : 4u}; }
+
 std::uint64_t brick_axis_index(const U3& n, const U3& e, int a, std::uint32_t c) {
     const std::size_t s = static_cast<std::size_t>(a);
     return c % e[s] * inner_stride(e, a) + c / e[s] * outer_stride(n, e, a);
