@@ -1520,15 +1520,17 @@ class Simulation:
             self.finalize()
             dim = self._amr_dim()
             for level, blocks in dict(tiles).items():
+                level = _whole("amr_regrid: level", level)
                 rows = [tuple(_whole("amr_regrid: tiles", v) for v in b) for b in blocks]
-                if int(level) < 1 or any(len(b) not in (dim, 3) or min(b) < 0 for b in rows):
+                if level < 1 or any(len(b) not in (dim, 3) or min(b) < 0 for b in rows):
                     raise ValueError("amr_regrid: tiles must map a level >= 1 to blocks of 2 (2D) or 3 (3D) indices >= 0")
-                choice[int(level)] = [b + (0,) * (3 - len(b)) for b in rows]
+                choice[level] = [b + (0,) * (3 - len(b)) for b in rows]
         self._do(lambda c: c.amr_regrid(choice))
 
     def amr_tiles(self, level: int) -> np.ndarray:
         """The blocks of `level` in use: int array (n, 2 or 3), ordered by i + nx (j + ny k)."""
-        t = self._do(lambda c: c.amr_tiles(int(level)))
+        level = _whole("amr_tiles: level", level)
+        t = self._do(lambda c: c.amr_tiles(level))
         return np.array(t, dtype=np.int64).reshape(-1, 3)[:, :self._amr_dim()]
 
     def amr_info(self) -> dict[str, Any]:
@@ -1543,7 +1545,8 @@ class Simulation:
 
         Cell i of tile t is centred at t * block / 2**(level - 1) - 1/2 + (i + 1/2) / 2**level on each axis, in cells of the unrefined grid, whose cell i is centred at i. The values are in the lattice units of `level` (nu_t is 2**level times its value on the unrefined grid). A wall cell reads as fluid at rest.
         """
-        tiles, arr = self._do(lambda c: c.amr_field(str(name), int(level)))
+        level = _whole("amr_field: level", level)
+        tiles, arr = self._do(lambda c: c.amr_field(str(name), level))
         return np.array(tiles, dtype=np.int64).reshape(-1, 3)[:, :self._amr_dim()], arr
 
     def amr_composite(self, name: str, level: int | None = None) -> np.ndarray:
@@ -1551,7 +1554,8 @@ class Simulation:
 
         Each cell has the value of the finest level, up to `level`, that covers it. For "rho", "u", "T", "nu_t" and "wale_nu_t", all in the lattice units of the unrefined grid; other fields are refused: read them per level. Refused above 2 GiB.
         """
-        return self._do(lambda c: c.amr_composite(str(name), None if level is None else int(level)))
+        level = None if level is None else _whole("amr_composite: level", level)
+        return self._do(lambda c: c.amr_composite(str(name), level))
 
     def _level_boxes(self) -> tuple[int, tuple[int, ...], list[tuple]]:
         """(dim, shape, boxes): boxes = [(level, lo, n, source)] from coarse to fine, lo and n in cells of the level, source a patch number or (level, tile number)."""

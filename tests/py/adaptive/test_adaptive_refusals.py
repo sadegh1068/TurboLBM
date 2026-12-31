@@ -147,3 +147,6 @@ def test_refused_parameters(lb, device, what):
     control.amr(**AMR)
     with pytest.raises(lb.ConfigurationError, match="already"):
         control.amr(**AMR)
+    for call in (lambda: control.amr_tiles(1.9), lambda: control.amr_field("u", 1.0), lambda: control.amr_composite("u", 0.5), lambda: control.amr_regrid(tiles={1.9: []})):
+        with pytest.raises(TypeError, match="level must be an integer"):
+            call()
