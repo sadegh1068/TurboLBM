@@ -309,8 +309,10 @@ private:
     void rest_unused_slots(PatchNode& node);
 
     // The state of a level of tiles in a checkpoint: the tiles in use by slot, each with its ghost layers, in either form of storage.
-    RawState packed(const PatchNode& node, RawState full) const;
+    // The host holds one field of a level with all its cells at a time: pack() shortens a field, unpacked() leaves the fields but the cell types empty, and unpack() writes the tiles in use into the cells of the level.
+    void pack(const PatchNode& node, const model::FieldSpec& field, std::vector<std::byte>& bytes) const;
     RawState unpacked(PatchNode& node, const RawState& s);
+    void unpack(const PatchNode& node, const RawState& s, std::string_view field, std::vector<std::byte>& level) const;
     void restore_tiles(std::span<const RawState> states);
 
     // Walls in tiles.

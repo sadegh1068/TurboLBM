@@ -227,8 +227,10 @@ public:
     std::vector<ForceResult> take_force_series(std::size_t id);
     std::vector<RawForceSample> take_force_series_raw(std::size_t id);
     void remove_force_series(std::size_t id);
-    RawState raw_state();
-    void restore(const RawState&);
+    // `shorten`, if given, may replace the bytes of each field but the sparse ones before the next field is read. `lengthen` gives the bytes of a field that the state holds empty, for the time that they are needed.
+    // So the memory of the host never holds a large level twice.
+    RawState raw_state(const std::function<void(const model::FieldSpec& field, std::vector<std::byte>& bytes)>& shorten = {});
+    void restore(const RawState&, const std::function<std::vector<std::byte>(std::string_view field)>& lengthen = {});
     // Applies the rules of the cell types again to the cells that `add` appends for each part, and then the tag of cells next to a wall.
     void retag(std::size_t parts, const std::function<void(std::size_t part, std::vector<std::uint64_t>& cells)>& add);
     // Whether a rule of the cell types can depend on a cell with one of these words.

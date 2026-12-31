@@ -500,7 +500,14 @@ std::vector<RawState> MultiLevelEngine::raw_states() {
     finish();
     for (std::size_t i = 0; i < patches_.size(); ++i) settle(i);
     std::vector<RawState> v;
-    for (PatchNode& p : patches_) v.push_back(p.tiles ? packed(p, p.drv->raw_state()) : p.drv->raw_state());
+    for (PatchNode& p : patches_) {
+        if (!p.tiles) {
+            v.push_back(p.drv->raw_state());
+            continue;
+        }
+        v.push_back(p.drv->raw_state([&](const model::FieldSpec& f, std::vector<std::byte>& bytes) { pack(p, f, bytes); }));
+        v.back().brick = {};
+    }
     return v;
 }
 
