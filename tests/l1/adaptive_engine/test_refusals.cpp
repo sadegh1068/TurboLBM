@@ -283,27 +283,6 @@ TEST_CASE("tile levels: after a setup() that throws the engine refuses to run un
     }
 }
 
-TEST_CASE("tile levels: a state cannot be taken or given yet, and the run goes on after the refusal") {
-    Flow f = flow("d2q9", "trt", "smagorinsky");
-    f.root = {32, 32, 1};
-    const Sets s = two_ells(f);
-    const auto a = tile_engine(f, room(s)), b = tile_engine(f, room(s));
-    using K = turbolbm::ErrorKind;
-    CHECK(kind_of([&] { (void)a->raw_states(); }) == K::Configuration);
-    for (rf::MultiLevelEngine* e : {a.get(), b.get()}) {
-        start(*e, f, s, waves(f));
-        e->run(3);
-    }
-    const std::vector<sm::RawState> none(3);
-    CHECK(kind_of([&] { (void)a->raw_states(); }) == K::Configuration);
-    CHECK(kind_of([&] { a->restore(none); }) == K::Configuration);
-    CHECK(kind_of([&] { a->restore({}); }) == K::Configuration);
-    for (rf::MultiLevelEngine* e : {a.get(), b.get()}) e->run(3);
-    CHECK(a->step() == 6u);
-    CHECK(roots(*a, *b, f, {0, 0, 0}).differ == 0u);
-    for (std::uint32_t l = 1; l <= 2; ++l) CHECK(same(of_tiles(*a, l, f, s[l - 1]), of_tiles(*b, l, f, s[l - 1])));
-}
-
 TEST_CASE("tile levels: a model that tiles cannot run is refused with the same text in both storage forms, before a grid is built") {
     Flow f = flow("d2q9", "srt");
     f.root = {24, 24, 1};

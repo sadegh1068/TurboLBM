@@ -815,9 +815,10 @@ RawState MultiLevelEngine::unpacked(PatchNode& node, const RawState& s) {
 }
 
 void MultiLevelEngine::restore_tiles(std::span<const RawState> states) {
-    if (!open_) make_valid();   // the first state may be refused, and then the present one stays
+    if (!open_) make_valid();
     const Inside inside(*this);
     for (std::size_t l = 0; l < patches_.size(); ++l) settle_ghosts(l);
+    out_of_step_ = true;   // until the states of all levels are accepted
     if (mixed_order_) {   // every field is written below, in bricks
         patches_.back().drv->set_plain_order(false);
         plain_ = false;
@@ -839,7 +840,6 @@ void MultiLevelEngine::restore_tiles(std::span<const RawState> states) {
             p.tiles->inner = TileLevel::Inner::unknown;
             rest_unused_slots(p);
         }
-        out_of_step_ = true;   // until the states of all levels are accepted
         p.restricted_all = true;
     });
     for (std::size_t l = 0; l < patches_.size(); ++l) mark_level(l);
