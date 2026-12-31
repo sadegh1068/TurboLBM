@@ -5,19 +5,19 @@ using namespace turbolbm::test::m49;
 
 namespace {
 
-Case crossing_case(int kernel, int axis, float speed, std::array<std::uint32_t, 3> box) {
+Case crossing_case(int kernel, int axis, float speed, std::array<std::uint32_t, 3> box, int integrator = 0) {
     Case c;
     c.box = box;
     c.periodic = {true, true, true};
     c.kernel = kernel;
+    c.integrator = integrator;
     c.capacity = 1024;
     c.body_force = {0.0, 0.0, 0.0};
     c.u_mean[static_cast<std::size_t>(axis)] = speed;
     return c;
 }
 
-/* walls on the last two layers of the axis, far from the particles: in the lower block, the memory after the last halo cell of a row holds one of them */
-void put_walls(sm::BlockGroup& g, const Case& c, int axis) {
+void put_walls(sm::BlockGroup& g, const Case& c, int axis, std::uint32_t first, std::uint32_t last, bool half) {
     const auto& reg = g.model(0).registry;
     const std::size_t w = md::elem_bytes(reg.celltypes.elem());
     const std::uint32_t wall = reg.celltypes.find("kind")->code("wall");
@@ -27,7 +27,9 @@ void put_walls(sm::BlockGroup& g, const Case& c, int axis) {
         for (std::uint32_t y = 0; y < c.box[1]; ++y)
             for (std::uint32_t x = 0; x < c.box[0]; ++x) {
                 const std::array<std::uint32_t, 3> at{x, y, z};
-                if (at[static_cast<std::size_t>(axis)] + 2 < c.box[static_cast<std::size_t>(axis)]) continue;
+                if (at[static_cast<std::size_t>(axis)] < first || at[static_cast<std::size_t>(axis)] > last) continue;
+                const std::size_t side = static_cast<std::size_t>((axis + 1) % 3);
+                if (half && 2 * at[side] < c.box[side]) continue;
                 std::memcpy(&ct[c.at(x, y, z) * w], &wall, w);
                 for (std::size_t a = 0; a < 3; ++a) u[a * c.cells() + c.at(x, y, z)] = 0.0f;
             }
@@ -40,16 +42,25 @@ struct Result {
     std::size_t crossed = 0;
 };
 
-Result cross(const Case& c, int axis, const Cuts& cuts, std::uint64_t steps, bool walls) {
+enum class Walls {
+    none,
+    far,       // on the last two layers of the axis, far from the particles: in the lower block, the memory after the last halo cell of a row holds one of them
+    at_edge,   // on half of the second layer behind the cut: the particles that have crossed lose a part of their force to it
+};
+
+Result cross(const Case& c, int axis, const Cuts& cuts, std::uint64_t steps, Walls walls, bool corner = false) {
     const std::size_t a = static_cast<std::size_t>(axis);
     const int cut = static_cast<int>(c.box[a] / 2);
     std::unique_ptr<sm::BlockGroup> g = make_group(c, cuts);
     write_state(*g, c);
-    if (walls) put_walls(*g, c, axis);
+    if (walls == Walls::far) put_walls(*g, c, axis, c.box[a] - 2, c.box[a] - 1, false);
+    if (walls == Walls::at_edge) put_walls(*g, c, axis, c.box[a] / 2 + 1, c.box[a] / 2 + 1, true);
     g->setup();
     std::array<double, 3> lo{0.1, 0.1, 0.1}, hi{c.box[0] - 0.1, c.box[1] - 0.1, c.box[2] - 0.1};
     lo[a] = cut - 0.6;
     hi[a] = cut - 0.05;
+    if (corner)
+        for (std::size_t k = 0; k < 3; ++k) lo[k] = c.box[k] / 2 - 0.6, hi[k] = c.box[k] / 2 - 0.05;
     seed_particles(*g, c, random_particles(77, 400, lo, hi, 2e-3));
     while (g->step() < steps) g->run(std::min<std::uint64_t>(kChunk, steps - g->step()), kStepClass);
     Result r;
@@ -59,31 +70,69 @@ Result cross(const Case& c, int axis, const Cuts& cuts, std::uint64_t steps, boo
     return r;
 }
 
+template <class F>
+void for_each_crossing(const F& f) {
+    for (int kernel = 0; kernel < 4; ++kernel)
+        for (int integrator = 0; integrator < 2; ++integrator)
+            for (int axis = 0; axis < 3; ++axis) {
+                INFO("kernel " << kernel_name(static_cast<InterpKernel>(kernel)) << ", integrator " << integrator << ", axis " << axis);
+                std::array<std::uint32_t, 3> box{12, 12, 12};
+                box[static_cast<std::size_t>(axis)] = 24;
+                Cuts two;
+                two[static_cast<std::size_t>(axis)] = {12};
+                f(crossing_case(kernel, axis, 0.02f, box, integrator), axis, two);
+            }
 }
 
-TEST_CASE("lost force: particles that cross the edge of a block far from any wall lose nothing, with every kernel and on every axis, as on one block") {
+}
+
+TEST_CASE("lost force: particles that cross the edge of a block far from any wall lose nothing, with every kernel and integrator and on every axis, as on one block") {
     init_cache();
-    for (int kernel = 0; kernel < 4; ++kernel)
-        for (int axis = 0; axis < 3; ++axis) {
-            INFO("kernel " << kernel_name(static_cast<InterpKernel>(kernel)) << ", axis " << axis);
-            std::array<std::uint32_t, 3> box{12, 12, 12};
-            box[static_cast<std::size_t>(axis)] = 24;
-            const Case c = crossing_case(kernel, axis, 0.02f, box);
-            Cuts two;
-            two[static_cast<std::size_t>(axis)] = {12};
-            const Result one = cross(c, axis, Cuts{}, 20, true), many = cross(c, axis, two, 20, true);
-            CHECK(one.crossed > 50);
-            CHECK(many.crossed == one.crossed);
-            for (const auto& f : one.state.lost_force) CHECK(f == decltype(f){});
-            CHECK(many.state.lost_force == one.state.lost_force);
-            CHECK(many.state.lost_count == one.state.lost_count);
-        }
+    for_each_crossing([](const Case& c, int axis, const Cuts& two) {
+        const Result one = cross(c, axis, Cuts{}, 20, Walls::far), many = cross(c, axis, two, 20, Walls::far);
+        CHECK(one.crossed > 50);
+        CHECK(many.crossed == one.crossed);
+        for (const auto& f : one.state.lost_force) CHECK(f == decltype(f){});
+        CHECK(many.state.lost_force == one.state.lost_force);
+        CHECK(many.state.lost_count == one.state.lost_count);
+    });
+}
+
+TEST_CASE("lost force: with a wall next to the edge of a block, two blocks give the same force, not zero, as one block, also in the steps in which particles are removed at the wall") {
+    init_cache();
+    std::uint64_t removed = 0;
+    for_each_crossing([&](Case c, int axis, const Cuts& two) {
+        c.u_mean[static_cast<std::size_t>(axis)] = 0.05f;
+        const Result one = cross(c, axis, Cuts{}, 40, Walls::at_edge), many = cross(c, axis, two, 40, Walls::at_edge);
+        CHECK(one.crossed > 50);
+        CHECK(many.crossed == one.crossed);
+        for (const auto& f : one.state.lost_force) CHECK(f != decltype(f){});
+        CHECK(many.state.lost_force == one.state.lost_force);
+        CHECK(many.state.lost_count == one.state.lost_count);
+        for (const auto n : one.state.lost_count) removed += n;
+    });
+    CHECK(removed > 0);
+}
+
+TEST_CASE("lost force: eight blocks, particles that cross their common corner: as on one block") {
+    init_cache();
+    for (int kernel = 0; kernel < 4; ++kernel) {
+        INFO("kernel " << kernel_name(static_cast<InterpKernel>(kernel)));
+        Case c = crossing_case(kernel, 0, 0.02f, {24, 24, 24});
+        c.u_mean = {0.05f, 0.05f, 0.05f};
+        const Result one = cross(c, 0, Cuts{}, 30, Walls::at_edge, true), many = cross(c, 0, Cuts{std::vector<std::uint32_t>{12}, {12}, {12}}, 30, Walls::at_edge, true);
+        CHECK(one.crossed > 50);
+        CHECK(many.crossed == one.crossed);
+        for (const auto& f : one.state.lost_force) CHECK(f != decltype(f){});
+        CHECK(many.state.lost_force == one.state.lost_force);
+        CHECK(many.state.lost_count == one.state.lost_count);
+    }
 }
 
 TEST_CASE("lost force: a cut along z in a wide, flat domain: the particles above the cut read nothing after the last stored cell") {
     init_cache();
     const Case c = crossing_case(0, 2, 0.02f, {64, 64, 8});
-    const Result r = cross(c, 2, Cuts{std::vector<std::uint32_t>{}, {}, {4}}, 60, false);
+    const Result r = cross(c, 2, Cuts{std::vector<std::uint32_t>{}, {}, {4}}, 60, Walls::none);
     CHECK(r.crossed > 200);
     for (const auto& f : r.state.lost_force) CHECK(f == decltype(f){});
 }
@@ -93,10 +142,10 @@ TEST_CASE("a particle that crosses the edge of a block by more than half a cell 
     const Cuts two{std::vector<std::uint32_t>{12}, {}, {}};
     std::string text;
     try {
-        (void)cross(crossing_case(0, 0, 0.7f, {24, 12, 12}), 0, two, 1, false);
+        (void)cross(crossing_case(0, 0, 0.7f, {24, 12, 12}), 0, two, 1, Walls::none);
     } catch (const turbolbm::Error& e) {
         text = e.what();
     }
     CHECK_MESSAGE(text.find("half a cell per step") != std::string::npos, text);
-    CHECK(cross(crossing_case(1, 0, 0.7f, {24, 12, 12}), 0, two, 1, false).crossed > 200);
+    CHECK(cross(crossing_case(1, 0, 0.7f, {24, 12, 12}), 0, two, 1, Walls::none).crossed > 200);
 }
