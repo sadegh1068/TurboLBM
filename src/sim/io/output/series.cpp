@@ -147,29 +147,37 @@ void write_series(const std::filesystem::path& final_path, const std::vector<Ent
     detail::commit(tmp, final_path);
 }
 
+void add_to_series(const std::filesystem::path& dir, const std::string& name, std::vector<Entry>& entries_ref, const std::string& stem, double time, std::uint64_t step) {
+    std::vector<Entry> entries = entries_ref;
+    bool replaced = false;
+    for (auto& e : entries)
+        if (e.name == stem + ".vtkhdf") {
+            e.time = time;
+            replaced = true;
+        }
+    if (!replaced) {
+        auto at = entries.end();
+        while (at != entries.begin() && (at - 1)->step > step) --at;
+        entries.insert(at, Entry{stem + ".vtkhdf", time, step});
+    }
+    write_series(dir / (name + ".vtkhdf.series"), entries);
+    entries_ref = std::move(entries);
+}
+
+std::string stem_of(const std::string& name, std::uint64_t step) {
+    char suffix[32];
+    std::snprintf(suffix, sizeof suffix, "_%010llu", static_cast<unsigned long long>(step));
+    return name + suffix;
+}
+
 void write_snapshot_files(const std::filesystem::path& dir, const std::string& name, bool vtkhdf, bool legacy,
                           std::vector<Entry>& entries_ref, const Snapshot& s) {
-    char suffix[32];
-    std::snprintf(suffix, sizeof suffix, "_%010llu", static_cast<unsigned long long>(s.step));
-    const std::string stem = name + suffix;
+    const std::string stem = stem_of(name, s.step);
 
     if (vtkhdf) {
         write_vtkhdf(dir / (stem + ".vtkhdf"), s);
         const double time = s.m_kg_s ? double(s.step) * (*s.m_kg_s)[2] : double(s.step);
-        std::vector<Entry> entries = entries_ref;
-        bool replaced = false;
-        for (auto& e : entries)
-            if (e.name == stem + ".vtkhdf") {
-                e.time = time;
-                replaced = true;
-            }
-        if (!replaced) {
-            auto at = entries.end();
-            while (at != entries.begin() && (at - 1)->step > s.step) --at;
-            entries.insert(at, Entry{stem + ".vtkhdf", time, s.step});
-        }
-        write_series(dir / (name + ".vtkhdf.series"), entries);
-        entries_ref = std::move(entries);
+        add_to_series(dir, name, entries_ref, stem, time, s.step);
     }
     if (legacy) write_vtk_legacy(dir / (stem + ".vtk"), s);
 }
@@ -205,6 +213,15 @@ void FieldOutput::write(const Snapshot& s) {
     detail::validate(s, "IO-15");
     if (st.vtkhdf) detail::check_vtkhdf_shape(s);
     write_snapshot_files(st.dir, st.name, st.vtkhdf, st.legacy, st.entries, s);
+}
+
+void FieldOutput::write_amr(AmrOutput& a) {
+    drain();
+    State& st = *state_;
+    const std::string stem = stem_of(st.name, a.step);
+    write_vtkhdf_amr(st.dir / (stem + ".vtkhdf"), a);
+    const double time = a.m_kg_s ? double(a.step) * (*a.m_kg_s)[2] : double(a.step);
+    add_to_series(st.dir, st.name, st.entries, stem, time, a.step);
 }
 
 void FieldOutput::write_async(Snapshot s) {

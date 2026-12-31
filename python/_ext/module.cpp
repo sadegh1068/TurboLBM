@@ -574,7 +574,7 @@ NB_MODULE(_turbolbm, m) {
         .def("diagnostic_values", &diagnostic_values)
         .def("forces", &turbolbm::Simulation::forces)
         .def("output_fields", &turbolbm::Simulation::output_fields, "path"_a, "fields"_a, "every"_a, "box"_a.none() = nb::none(), "stride"_a = 1,
-             "formats"_a = std::vector<std::string>{"vtkhdf"})
+             "formats"_a = std::vector<std::string>{"vtkhdf"}, "levels"_a = "root")
         .def("output_images", &turbolbm::Simulation::output_images, "images"_a)
         .def("live_window", &turbolbm::Simulation::live_window, "window"_a)
         .def("window_open", &turbolbm::Simulation::window_open)

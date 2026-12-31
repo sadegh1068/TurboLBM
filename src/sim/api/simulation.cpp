@@ -223,7 +223,7 @@ void Simulation::Impl::diagnostic_force(std::string name, Body b, std::uint64_t 
 }
 
 void Simulation::Impl::output_fields(std::string path, std::vector<std::string> fields, std::uint64_t every, std::optional<std::array<std::array<std::uint32_t, 3>, 2>> box, std::uint32_t stride,
-                                     std::vector<std::string> formats) {
+                                     std::vector<std::string> formats, const std::string& levels) {
     require_open("output_fields");
     if (path.empty()) bad("IO-16: an output needs a directory");
     if (fields.empty()) bad("IO-16: an output needs at least one field");
@@ -232,6 +232,12 @@ void Simulation::Impl::output_fields(std::string path, std::vector<std::string> 
     if (formats.empty()) bad("IO-15: an output needs at least one format");
     for (const std::string& f : formats)
         if (f != "vtkhdf" && f != "vtk") bad("IO-15: format '" + f + "' is none of vtkhdf, vtk");
+    if (levels != "root" && levels != "all") bad("IO-16: levels '" + levels + "' is none of root, all");
+    if (levels == "all") {
+        if (box || stride != 1) bad("IO-16: levels = 'all' writes every level whole; box and stride do not apply to it");
+        for (const std::string& f : formats)
+            if (f != "vtkhdf") bad("IO-15: levels = 'all' is written as vtkhdf only; format '" + f + "' cannot hold levels");
+    }
     if (box) {
         for (std::size_t a = 0; a < 3; ++a)
             if (!((*box)[0][a] < (*box)[1][a] && (*box)[1][a] <= opt.shape[a])) bad("IO-16: the box must satisfy lo < hi <= shape on every axis");
@@ -243,6 +249,7 @@ void Simulation::Impl::output_fields(std::string path, std::vector<std::string> 
     o.box = box;
     o.stride = stride;
     o.formats = std::move(formats);
+    o.all_levels = levels == "all";
     std::size_t same = 0;
     for (const OutputDecl& e : outs) same += e.path == o.path;
     o.series = same == 0 ? std::string("fields") : "fields_" + std::to_string(same);
@@ -506,8 +513,8 @@ void Simulation::diagnostic_force(std::string name, Body b, std::uint64_t every,
 std::vector<std::array<double, 7>> Simulation::diagnostic_values(std::string name) { return impl_->diagnostic_values(name); }
 Simulation::ForceValue Simulation::forces(Body b) { return impl_->forces(b); }
 void Simulation::output_fields(std::string path, std::vector<std::string> fields, std::uint64_t every, std::optional<std::array<std::array<std::uint32_t, 3>, 2>> box, std::uint32_t stride,
-                               std::vector<std::string> formats) {
-    impl_->output_fields(std::move(path), std::move(fields), every, box, stride, std::move(formats));
+                               std::vector<std::string> formats, const std::string& levels) {
+    impl_->output_fields(std::move(path), std::move(fields), every, box, stride, std::move(formats), levels);
 }
 void Simulation::checkpoint(std::filesystem::path path, std::uint64_t every, std::uint32_t keep) { impl_->checkpoint(std::move(path), every, keep); }
 void Simulation::write_checkpoint() {

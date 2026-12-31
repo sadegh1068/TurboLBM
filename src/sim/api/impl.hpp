@@ -109,6 +109,7 @@ struct Simulation::Impl {
         std::optional<std::array<std::array<std::uint32_t, 3>, 2>> box;
         std::uint32_t stride = 1;
         std::vector<std::string> formats;
+        bool all_levels = false;   // every level of a refined run in one file
         std::string series;
         std::unique_ptr<turbolbm::sim::out::FieldOutput> writer;
     };
@@ -273,7 +274,8 @@ struct Simulation::Impl {
     void diagnostic_force(std::string name, Body, std::uint64_t every, std::uint32_t flush, std::uint64_t start);
     std::vector<std::array<double, 7>> diagnostic_values(const std::string& name);
     Simulation::ForceValue forces(Body);
-    void output_fields(std::string path, std::vector<std::string> fields, std::uint64_t every, std::optional<std::array<std::array<std::uint32_t, 3>, 2>> box, std::uint32_t stride, std::vector<std::string> formats);
+    void output_fields(std::string path, std::vector<std::string> fields, std::uint64_t every, std::optional<std::array<std::array<std::uint32_t, 3>, 2>> box, std::uint32_t stride, std::vector<std::string> formats, const std::string& levels);
+    void write_levels(OutputDecl& o, std::uint64_t t);
     void checkpoint(std::filesystem::path path, std::uint64_t every, std::uint32_t keep);
     void output_images(const Images&);
     void live_window(const Window&);

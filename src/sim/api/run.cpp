@@ -144,6 +144,10 @@ void Simulation::Impl::write_outputs(std::uint64_t t) {
     else engine->finish();
     for (OutputDecl& o : outs) {
         if (o.every == 0 || t == 0 || t % o.every != 0) continue;
+        if (o.all_levels) {
+            write_levels(o, t);
+            continue;
+        }
         turbolbm::sim::out::Snapshot snap;
         snap.step = t;
         snap.grid = opt.shape;

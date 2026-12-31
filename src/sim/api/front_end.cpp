@@ -336,6 +336,7 @@ std::string Simulation::Impl::front_end_text() const {
             if (!rel.empty()) t += "rel = " + q(sa::path_to_utf8(rel)) + "\n";
         }
         if (o.box) t += "box = [" + u3((*o.box)[0]) + ", " + u3((*o.box)[1]) + "]\n";
+        if (o.all_levels) t += "levels = \"all\"\n";
         t += "\n";
     }
     t += images_text();
@@ -655,7 +656,8 @@ void Simulation::Impl::restart_impl(turbolbm::sim::ckpt::Loaded&& loaded, const 
                 if (b.size() != 2 || !b.get(0)->is_array() || !b.get(1)->is_array()) bad("has a box that is not a pair of triples");
                 box = std::array<std::array<std::uint32_t, 3>, 2>{u3_of(*b.get(0)->as_array()), u3_of(*b.get(1)->as_array())};
             }
-            output_fields(out_path, strs_of(o, "fields"), static_cast<std::uint64_t>(int_of(o, "every")), box, static_cast<std::uint32_t>(int_of(o, "stride")), strs_of(o, "formats"));
+            output_fields(out_path, strs_of(o, "fields"), static_cast<std::uint64_t>(int_of(o, "every")), box, static_cast<std::uint32_t>(int_of(o, "stride")), strs_of(o, "formats"),
+                          o.contains("levels") ? str_of(o, "levels") : "root");
         }
     }
     if (const toml::array* a = root.get_as<toml::array>("particles_output")) {

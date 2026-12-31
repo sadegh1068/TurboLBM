@@ -6,6 +6,7 @@
 #include <string>
 
 #include "sim/io/output/snapshot.hpp"
+#include "sim/io/output/vtkhdf.hpp"
 
 namespace turbolbm::sim::out {
 
@@ -18,6 +19,7 @@ public:
     void drop_after(std::uint64_t step);
     void write(const Snapshot&);
     void write_async(Snapshot);
+    void write_amr(AmrOutput&);
     void drain();
 
 private:

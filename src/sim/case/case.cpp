@@ -154,7 +154,7 @@ const std::vector<KeyDef>& diagnostic_keys() {
 }
 const std::vector<KeyDef>& output_keys() {
     static const std::vector<KeyDef> k = {{"kind", T::Str},  {"path", T::Str, true}, {"fields", T::StrList}, {"every", T::UInt, true}, {"box", T::Box},
-                                          {"stride", T::UInt32}, {"format", T::StrOrList}, {"formats", T::StrList},
+                                          {"stride", T::UInt32}, {"format", T::StrOrList}, {"formats", T::StrList}, {"levels", T::Str},
                                           {"particles", T::Str}, {"attributes", T::StrList}, {"flush", T::UInt32},
                                           {"name", T::Str}, {"size", T::UIntVec}, {"mode", T::Str}, {"scalar", T::Str}, {"iso", T::Num}, {"walls", T::Bool}, {"tracers", T::Str}, {"colour_by", T::Str},
                                           {"range", T::NumVec}, {"depth", T::UInt}, {"refractive_index", T::Num}, {"surface_colour", T::NumVec}, {"wall_colour", T::NumVec}, {"tracer_colour", T::NumVec},
@@ -412,6 +412,7 @@ struct Plan {
     struct Out {
         std::string path;
         std::vector<std::string> fields, formats;
+        std::string levels = "root";
         std::uint64_t every = 0;
         std::optional<std::array<std::array<std::uint32_t, 3>, 2>> box;
         std::uint32_t stride = 1, line = 0;
@@ -1006,7 +1007,7 @@ private:
         const bool particles_out = t.get("kind") && str(*t.get("kind")) == "ParticlesOutput";
         const bool images_out = t.get("kind") && str(*t.get("kind")) == "Images";
         {
-            const std::vector<std::string> universe = {"fields", "box", "stride", "format", "formats", "particles", "attributes", "flush", "name", "size", "mode", "scalar", "iso", "walls", "tracers", "colour_by", "range", "depth",
+            const std::vector<std::string> universe = {"fields", "box", "stride", "format", "formats", "levels", "particles", "attributes", "flush", "name", "size", "mode", "scalar", "iso", "walls", "tracers", "colour_by", "range", "depth",
                                                        "refractive_index", "surface_colour", "wall_colour", "tracer_colour", "terminal_colour", "sky", "cameras", "outline", "slices"};
             if (images_out) {
                 restrict_keys(t, "output", "output 'Images'", universe, {"name", "size", "mode", "scalar", "iso", "walls", "tracers", "colour_by", "range", "depth", "refractive_index", "surface_colour", "wall_colour", "tracer_colour",
@@ -1019,7 +1020,7 @@ private:
                 read_particles_output(t);
                 return;
             }
-            restrict_keys(t, "output", "output 'Fields'", universe, {"fields", "box", "stride", "format", "formats"});
+            restrict_keys(t, "output", "output 'Fields'", universe, {"fields", "box", "stride", "format", "formats", "levels"});
             require_keys(t, "output", "output 'Fields'", {"fields"});
         }
         Plan::Out o;
@@ -1047,6 +1048,7 @@ private:
         } else {
             o.formats = {"vtkhdf"};
         }
+        if (const toml::node* n = t.get("levels")) o.levels = str(*n);
         plan.outs.push_back(std::move(o));
     }
 
@@ -1221,7 +1223,7 @@ public:
         }
         for (const Plan::Face& f : plan.faces) api("[[boundary]]", f.line, [&] { made->boundary(f.face, f.cond); });
         for (const Plan::Diag& d : plan.diags) api("[[diagnostic]]", d.line, [&] { made->diagnostic_force(d.name, bodies[d.geo], d.every, d.flush, d.start); });
-        for (const Plan::Out& o : plan.outs) api("[[output]]", o.line, [&] { made->output_fields(o.path, o.fields, o.every, o.box, o.stride, o.formats); });
+        for (const Plan::Out& o : plan.outs) api("[[output]]", o.line, [&] { made->output_fields(o.path, o.fields, o.every, o.box, o.stride, o.formats, o.levels); });
         for (const Plan::POut& o : plan.pouts) api("[[output]]", o.line, [&] { made->output_particles(o.path, o.set, o.attributes, o.every, o.flush, o.formats); });
         for (const Plan::Img& g : plan.imgs) api("[[output]]", g.line, [&] { made->output_images(g.decl); });
         for (const Plan::Part& p : plan.parts) api("[[particles]]", p.line, [&] { made->particles(p.set).add(p.positions, p.kind, p.force, p.si); });
