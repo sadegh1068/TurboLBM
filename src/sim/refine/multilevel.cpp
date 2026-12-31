@@ -745,6 +745,7 @@ void MultiLevelEngine::set_parameter(std::string_view name, std::vector<double> 
     }
     for (std::size_t i = 0; i < patches_.size(); ++i) {
         PatchNode& p = patches_[i];
+        if (p.tiles && name.starts_with("stg_bc_")) continue;   // only the unrefined grid makes turbulence
         std::vector<double> scaled = value;
         if (name == "body_force" && p.geom.level > 0) {
             const double s = static_cast<double>(1ull << p.geom.level);

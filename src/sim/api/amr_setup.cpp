@@ -197,7 +197,7 @@ void Simulation::Impl::amr_check() const {
     if (opt.storage.size() > 3 && opt.storage.ends_with("_sr"))
         refuse("storage='" + opt.storage + "' rounds with random numbers that depend on the place of a cell in memory, so the result would depend on where a tile is stored; use the storage without '_sr'");
     if (need.wall_function) no("a wall function");
-    if (stg_force || stg_velocity) no("synthetic turbulence");
+    if (stg_force) refuse("synthetic turbulence as a volume force cannot be used with adaptive tiles; make it at an inlet of the unrefined grid, with mode='velocity'");
     if (amr_state->kind == rf::SensorKind::scalar && !thermal_on()) refuse("the sensor 'scalar' is the gradient of T, and the run has no Thermal");
 }
 
@@ -424,7 +424,8 @@ void Simulation::Impl::amr_setups(const md::ModelConfig& root_cfg, const std::ar
         rf::MultiLevelEngine::PatchSetup ps;
         ps.geom = rf::tile_level_geometry(t);
         ps.model_cfg = rf::scale_model_config(root_cfg, *lat, ps.geom, false, opt.collision.viscosity, kind, opt.collision.magic, opt.collision.preset, opt.collision.bulk_viscosity);
-        std::erase_if(ps.model_cfg.modules, [](const std::string& m) { return m == "boundary.pressure" || m == "thermal.outlet" || m == "boundary.interpolated" || m == "observe.force" || m == "observe.force_wall"; });   // no tile comes near such a cell
+        std::erase_if(ps.model_cfg.modules, [](const std::string& m) { return m == "boundary.pressure" || m == "thermal.outlet" || m == "boundary.interpolated" || m == "observe.force" || m == "observe.force_wall" || m == "boundary.stg"; });   // no tile comes near such a cell
+        std::erase_if(ps.model_cfg.params, [](const auto& p) { return p.first.starts_with("stg_bc_"); });
         ps.driver_opt = driver_options();
         ps.tau = 0.5 + scale * (tau0 - 0.5);
         ps.body_force = {f0[0] / scale, f0[1] / scale, f0[2] / scale};
