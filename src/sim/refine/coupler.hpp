@@ -64,6 +64,10 @@ struct CouplerSpec {
     double T_ref = 0.0;
     bool g_neq_unscaled = false;
 
+    bool buoyancy = false;         // the force -beta (T - T0) g of the scalar beside the uniform one, with the gravity of each level
+    double beta = 0.0, T0 = 1.0;
+    std::array<double, 3> gravity_c{0.0, 0.0, 0.0}, gravity_f{0.0, 0.0, 0.0};
+
     bool moving_wall = false;
     model::Elem u_elem_c = model::Elem::f32;
     std::uint32_t kind_moving_wall_c = 0;
@@ -99,6 +103,7 @@ public:
     RefinementCoupler& operator=(const RefinementCoupler&) = delete;
 
     void set_forces(std::array<double, 3> force_c, std::array<double, 3> force_f);
+    void set_buoyancy(double beta, double T0, std::array<double, 3> gravity_c, std::array<double, 3> gravity_f);   // of a coupler that was built with it
     void set_taus(double tau_c, double tau_f);
     void set_taus_T(double tauT_c, double tauT_f);
     void set_taus_bulk(double tau2_c, double tau2_f);

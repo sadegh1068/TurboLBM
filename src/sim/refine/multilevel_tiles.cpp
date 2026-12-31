@@ -142,11 +142,6 @@ void gather(const TileGrid& g, std::span<const std::uint32_t> ids, const std::by
     });
 }
 
-bool acts(const model::ModelConfig& c, const char* name) {
-    const auto it = c.params.find(name);
-    return it != c.params.end() && std::any_of(it->second.v.begin(), it->second.v.end(), [](double v) { return v != 0.0; });
-}
-
 /* What cannot run with levels of tiles: the settings of any grid, and the modules of a level. The same for both forms of storage, and known before any grid is built. */
 void check_model(const model::ModuleRegistry& modules, const model::ModelConfig& c, bool of_tiles) {
     if (const auto no = of_tiles ? model::refused_by_storage(modules, c, true) : std::nullopt) bad_cfg("the module '" + no->module + "' cannot be used (" + no->why + ")");
@@ -160,7 +155,6 @@ void check_model(const model::ModuleRegistry& modules, const model::ModelConfig&
             bad_cfg("the module '" + m->name + "' cannot be used: its field '" + f.name + "' holds a value per cell between steps, and a new tile has none for it");
         }
     }
-    if (acts(c, "beta") && acts(c, "gravity")) bad_cfg("buoyancy (beta != 0 and a non-zero gravity) cannot be used; a passive scalar can");
 }
 
 }
@@ -202,8 +196,6 @@ void MultiLevelEngine::prepare_tiles(backend::Device& dev, const model::ModuleRe
     for (const PatchSetup& s : setups) check_model(modules, s.model_cfg, s.tiles.has_value());
 
     dev_ = &dev;
-    beta_acts_ = acts(setups[0].model_cfg, "beta");
-    gravity_acts_ = acts(setups[0].model_cfg, "gravity");
     all_whole_ = std::all_of(setups.begin() + 1, setups.end(), [](const PatchSetup& p) { return p.tiles->whole; });
     if (all_whole_) {   // the unrefined grid takes its cells from a list too, if it can
         model::BlockGeometry block = setups[0].model_cfg.block;

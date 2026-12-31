@@ -56,7 +56,6 @@ FEATURES = {
     "wall function": (wall_function, lambda lb: {"shape": (32, 32, 32), "collision": lb.Regularised(viscosity=0.001, sigma=0.9)}, "wall function"),
     "stochastic rounding": (nothing, lambda lb: {"storage": "f16s_sr"}, "_sr"),
     "strict": (nothing, lambda lb: {"policy": "strict"}, "strict"),
-    "buoyancy": (nothing, lambda lb: {"modules": [lb.Thermal(tau=0.8, beta=1e-3, gravity=(0, 0, -1e-4))]}, "buoyancy"),
     "free surface": (lambda lb, sim, out: sim.fill(lb.Box((0, 0, 0), (16, 16, 8))), lambda lb: {"modules": [lb.FreeSurface(sigma=0.0)]}, "free surface"),
     "phase field": (phase_field, lambda lb: {"modules": [lb.PhaseField(rho_light=0.1, rho_heavy=1.0, nu_light=0.1, nu_heavy=0.1, sigma=1e-3, xi=4.0, mobility=0.1)]}, "phase"),
     "particles": (nothing, lambda lb: {"modules": [lb.Particles(capacity=16)]}, "particles"),

@@ -337,7 +337,6 @@ TEST_CASE("tile levels: a model that tiles cannot run is refused with the same t
         {"'streaming.inplace'", [](md::ModelConfig& c) { std::replace(c.modules.begin(), c.modules.end(), std::string("streaming.inplace"), std::string("streaming.two_array")); }},
         {"'implicit'", [](md::ModelConfig& c) { c.wall = md::WallMode::implicit; }},
         {"stochastic rounding", [](md::ModelConfig& c) { c.stochastic_rounding = true; }},
-        {"buoyancy", [&](md::ModelConfig& c) { set(c, "beta", {0.1}), set(c, "gravity", {0.0, -1e-4, 0.0}); }},
     };
     for (const Case& k : refused) {
         CAPTURE(std::string(k.names));
@@ -347,7 +346,8 @@ TEST_CASE("tile levels: a model that tiles cannot run is refused with the same t
         CHECK(slots == whole);
     }
     // What tiles can run gets as far as the unrefined grid.
-    const std::vector<std::function<void(md::ModelConfig&)>> accepted = {[](md::ModelConfig&) {}, [&](md::ModelConfig& c) { set(c, "beta", {0.1}); }, [&](md::ModelConfig& c) { set(c, "gravity", {0.0, -1e-4, 0.0}); }};
+    const std::vector<std::function<void(md::ModelConfig&)>> accepted = {[](md::ModelConfig&) {}, [&](md::ModelConfig& c) { set(c, "beta", {0.1}); }, [&](md::ModelConfig& c) { set(c, "gravity", {0.0, -1e-4, 0.0}); },
+                                                                           [&](md::ModelConfig& c) { set(c, "beta", {0.1}), set(c, "gravity", {0.0, -1e-4, 0.0}); }};
     for (std::size_t i = 0; i < accepted.size(); ++i)
         for (const bool whole : {false, true}) {
             CAPTURE(i);

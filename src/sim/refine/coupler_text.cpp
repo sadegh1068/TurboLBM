@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "backend/probe.hpp"
+#include "base/error.hpp"
 #include "model/gen_storage/gen_storage.hpp"
 #include "model/gen_streaming/slot_tables.hpp"
 #include "sim/refine/tile_lists.hpp"
@@ -35,6 +36,24 @@ void splice_inline(std::string& s, const std::string& marker, const std::string&
         s.replace(at, marker.size(), text);
         at += text.size();
     }
+}
+
+/* The buoyant force -beta (T - T0) g on both levels, added to the uniform one. T is that of the target cell, from its interpolated or restricted g, from which the next step of its level takes the force too.
+   So the part of the non-equilibrium that the force makes is exchanged between the levels and not scaled with the relaxation times. */
+static void buoyancy_text(std::string& s, bool on) {
+    const auto force = [&](const std::string& first, const std::string& next) {
+        if (!on) return std::string();
+        std::string t = "    {\n        float buoy_T = " + first + ";\n        for (int k = 1; k < G_Q; ++k) buoy_T += " + next + ";\n        buoy_T += T_REF;\n";
+        for (const std::string a : {"x", "y", "z"})
+            for (const std::string l : {"c", "f"}) t += "        f" + l + "_" + a + " = f" + l + "_" + a + " - buoy_beta * (buoy_T - buoy_T0) * buoy_g" + l + "_" + a + ";\n";
+        return t + "    }\n";
+    };
+    splice_line(s, "@BUOY_C2F@", force("g_interp[0]", "g_interp[k]"));
+    splice_line(s, "@BUOY_F2C@", force("g_avg[0] * inv_w", "g_avg[k] * inv_w"));
+    splice_inline(s, "@BUOY_ARGS@", on ? ",\n    const float buoy_beta, const float buoy_T0,\n    const float buoy_gc_x, const float buoy_gc_y, const float buoy_gc_z,\n    const float buoy_gf_x, const float buoy_gf_y, const float buoy_gf_z" : "");
+    if (!on) return;
+    splice_inline(s, "const float fc_x, const float fc_y, const float fc_z,", "float fc_x, float fc_y, float fc_z,");
+    splice_inline(s, "const float ff_x, const float ff_y, const float ff_z", "float ff_x, float ff_y, float ff_z");
 }
 
 /* The sizes of the tiles, their blocks and work groups. A restriction takes the first covered parent cell of a tile from a list. */
@@ -69,6 +88,7 @@ static std::string tile_defines(const CouplerSpec& sp) {
 std::string generate_coupler_source(const CouplerSpec& sp, std::size_t snap_count) {
     const Lattice& lat = *sp.lat;
     const Lattice* lat_g = sp.lat_g;
+    if (sp.buoyancy && lat_g == nullptr) throw Error(ErrorKind::Internal, "refinement coupler: buoyancy without a scalar");
     const int Q = lat.q;
     const int D = lat.dim;
     const int stencil_n = (D == 3) ? 27 : 9;
@@ -343,7 +363,7 @@ KERNEL void refine_c2f(
     const float tau_f,
     const float trt_lambda,
     const float fc_x, const float fc_y, const float fc_z,
-    const float ff_x, const float ff_y, const float ff_z@LES_ARGS@@CUM_ARGS@@G_C2F_ARGS@@EDGE_ARGS@)
+    const float ff_x, const float ff_y, const float ff_z@LES_ARGS@@BUOY_ARGS@@CUM_ARGS@@G_C2F_ARGS@@EDGE_ARGS@)
 {
     const uint gid = (uint)get_global_id(0);
     if (gid >= ghost_count) return;
@@ -489,6 +509,7 @@ KERNEL void refine_c2f(
     }
     const float rho = 1.0f + sum_f;
     const float inv_rho = 1.0f / rho;
+@BUOY_C2F@
     const float ux = (jx + 0.5f * fc_x) * inv_rho;
     const float uy = (jy + 0.5f * fc_y) * inv_rho;
     const float uz = (jz + 0.5f * fc_z) * inv_rho;
@@ -591,7 +612,7 @@ KERNEL void refine_f2c(
     const float tau_f,
     const float trt_lambda,
     const float fc_x, const float fc_y, const float fc_z,
-    const float ff_x, const float ff_y, const float ff_z@LES_ARGS@@CUM_ARGS@@G_F2C_ARGS@)
+    const float ff_x, const float ff_y, const float ff_z@LES_ARGS@@BUOY_ARGS@@CUM_ARGS@@G_F2C_ARGS@)
 {
     const uint cov_nx = (uint)(HI_X - LO_X);
     const uint cov_ny = (uint)(HI_Y - LO_Y);
@@ -731,6 +752,7 @@ KERNEL void refine_f2c(
     }
     const float rho = 1.0f + sum_f;
     const float inv_rho = 1.0f / rho;
+@BUOY_F2C@
     const float ux = (jx + 0.5f * ff_x) * inv_rho;
     const float uy = (jy + 0.5f * ff_y) * inv_rho;
     const float uz = (jz + 0.5f * ff_z) * inv_rho;
@@ -804,6 +826,7 @@ KERNEL void refine_f2c(
     splice_line(src, "@CUM_F2C_TRACE@", trace("(2.0f * tau2_c) / tau2_f"));
     splice_inline(src, "@CUM_TERM@", sp.cumulant ? " + cum_iso * W[k] * (float)(CX[k] * CX[k] + CY[k] * CY[k] + CZ[k] * CZ[k] - 1)" : "");
     splice_inline(src, "@LES_ARGS@", sp.les_mode == LesMode::smagorinsky ? ",\n    const float les_cs2" : "");
+    buoyancy_text(src, sp.buoyancy);
     splice_inline(src, "@CUM_ARGS@", sp.cumulant ? ",\n    const float tau2_c, const float tau2_f" : "");
 
     splice_inline(src, "@MW_SNAP_ARGS@", sp.moving_wall ? ",\n    const GLOBAL u_c_t* restrict u_c" : "");
