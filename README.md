@@ -48,8 +48,6 @@ If you want to work on one of these, open an [issue](https://github.com/sadegh10
 
 The package is on [PyPI](https://pypi.org/project/turbolbm/) for Python 3.13 on 64-bit Windows and Linux. With another Python version, pip says "No matching distribution found". The commands further down are written for Windows; on Linux, use `python` instead of `py -3.13`.
 
-The [wall function](docs/GUIDE.md#7-wall-function-for-turbulent-flow), [adaptive refinement](docs/GUIDE.md#8-adaptive-refinement) and buoyancy with refinement are newer than version 0.1.2 on PyPI. Until the next release, [build from source](#build-from-source) to use them.
-
 ### Windows
 
 You need 64-bit Windows and a current driver for your GPU (it must support OpenCL 1.2 or newer). Without a GPU, install the [Intel OpenCL CPU runtime](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-cpu-runtime-for-opencl-applications-with-sycl-support.html).
@@ -60,7 +58,7 @@ You need 64-bit Windows and a current driver for your GPU (it must support OpenC
 py -3.13 -m pip install turbolbm
 ```
 
-**Without Python:** download [turbolbm-0.1.2-windows-x64.zip](https://github.com/sadegh1068/TurboLBM/releases/download/v0.1.2/turbolbm-0.1.2-windows-x64.zip) and unpack it. It contains the program `turbolbm-run`, which reads a case from a text file.
+**Without Python:** download [turbolbm-0.2.0-windows-x64.zip](https://github.com/sadegh1068/TurboLBM/releases/download/v0.2.0/turbolbm-0.2.0-windows-x64.zip) and unpack it. It contains the program `turbolbm-run`, which reads a case from a text file.
 
 ### Linux (experimental)
 
@@ -72,6 +70,8 @@ sudo apt update
 sudo apt install python3.13-venv
 sudo ubuntu-drivers install    # then restart the PC
 ```
+
+In WSL, TurboLBM runs on the processor, even if the OpenCL runtime lists your graphics card.
 
 Install TurboLBM in a Python environment:
 
