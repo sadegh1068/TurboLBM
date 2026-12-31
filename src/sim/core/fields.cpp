@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include "base/error.hpp"
+#include "model/assembler/bricks.hpp"
 #include "model/modules/registry.hpp"
 
 namespace turbolbm::sim {
@@ -62,6 +63,10 @@ std::uint64_t owned_to_padded(const model::BlockGeometry& g, std::uint32_t i, st
 
 FieldAccess::FieldAccess(Driver& d, const BuiltModel& b) : drv_(&d), built_(&b) {}
 
+void FieldAccess::check_order() const {
+    if (drv_->plain_order()) throw Error(ErrorKind::Internal, "a field of a block of bricks that is in the plain order for a while");
+}
+
 const model::FieldSpec& FieldAccess::spec(std::string_view field) const {
     const model::FieldSpec* f = built_->registry.fields.find(field);
     if (f == nullptr) fail("ARCH-25: unknown field '" + std::string(field) + "'");
@@ -79,6 +84,7 @@ std::vector<std::string> FieldAccess::names() const {
 HostArray FieldAccess::host(std::string_view field) {
     const model::FieldSpec& f = spec(field);
     const model::BlockGeometry& g = built_->registry.fields.block();
+    check_order();
     const std::vector<std::byte> dev = drv_->read(field);
     HostArray h;
     h.field = f.name;
@@ -97,8 +103,22 @@ HostArray FieldAccess::host(std::string_view field) {
         for (std::uint32_t k = 0; k < g.owned[2]; ++k)
             for (std::uint32_t j = 0; j < g.owned[1]; ++j) {
                 const std::size_t hn = c * cells + static_cast<std::size_t>(g.owned[0]) * (j + static_cast<std::size_t>(g.owned[1]) * k);
-                std::memcpy(&h.bytes[hn * w], &dev[(c * np + owned_to_padded(g, 0, j, k)) * w], g.owned[0] * w);
+                const std::uint32_t run = model::has_bricks(g.brick) ? g.brick[0] : g.owned[0];
+                for (std::uint32_t i = 0; i < g.owned[0]; i += run) std::memcpy(&h.bytes[(hn + i) * w], &dev[(c * np + owned_to_padded(g, i, j, k)) * w], run * w);
             }
+    return h;
+}
+
+HostArray FieldAccess::stored(std::string_view field) {
+    const model::FieldSpec& f = spec(field);
+    HostArray h;
+    h.field = f.name;
+    h.elem = f.elem;
+    h.shape = {static_cast<std::uint32_t>(built_->registry.fields.block().cells_padded()), 1, 1};
+    h.components = f.components;
+    h.step = drv_->step();
+    h.bytes = drv_->read(field);
+    if (f.persistence == model::Persistence::derived) h.valid_time = drv_->valid_time(field);
     return h;
 }
 
@@ -113,6 +133,7 @@ EditKind FieldAccess::edit_kind(std::string_view field, bool finalised) const {
 void FieldAccess::upload(std::string_view field, const HostArray& base, const HostArray& edited, bool finalised) {
     const model::FieldSpec& f = spec(field);
     const model::BlockGeometry& g = built_->registry.fields.block();
+    check_order();
     if (finalised != drv_->started())
         fail(std::string("ARCH-25: upload of '") + f.name + "' given finalised = " + (finalised ? "true" : "false") + " but the driver has " + (drv_->started() ? "" : "not ") + "run setup()");
     const EditKind kind = edit_kind(field, finalised);

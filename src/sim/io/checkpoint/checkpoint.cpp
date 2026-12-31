@@ -279,6 +279,7 @@ void write_block_file(const fs::path& file, std::uint32_t block, const BlockPlac
     Hid f = file_h(H5Fcreate(utf8(file).c_str(), H5F_ACC_TRUNC, H5P_DEFAULT, fapl.get()), what, ErrorKind::Io);
     const model::BlockGeometry geo = geometry_of(place);
     const std::array<std::uint32_t, 3> padded = geo.padded();
+    if (st.brick[0] != 0 || st.plain_order) fail(ErrorKind::Internal, "IO-22: a checkpoint of a block of bricks: the file has the cells in the plain order");
 
     put_string(f.get(), "format", kFormat, ctx);
     put_attr(f.get(), "format_version", H5T_STD_I32LE, 0, nullptr, &version, ctx);

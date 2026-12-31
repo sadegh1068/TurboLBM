@@ -14,7 +14,12 @@
 #include <utility>
 
 #include "base/error.hpp"
+#include "base/util.hpp"
+#include "model/assembler/bricks.hpp"
+#include "model/assembler/cell_rows.hpp"
+#include "model/assembler/classes.hpp"
 #include "model/assembler/launch.hpp"
+#include "model/assembler/tile_links.hpp"
 #include "model/gen_particles/particle_step.hpp"
 #include "model/lattice/lattice.hpp"
 #include "model/program/fs_kernels.hpp"
@@ -52,6 +57,7 @@ struct Resolved {
     std::vector<std::string> field_writes;
     std::string list_field;
     bool prepares = false;
+    bool rows = false;   // the kernel reads the list of rows
     std::vector<std::size_t> invalidates;
     const ScheduledPass* exchange = nullptr;
     lagrangian::LagPass lag = lagrangian::LagPass::none;
@@ -129,7 +135,7 @@ struct Driver::Impl {
     Schedule sched;
     DriverOptions opts;
     std::vector<SetParity> initial_sets;
-    std::unique_ptr<backend::Queue> queue;
+    std::shared_ptr<backend::Queue> queue;
     std::map<std::string, std::unique_ptr<backend::Buffer>, std::less<>> buffers;
     std::map<std::string, SparseState, std::less<>> sparse;
     std::vector<Warning> records;
@@ -157,11 +163,21 @@ struct Driver::Impl {
     ConsumerTable consumers;
     std::vector<std::vector<std::size_t>> consumer_slots;
     bool in_callback = false;
+    bool cells_due = false;
     std::uint64_t callback_time = 0;
     std::uint64_t step = 0;
     std::uint64_t ended = 0;   // steps whose work the device has surely finished: `step` runs ahead of it
     bool stale_celltype = false;
     bool started = false;
+    bool caller_flushes = false;
+    std::unique_ptr<backend::Buffer> tile_links;
+    std::unique_ptr<backend::Buffer> cell_rows;
+    bool rows_all = true, rows_now_all = true;   // the list names every cell; the flag kRowsAll as the device has it now
+    bool plain_order = false;
+    bool all_fluid = false;
+    std::optional<std::uint64_t> step_items;
+    std::uint64_t step_skip = 0;
+    std::optional<std::uint64_t> cell_limit;
     std::uint64_t steps_window = 0, writing_window = 0, moments_window = 0;
     double host_window = 0.0;
     double wait_window = 0.0;
@@ -232,8 +248,15 @@ struct Driver::Impl {
 
     Impl(backend::Device& d, BuiltModel& b, Schedule s, DriverOptions o) : dev(d), built(b), sched(std::move(s)), opts(o), initial_sets(sched.sets) {}
 
-    void check_usable() const {
+    void check_failure() const {
         if (!failure.empty()) throw Error(ErrorKind::InvalidArgument, "driver is unusable after an earlier failure: " + failure);
+    }
+    void check_cells_due() const {
+        if (cells_due) throw Error(ErrorKind::Internal, "cells of this grid hold old values after a run of several levels");
+    }
+    void check_usable() const {
+        check_failure();
+        check_cells_due();
     }
 
     void wait_all() {
@@ -243,6 +266,11 @@ struct Driver::Impl {
 
     void check_outside_callback(const char* what, const char* req = "IO-14") const {
         if (in_callback) throw Error(ErrorKind::InvalidArgument, std::string(req) + ": " + what + " is not allowed inside on_sample");
+    }
+
+    // For everything on the host that finds cells by their place in the memory.
+    void check_order(const char* what) const {
+        if (plain_order) throw Error(ErrorKind::Internal, std::string(what) + " on a block of bricks that is in the plain order for a while");
     }
 
     backend::Buffer& field_buffer(std::string_view name) {
@@ -727,6 +755,52 @@ struct Driver::Impl {
         }
     }
 
+    // A change of several buffers that stops half-way leaves a state that no step may use.
+    template <class F>
+    void all_or_fail(const F& change) {
+        try {
+            change();
+        } catch (const std::exception& e) {
+            failure = e.what();
+            throw;
+        }
+    }
+
+    void put_cell_rows(const std::vector<std::uint32_t>& words) {
+        const std::uint64_t bytes = 4ull * words.size();
+        if (!cell_rows || cell_rows->size() < bytes) {
+            backend::BufferDesc d;
+            d.bytes = cell_rows ? std::max(bytes, cell_rows->size() + cell_rows->size() / 2) : bytes;
+            d.device_read_only = true;
+            if (cell_rows) queue->finish();
+            cell_rows = dev.allocate(d);
+            for (const model::KernelInfo& info : built.source.kernels)
+                for (const model::KernelArg& a : info.args)
+                    if (a.src.kind == model::ArgSource::Kind::cell_rows) built.program->kernel(info.name).set(a.name, *cell_rows);
+        }
+        (void)queue->write(*cell_rows, 0, bytes, words.data());
+        all_fluid = words[model::kRowsFluid] != 0;
+        rows_all = rows_now_all = words[model::kRowsAll] != 0;
+        plain_order = words[model::kRowsPlain] != 0;
+    }
+    void rows_for(bool whole) {
+        static constexpr std::uint32_t kFlag[2] = {0u, 1u};
+        if (!cell_rows || rows_all || rows_now_all == whole) return;
+        (void)queue->write(*cell_rows, std::uint64_t{model::kRowsAll} * 4, 4, &kFlag[whole ? 1 : 0]);
+        rows_now_all = whole;
+    }
+
+    void make_tile_links() {
+        const model::TileTable table = model::tile_table(built.config.block);
+        std::vector<std::uint32_t> none(table.entries, model::kNoLink);
+        none[table.inner] = 0;
+        backend::BufferDesc d;
+        d.bytes = 4ull * none.size();
+        d.device_read_only = true;
+        tile_links = dev.allocate(d);
+        (void)queue->write(*tile_links, 0, d.bytes, none.data());
+    }
+
     void bind_all() {
         for (const model::KernelInfo& info : built.source.kernels) {
             backend::Kernel& k = built.program->kernel(info.name);
@@ -758,7 +832,13 @@ struct Driver::Impl {
                     case K::parity:
                     case K::step: break;
                     case K::tile_links:
-                    case K::cell_rows: throw Error(ErrorKind::Internal, "the driver has no table for the argument '" + a.name + "'");
+                        if (!tile_links) make_tile_links();
+                        k.set(a.name, *tile_links);
+                        break;
+                    case K::cell_rows:
+                        if (!cell_rows) put_cell_rows(model::cell_rows_table(built.config.block, model::CellRows{{}, 0, 0, true}, opts.work_group).words);
+                        k.set(a.name, *cell_rows);
+                        break;
                 }
             }
         }
@@ -791,6 +871,7 @@ struct Driver::Impl {
             } else if (a.src.kind == model::ArgSource::Kind::step) {
                 r.step.push_back(a.name);
             }
+            r.rows = r.rows || a.src.kind == model::ArgSource::Kind::cell_rows;
         }
         for (const ParityArg& pa : r.parity) r.kernel->set(pa.name, std::uint32_t{0});
         for (const std::string& n : r.step) r.kernel->set(n, std::uint64_t{0});
@@ -836,8 +917,30 @@ struct Driver::Impl {
         return v;
     }
 
-    backend::Event enqueue(const Resolved& r, std::uint64_t t) {
+    std::uint64_t limited_cells() const { return cell_limit ? std::min(*cell_limit, owned_cells()) : owned_cells(); }
+
+    backend::Launch limited(backend::Launch l) const {
+        if (step_items) {
+            l.offset[0] = step_skip;
+            l.global[0] = cell_rows ? round_up(*step_items - step_skip, l.local[0]) : std::min(l.global[0], round_up(*step_items, l.local[0]));
+            return l;
+        }
+        const model::BlockGeometry& b = built.registry.fields.block();
+        if (l.dims == 1) {
+            l.global[0] = std::min(l.global[0], round_up(limited_cells(), l.local[0]));
+        } else {
+            const std::size_t last = b.owned[2] > 1 ? 2 : 1;
+            const std::uint64_t slice = last == 2 ? static_cast<std::uint64_t>(b.owned[0]) * b.owned[1] : b.owned[0];
+            l.global[last] = std::min(l.global[last], (limited_cells() + slice - 1) / slice);
+        }
+        return l;
+    }
+
+    // in_step: a pass that a cell limit and step items cut short; inside: a kernel that takes its cells from row_inside (health check).
+    backend::Event enqueue(const Resolved& r, std::uint64_t t, bool in_step = false, bool inside = false) {
         if (r.lag == lagrangian::LagPass::exchange) return lag->exchange_single();
+        if (plain_order && !r.rows) throw Error(ErrorKind::Internal, "a kernel that knows the cells in bricks only, while the block is stored in the plain order");
+        rows_for(!(inside || (in_step && step_items)));
         for (const ParityArg& pa : r.parity) r.kernel->set(pa.name, static_cast<std::uint32_t>((t + pa.add) & 1u));
         for (const std::string& n : r.step) r.kernel->set(n, t);
         backend::Launch launch = r.launch;
@@ -848,6 +951,13 @@ struct Driver::Impl {
             launch.dims = 1;
             launch.global = {(entries + opts.work_group - 1) / opts.work_group * opts.work_group, 1, 1};
             launch.local = {opts.work_group, 1, 1};
+        } else if (in_step && (cell_limit || step_items)) {
+            launch = limited(launch);
+            if (launch.global[0] * launch.global[1] * launch.global[2] == 0) {
+                for (const std::size_t slot : r.valid) valid[slot] = t;
+                for (const std::size_t slot : r.invalidates) valid[slot] = std::nullopt;
+                return {};
+            }
         }
         backend::Event e = r.lag != lagrangian::LagPass::none ? lag->launch(r.lag, *r.kernel) : queue->launch(*r.kernel, launch);
         for (const std::size_t slot : r.valid) valid[slot] = t;
@@ -864,6 +974,8 @@ struct Driver::Impl {
         for (const auto& [name, st] : sparse) { add(st.payload); add(st.list); add(st.keys); add(st.values); }
         for (const auto& [name, b] : views) add(b);
         add(celltype_next);
+        add(tile_links);
+        add(cell_rows);
         for (const auto& [name, a] : act) { add(a.cell); add(a.val); }
         add(red_part);
         add(red_res);
@@ -897,7 +1009,13 @@ struct Driver::Impl {
 
     backend::Event launch_health(std::uint32_t slot, std::uint64_t t) {
         const std::uint32_t L = opts.reduce_work_group;
-        const std::uint64_t groups = health_groups();
+        const std::uint64_t groups = (limited_cells() + L - 1) / L;
+        if (groups == 0) {
+            std::uint64_t* w = health_host.data() + static_cast<std::size_t>(slot) * model::kHealthComponents;
+            std::fill(w, w + model::kHealthComponents, std::uint64_t{0});
+            w[2] = w[3] = ~std::uint64_t{0};
+            return {};
+        }
         backend::Kernel& hk = built.program->kernel(health_kernel);
         hk.set("hc_part", *hc_part);
         hk.set("hc_lim2", static_cast<float>(opts.health_velocity * opts.health_velocity));
@@ -906,7 +1024,7 @@ struct Driver::Impl {
         r.launch.dims = 1;
         r.launch.global = {groups * L, 1, 1};
         r.launch.local = {L, 1, 1};
-        (void)enqueue(r, t);
+        (void)enqueue(r, t, false, true);
         backend::Kernel& combine = built.program->kernel("health_combine");
         combine.set("hc_part", *hc_part);
         combine.set("hc_res", *hc_res);
@@ -925,7 +1043,7 @@ struct Driver::Impl {
             rs.launch.dims = 1;
             rs.launch.global = {groups * L, 1, 1};
             rs.launch.local = {L, 1, 1};
-            (void)enqueue(rs, t);
+            (void)enqueue(rs, t, false, true);
             backend::Kernel& merge = built.program->kernel("health_combine_" + health_scalar_set);
             merge.set("hc_part", *hc_part);
             merge.set("hc_res", *hc_res);
@@ -941,6 +1059,7 @@ struct Driver::Impl {
         const std::uint64_t* w = health_host.data() + static_cast<std::size_t>(slot) * model::kHealthComponents;
         const model::BlockGeometry& b = built.registry.fields.block();
         const auto coords = [&](std::uint64_t i) {
+            if (model::has_bricks(b.brick)) return b.coords(i);
             const std::uint64_t nx = b.owned[0], ny = b.owned[1];
             return std::array<std::uint32_t, 3>{static_cast<std::uint32_t>(i % nx), static_cast<std::uint32_t>((i / nx) % ny), static_cast<std::uint32_t>(i / (nx * ny))};
         };
@@ -1327,7 +1446,7 @@ struct Driver::Impl {
         for (std::size_t i = 0; i < passes.size(); ++i) {
             enqueued = true;
             for (const std::string& w : passes[i].field_writes) prepared.erase(w);
-            backend::Event ev = enqueue(passes[i], t);
+            backend::Event ev = enqueue(passes[i], t, true);
             if (keep && i + 1 == passes.size()) kept.emplace_back(t, std::move(ev));
         }
     }
@@ -1344,7 +1463,7 @@ struct Driver::Impl {
             for (const Resolved& r : moments_passes) {
                 enqueued = true;
                 for (const std::string& w : r.field_writes) prepared.erase(w);
-                (void)enqueue(r, t);
+                (void)enqueue(r, t, true);
             }
         } catch (const std::exception& e) {
             if (enqueued) failure = e.what();
@@ -1396,6 +1515,58 @@ struct Driver::Impl {
         if (total > info.mem_bytes)
             throw Error(ErrorKind::Configuration, "[MEM-18] the model needs " + std::to_string(total) + " bytes with the lists of the sparse fields " + names + ", the device has " +
                                                       std::to_string(info.mem_bytes) + " bytes available");
+    }
+
+    // The cells of a list in the order of its entries, by their places in the memory; of a block of bricks always by their places in the bricks.
+    std::vector<std::uint64_t> list_cells(const SparseState& s) {
+        const model::BlockGeometry& b = built.registry.fields.block();
+        std::vector<std::uint64_t> out(static_cast<std::size_t>(s.entries));
+        if (out.empty()) return out;
+        if (b.index64()) {
+            queue->read(*s.list, 0, 8ull * out.size(), out.data()).wait();
+        } else {
+            std::vector<std::uint32_t> list(out.size());
+            queue->read(*s.list, 0, 4ull * list.size(), list.data()).wait();
+            std::copy(list.begin(), list.end(), out.begin());
+        }
+        const std::uint64_t nx = b.owned[0], ny = b.owned[1];
+        if (plain_order)
+            for (std::uint64_t& c : out) c = b.owned_index(static_cast<std::uint32_t>(c % nx), static_cast<std::uint32_t>(c / nx % ny), static_cast<std::uint32_t>(c / (nx * ny)));
+        return out;
+    }
+
+    // Writes a list again with its cells (places in the bricks, in the order of the entries) in the present order of the block.
+    void put_list(SparseState& s, const std::vector<std::uint64_t>& bricks) {
+        if (bricks.empty()) return;
+        const model::BlockGeometry& b = built.registry.fields.block();
+        const bool index64 = b.index64();
+        std::vector<std::uint64_t> cells = bricks;
+        if (plain_order)
+            for (std::uint64_t& n : cells) {
+                const std::array<std::uint32_t, 3> c = b.coords(n);
+                n = c[0] + b.owned[0] * (c[1] + std::uint64_t{b.owned[1]} * c[2]);
+            }
+        std::vector<std::uint32_t> entry(cells.size());
+        for (std::size_t e = 0; e < entry.size(); ++e) entry[e] = static_cast<std::uint32_t>(e);
+        std::sort(entry.begin(), entry.end(), [&](std::uint32_t x, std::uint32_t y) { return cells[x] < cells[y]; });
+        std::vector<std::uint64_t> keys(cells.size());
+        for (std::size_t e = 0; e < keys.size(); ++e) keys[e] = cells[entry[e]];
+        model::SparseTable table = model::build_sparse_table(keys, index64);
+        for (std::size_t i = 0; i < table.keys.size(); ++i)
+            if (table.keys[i] != model::sparse_empty_key(index64)) table.values[i] = entry[table.values[i]];
+        const auto put = [&](backend::Buffer& to, const std::vector<std::uint64_t>& v) {
+            if (index64) {
+                (void)queue->write(to, 0, 8ull * v.size(), v.data());
+                return;
+            }
+            std::vector<std::uint32_t> narrow;
+            narrow.reserve(v.size());
+            for (const std::uint64_t x : v) narrow.push_back(static_cast<std::uint32_t>(x));
+            (void)queue->write(to, 0, 4ull * narrow.size(), narrow.data());
+        };
+        put(*s.list, cells);
+        put(*s.keys, table.keys);
+        (void)queue->write(*s.values, 0, 4ull * table.values.size(), table.values.data());
     }
 
     void install_sparse(const std::vector<model::SparseList>& lists, bool partial = false, const std::map<std::uint32_t, std::array<double, 3>>* centroids_in = nullptr) {
@@ -1588,7 +1759,7 @@ Driver::Driver(backend::Device& dev, BuiltModel& built, Schedule schedule, Drive
             }
         }
     if (m.has_health_kernel()) (void)m.check_reduce_wg();
-    m.queue = dev.queue();
+    m.queue = options.queue ? options.queue : dev.queue();
     for (const model::FieldSpec& f : built.registry.fields.fields())
         if (f.persistence == model::Persistence::derived) m.derived.push_back(f.name);
     m.valid.assign(m.derived.size(), std::nullopt);
@@ -1696,6 +1867,7 @@ void Driver::check_diagnostic(const char* what, bool outside_callback) {
     Impl& m = *impl_;
     m.check_usable();
     if (outside_callback) m.check_outside_callback(what, "IO-10");
+    m.check_order(what);
     m.check_lists_current();
 }
 
@@ -1718,6 +1890,95 @@ void Driver::invalidate_derived() {
 }
 
 bool Driver::started() const { return impl_->started; }
+
+std::vector<std::uint64_t> Driver::sparse_cells(std::string_view field) {
+    Impl& m = *impl_;
+    m.check_usable();
+    if (!m.is_sparse(field)) throw Error(ErrorKind::InvalidArgument, "driver: '" + std::string(field) + "' is not a sparse field");
+    std::uint64_t bytes = 0;
+    (void)m.io_buffer(field, bytes);
+    return m.list_cells(m.sparse.find(field)->second);
+}
+
+void Driver::set_cell_limit(std::optional<std::uint64_t> cells) {
+    Impl& m = *impl_;
+    m.check_usable();
+    m.check_outside_callback("set_cell_limit");
+    if (cells && (m.any_split() || m.lag)) throw Error(ErrorKind::Configuration, "a cell limit on a block of a group or on a model with particles is not supported");
+    m.cell_limit = cells;
+}
+
+void Driver::set_step_items(std::optional<std::uint64_t> items, std::uint64_t skip) {
+    Impl& m = *impl_;
+    if (items && !m.tile_links && !m.cell_rows) throw Error(ErrorKind::Internal, "step items for a block without tiles and without a list of rows");
+    if (skip != 0 && (!m.cell_rows || !items || skip > *items || skip % m.opts.work_group != 0)) throw Error(ErrorKind::Internal, "a step cannot start at work item " + std::to_string(skip));
+    m.step_items = items;
+    m.step_skip = skip;
+}
+
+void Driver::set_caller_flushes(bool on) { impl_->caller_flushes = on; }
+
+backend::Buffer* Driver::tile_links() { return impl_->tile_links.get(); }
+
+void Driver::set_cell_rows(const std::vector<std::uint32_t>& words) {
+    Impl& m = *impl_;
+    m.check_usable();
+    if (!m.cell_rows || words.size() < model::kRowsHeader) throw Error(ErrorKind::Internal, "a list of rows for a block that takes none");
+    if (m.plain_order != (words[model::kRowsPlain] != 0)) throw Error(ErrorKind::Internal, "a list of rows does not change the order of the cells");
+    m.all_or_fail([&] { m.put_cell_rows(words); });
+}
+
+void Driver::set_plain_order(bool on) {
+    Impl& m = *impl_;
+    m.check_usable();
+    const model::BlockGeometry& block = m.built.registry.fields.block();
+    if (!m.cell_rows || !m.rows_all || !model::has_bricks(block.brick)) throw Error(ErrorKind::Internal, "the plain order is for a block of bricks that is stepped as a whole");
+    if (m.plain_order == on) return;
+    if (on && observed()) throw Error(ErrorKind::Internal, "the plain order while a consumer or a series takes samples");
+    std::map<std::string, std::vector<std::uint64_t>, std::less<>> lists;
+    for (const auto& [name, s] : m.sparse) lists.emplace(name, m.list_cells(s));
+    const std::uint32_t flag = on ? 1u : 0u;
+    m.all_or_fail([&] {
+        (void)m.queue->write(*m.cell_rows, std::uint64_t{model::kRowsPlain} * 4, 4, &flag);
+        m.plain_order = on;
+        // Every entry keeps its place, because the payloads are in this order: a list is no longer ascending in the plain order.
+        for (const auto& [name, cells] : lists) m.put_list(m.sparse.find(name)->second, cells);
+    });
+}
+
+void Driver::set_all_fluid(bool on) {
+    Impl& m = *impl_;
+    m.check_usable();
+    if (!m.cell_rows) throw Error(ErrorKind::Internal, "cells known to be fluid for a block without a list of rows");
+    if (m.all_fluid == on) return;
+    static constexpr std::uint32_t kFlag[2] = {0u, 1u};
+    (void)m.queue->write(*m.cell_rows, std::uint64_t{model::kRowsFluid} * 4, 4, &kFlag[on ? 1 : 0]);
+    m.all_fluid = on;
+}
+
+bool Driver::plain_order() const { return impl_->plain_order; }
+
+bool Driver::observed() const { return impl_->consumers.any() || !impl_->series.empty(); }
+
+void Driver::set_cells_due(bool on) { impl_->cells_due = on; }
+
+bool Driver::rules_see(std::span<const std::byte> words) const {
+    const Impl& m = *impl_;
+    const model::CelltypeLayout& layout = m.built.registry.celltypes;
+    const std::size_t w = model::elem_bytes(layout.elem());
+    for (const model::Module* mod : m.built.active.modules)
+        for (const model::BitGroupDecl& g : mod->celltypes) {
+            if (!g.rule) continue;
+            if (g.rule->near.empty() || m.built.modules == nullptr) return true;
+            const model::CellClass near = model::parse_class(g.rule->near, {*m.built.modules, layout, m.built.registry.kinds}, mod->name, g.rule->pos);
+            for (std::size_t i = 0; i < words.size() / w; ++i) {
+                std::uint32_t v = 0;
+                std::memcpy(&v, words.data() + i * w, w);
+                if (model::matches(near, layout, v)) return true;
+            }
+        }
+    return false;
+}
 
 std::size_t Driver::add_consumer(Consumer c) {
     Impl& m = *impl_;
@@ -2098,6 +2359,8 @@ RawState Driver::raw_state() {
     m.poll_particles();
     RawState s;
     s.step = m.step;
+    s.brick = m.built.registry.fields.block().brick;
+    s.plain_order = m.plain_order;
     for (const model::FieldSpec& f : m.built.registry.fields.fields())
         if (f.kind == model::FieldKind::ddf) s.parity.emplace_back(f.name, static_cast<std::uint8_t>((m.step + m.phase_of(f.name)) & 1u));
     for (const auto& [f, bytes] : fields) s.fields.emplace_back(f->name, m.read_buffer(f->kind == model::FieldKind::sparse ? *m.sparse.at(f->name).payload : m.field_buffer(f->name), bytes));
@@ -2117,6 +2380,8 @@ void Driver::restore(const RawState& s) {
     m.check_usable();
     m.check_outside_callback("restore", "IO-20");
     if (m.seg_open) throw Error(ErrorKind::InvalidArgument, "IO-20: restore while a record is open");
+    m.check_order("restore");
+    if (s.plain_order || s.brick != m.built.registry.fields.block().brick) throw Error(ErrorKind::Internal, "restore: the cells of the state are in another order than the cells of the block");
     m.drop_ct_mirror();
     m.drain_all_series();
     diag_->drain_all();
@@ -2232,10 +2497,40 @@ void Driver::restore(const RawState& s) {
     }
 }
 
+void Driver::retag(std::size_t parts, const std::function<void(std::size_t part, std::vector<std::uint64_t>& cells)>& add) {
+    Impl& m = *impl_;
+    m.check_usable();
+    m.check_outside_callback("retag");
+    m.check_order("retag");
+    m.drop_ct_mirror();
+    const bool rules = std::any_of(m.built.active.modules.begin(), m.built.active.modules.end(), [](const model::Module* mod) {
+        return std::any_of(mod->celltypes.begin(), mod->celltypes.end(), [](const model::BitGroupDecl& g) { return g.rule.has_value(); });
+    });
+    if (rules && parts != 0) {
+        if (m.built.modules == nullptr) throw Error(ErrorKind::Configuration, "the rules of the cell types need the module registry (BuiltModel::modules)");
+        backend::Buffer& ct = m.field_buffer("celltype");
+        m.queue->finish();
+        const std::vector<std::byte> old = m.read_buffer(ct, ct.size());
+        std::vector<std::byte> types = old;
+        const model::FinaliseInput in{*m.built.modules, m.built.active, m.built.registry, m.built.config, std::span<const std::byte>(old), {}, {}, {}};
+        constexpr std::size_t kCells = std::size_t{1} << 22;
+        std::vector<std::uint64_t> cells;
+        for (std::size_t i = 0; i < parts; ++i) {
+            add(i, cells);
+            if (cells.size() < kCells && i + 1 < parts) continue;
+            model::host_retag(in, types, cells);
+            cells.clear();
+        }
+        if (types != old) m.queue->write(ct, 0, types.size(), types.data());
+    }
+    if (m.find_info("tag_wall_adjacent") != nullptr) (void)m.enqueue(m.resolve(ScheduledPass{"view", "tag_wall_adjacent", "cells", {}, {}}), m.step);
+}
+
 void Driver::change_cells(std::span<const std::byte> words, std::span<const Activation> acts) {
     Impl& m = *impl_;
     m.check_usable();
     m.check_outside_callback("change_cells", "MEM-16");
+    m.check_order("change_cells");
     m.drop_ct_mirror();
     m.check_lists_current();
     const model::BlockGeometry& block = m.built.registry.fields.block();
@@ -2430,6 +2725,7 @@ void Driver::setup() {
     Impl& m = *impl_;
     m.check_usable();
     m.check_outside_callback("setup");
+    m.check_order("setup");
     m.check_not_segmented("setup()");
     m.drain_all_series();
     diag_->drain_all();
@@ -2603,7 +2899,7 @@ void Driver::run(std::uint64_t n) {
             if (cls == npos) throw Error(ErrorKind::Configuration, "ARCH-19: the schedule has no step class for step " + std::to_string(t) + (due.empty() ? " (lean or writing)" : " (writing or writing+halo)"));
             m.launch_class(m.step_passes[cls], t, enqueued);
             ++m.step;
-            if (first_step) m.queue->flush();
+            if (first_step && !m.caller_flushes) m.queue->flush();
             first_step = false;
             ++m.steps_window;
             m.health_after_step(waited);
@@ -2623,7 +2919,7 @@ void Driver::run(std::uint64_t n) {
             }
             (void)serve_all(end_due, m.step, false);
         }
-        m.queue->flush();
+        if (!m.caller_flushes) m.queue->flush();
         m.drain_particle_checks(waited);
     } catch (const std::exception& e) {
         if (enqueued && !from_user && !is_numerical(e)) m.failure = e.what();
@@ -2644,7 +2940,7 @@ void Driver::check_particle_health() {
 
 RunStats Driver::finish() {
     Impl& m = *impl_;
-    m.check_usable();
+    m.check_failure();
     m.wait_all();
     m.kept.clear();
     while (!m.health_pending.empty()) m.take_health_front();
@@ -2670,7 +2966,7 @@ RunStats Driver::finish() {
 }
 
 std::uint64_t Driver::step() const {
-    impl_->check_usable();
+    impl_->check_failure();
     return impl_->step;
 }
 
@@ -2935,11 +3231,15 @@ backend::Queue& Driver::queue() {
 }
 
 backend::Kernel& Driver::kernel(std::string_view name) {
+    impl_->check_cells_due();
     if (impl_->find_info(name) == nullptr) throw Error(ErrorKind::InvalidArgument, "driver: the program has no kernel '" + std::string(name) + "'");
     return impl_->built.program->kernel(name);
 }
 
-backend::Buffer& Driver::buffer(std::string_view field) { return impl_->field_buffer(field); }
+backend::Buffer& Driver::buffer(std::string_view field) {
+    impl_->check_cells_due();
+    return impl_->field_buffer(field);
+}
 
 #include "sim/core/driver_segments_front.inl"
 

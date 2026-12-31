@@ -34,11 +34,13 @@ public:
     FieldAccess(Driver&, const BuiltModel&);
     std::vector<std::string> names() const;
     HostArray host(std::string_view field);
+    HostArray stored(std::string_view field);
     EditKind edit_kind(std::string_view field, bool finalised) const;
     void upload(std::string_view field, const HostArray& base, const HostArray& edited, bool finalised);
 
 private:
     const model::FieldSpec& spec(std::string_view field) const;
+    void check_order() const;
     Driver* drv_;
     const BuiltModel* built_;
 };
