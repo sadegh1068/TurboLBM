@@ -7,6 +7,7 @@
 #include <string>
 #include <utility>
 
+#include "model/assembler/bricks.hpp"
 #include "model/assembler/front_end.hpp"
 #include "model/assembler/internal.hpp"
 #include "model/assembler/launch.hpp"
@@ -387,7 +388,8 @@ KernelInfo emit_fwall_kernel(Emitter& e, const ProgramPlan& plan, const KernelFr
     e.line("if (gid < (ulong)sp_force_cells_count) {");
     e.indent(1);
     e.line("n = sp_force_cells_list[gid];");
-    e.line("xyz = (uint4)((uint)(n % " + p0 + "), (uint)((n / " + p0 + ") % " + p1 + "), (uint)(n / " + p01 + "), 0u);");
+    if (has_bricks(f.cfg.block.brick)) e.line("xyz = brick_xyz((uint)n);");
+    else e.line("xyz = (uint4)((uint)(n % " + p0 + "), (uint)((n / " + p0 + ") % " + p1 + "), (uint)(n / " + p01 + "), 0u);");
     e.line("const celltype_t celltype = fld_celltype_ld(fld_celltype, (ulong)n);");
     e.line(f.cell_test);
     e.indent(1);

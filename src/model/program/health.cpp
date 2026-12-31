@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "model/assembler/bricks.hpp"
+#include "model/assembler/cell_rows.hpp"
 #include "model/gen_streaming/calls.hpp"
 #include "model/program/reduce.hpp"
 
@@ -64,6 +66,39 @@ KernelInfo combine_info(const std::string& name) {
     return info;
 }
 
+std::string inside_tile(std::uint32_t edge, int dim) {
+    std::string t;
+    std::uint64_t stride = 1;
+    for (int a = 0; edge != 0 && a < dim; ++a, stride *= edge) t += " && (gid / " + std::to_string(stride) + "ul) % " + std::to_string(edge) + "ul - 2ul < " + std::to_string(edge - 4) + "ul";
+    return t;
+}
+
+void health_item(Emitter& e, const BlockGeometry& b) {
+    if (b.rows == 0) {
+        e.line("const ulong gid = (ulong)get_global_id(0);");
+        return;
+    }
+    e.line("const uint item = (uint)get_global_id(0);");
+    e.line("const uint cell = row_inside(item, cell_rows);");
+    e.line("const ulong gid = cell != " + std::to_string(kNoCell) + "u ? (ulong)cell : 0xFFFFFFFFFFFFFFFFul;");
+}
+
+std::string health_cell(const BlockGeometry& b) { return b.rows != 0 && has_bricks(b.brick) ? "(ulong)brick_at(xyz.x, xyz.y, xyz.z)" : "gid"; }
+
+std::vector<std::string> health_cell_lines(const SetContext& c) {
+    std::vector<std::string> lines = reduce_cell_lines(c);
+    const auto put = [&](const std::string& from, const std::string& to) {
+        for (std::string& l : lines)
+            if (const std::size_t at = l.find(from); at != std::string::npos) l.replace(at, from.size(), to);
+    };
+    if (c.block.rows != 0) put("get_global_id(0)", "gid");
+    if (c.block.rows != 0 && has_bricks(c.block.brick)) {
+        put("brick_xyz(id)", "row_xyz(id, cell_rows)");
+        put("brick_at(xyz.x, xyz.y, xyz.z)", "id");
+    }
+    return lines;
+}
+
 }
 
 void emit_health_helpers(Emitter& e) {
@@ -72,7 +107,7 @@ void emit_health_helpers(Emitter& e) {
     emit_group_helper(e, "turbolbm_group_min", "if (lid < h) r[lid] = min(r[lid], r[lid + h]);");
 }
 
-KernelInfo emit_health_kernel(Emitter& e, const SetContext& c, std::string_view generator, bool phase_field) {
+KernelInfo emit_health_kernel(Emitter& e, const SetContext& c, std::string_view generator, bool phase_field, std::uint32_t tile_edge) {
     const std::string& s = c.set.name;
     const std::string q = std::to_string(c.lat.q);
     const std::string pop = "pop_" + s;
@@ -95,10 +130,10 @@ KernelInfo emit_health_kernel(Emitter& e, const SetContext& c, std::string_view 
     e.line("ulong first_bad = 0xFFFFFFFFFFFFFFFFul;");
     e.line("ulong first_fast = 0xFFFFFFFFFFFFFFFFul;");
     e.line("float u2 = 0.0f;");
-    e.line("const ulong gid = (ulong)get_global_id(0);");
-    e.line("if (gid < " + std::to_string(owned) + "ul) {");
+    health_item(e, c.block);
+    e.line("if (gid < " + std::to_string(owned) + "ul" + inside_tile(tile_edge, c.lat.dim) + ") {");
     e.indent(1);
-    for (const std::string& l : reduce_cell_lines(c)) e.line(l);
+    for (const std::string& l : health_cell_lines(c)) e.line(l);
     e.line("const celltype_t c = fld_celltype_ld(fld_celltype, (ulong)n);");
     e.line("if (" + s + "_is_updated(c)) {");
     e.indent(1);
@@ -122,7 +157,7 @@ KernelInfo emit_health_kernel(Emitter& e, const SetContext& c, std::string_view 
     e.line("if (inv != 0u) {");
     e.indent(1);
     e.line("bad = 1ul;");
-    e.line("first_bad = gid;");
+    e.line("first_bad = " + health_cell(c.block) + ";");
     e.indent(-1);
     e.line("} else {");
     e.indent(1);
@@ -131,7 +166,7 @@ KernelInfo emit_health_kernel(Emitter& e, const SetContext& c, std::string_view 
     e.line("if (jj > hc_lim2 * rr) {");
     e.indent(1);
     e.line("fast = 1ul;");
-    e.line("first_fast = gid;");
+    e.line("first_fast = " + health_cell(c.block) + ";");
     e.indent(-1);
     e.line("}");
     e.line("u2 = jj / rr;");
@@ -198,7 +233,7 @@ KernelInfo emit_health_combine_kernel(Emitter& e) {
     return combine_info("health_combine");
 }
 
-KernelInfo emit_health_scalar_kernel(Emitter& e, const SetContext& c, std::string_view generator, const SetContext& flow, std::string_view flow_generator) {
+KernelInfo emit_health_scalar_kernel(Emitter& e, const SetContext& c, std::string_view generator, const SetContext& flow, std::string_view flow_generator, std::uint32_t tile_edge) {
     const std::string& s = c.set.name;
     const std::string q = std::to_string(c.lat.q);
     const std::string pop = "pop_" + s;
@@ -224,10 +259,10 @@ KernelInfo emit_health_scalar_kernel(Emitter& e, const SetContext& c, std::strin
     e.line("ulong bad = 0ul;");
     e.line("ulong anyt = 0ul;");
     e.line("ulong first_bad = 0xFFFFFFFFFFFFFFFFul;");
-    e.line("const ulong gid = (ulong)get_global_id(0);");
-    e.line("if (gid < " + std::to_string(owned) + "ul) {");
+    health_item(e, c.block);
+    e.line("if (gid < " + std::to_string(owned) + "ul" + inside_tile(tile_edge, c.lat.dim) + ") {");
     e.indent(1);
-    for (const std::string& l : reduce_cell_lines(c)) e.line(l);
+    for (const std::string& l : health_cell_lines(c)) e.line(l);
     e.line("const celltype_t c = fld_celltype_ld(fld_celltype, (ulong)n);");
     e.line("uint inv = 0u;");
     e.line("if (" + s + "_is_updated(c)) {");
@@ -251,7 +286,7 @@ KernelInfo emit_health_scalar_kernel(Emitter& e, const SetContext& c, std::strin
     e.indent(-1);
     e.line("}");
     e.line("anyt = 1ul;");
-    e.line("first_bad = gid;");
+    e.line("first_bad = " + health_cell(c.block) + ";");
     e.line("if (finv == 0u) bad = 1ul;");
     e.indent(-1);
     e.line("}");

@@ -8,6 +8,8 @@
 #include "model/assembler/internal.hpp"
 #include "model/assembler/locals.hpp"
 #include "model/assembler/stage.hpp"
+#include "model/assembler/cell_rows.hpp"
+#include "model/assembler/tile_links.hpp"
 
 namespace turbolbm::model {
 
@@ -45,6 +47,8 @@ void emit_portability(Emitter& e, const ProgramPlan& plan) {
     e.line(std::string("typedef ") + (plan.config.block.index64() ? "ulong" : "uint") + " index_t;");
     e.line(std::string("typedef ") + celltype_c_type(plan.registry.celltypes.elem()) + " celltype_t;");
     e.line("");
+    if (plan.config.block.tile != 0) emit_tile_links(e, plan.config.block);
+    if (plan.config.block.rows != 0) emit_cell_rows(e, plan.config.block);
 }
 
 void emit_constants(Emitter& e, const ProgramPlan& plan, const std::set<std::string>& tokens) {

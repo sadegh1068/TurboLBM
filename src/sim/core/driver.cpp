@@ -757,6 +757,8 @@ struct Driver::Impl {
                     }
                     case K::parity:
                     case K::step: break;
+                    case K::tile_links:
+                    case K::cell_rows: throw Error(ErrorKind::Internal, "the driver has no table for the argument '" + a.name + "'");
                 }
             }
         }

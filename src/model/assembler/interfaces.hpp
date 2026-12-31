@@ -20,7 +20,9 @@ class IndexEmitter {
 public:
     virtual ~IndexEmitter() = default;
     virtual void emit_cell(Emitter&) const = 0;
+    virtual void emit_every_cell(Emitter& e) const { emit_cell(e); }
     virtual std::string neighbour(int dx, int dy, int dz) const = 0;
+    virtual std::string value_neighbour(int dx, int dy, int dz) const { return neighbour(dx, dy, dz); }
     virtual std::string literal(std::uint64_t) const = 0;
     virtual LaunchShape shape() const { return LaunchShape::linear; }
 };

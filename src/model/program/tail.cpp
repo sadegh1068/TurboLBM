@@ -115,7 +115,7 @@ void emit_program_tail(Emitter& e, const ProgramPlan& plan, const KernelFrontEnd
             const SetPlan& sp = plan.sets.at(names[i]);
             const SetContext rc{*sp.decl, *sp.lat, sp.storage, cfg.wall, *linear, plan.registry.celltypes, cfg.block};
             emit_health_helpers(e);
-            infos.push_back(emit_health_kernel(e, rc, generator(i), !pf_module(plan.config).empty()));
+            infos.push_back(emit_health_kernel(e, rc, generator(i), !pf_module(plan.config).empty(), plan.config.tile_edge));
             KernelInfo combine = emit_health_combine_kernel(e);
             combine.domain = cfg.block.owned;
             infos.push_back(std::move(combine));
@@ -123,7 +123,7 @@ void emit_program_tail(Emitter& e, const ProgramPlan& plan, const KernelFrontEnd
                 const SetPlan& sj = plan.sets.at(names[j]);
                 if (lattice_kind(*sj.lat) != LatticeKind::scalar) continue;
                 const SetContext sc{*sj.decl, *sj.lat, sj.storage, cfg.wall, *linear, plan.registry.celltypes, cfg.block};
-                infos.push_back(emit_health_scalar_kernel(e, sc, generator(j), rc, generator(i)));
+                infos.push_back(emit_health_scalar_kernel(e, sc, generator(j), rc, generator(i), plan.config.tile_edge));
                 KernelInfo merge = emit_health_scalar_combine_kernel(e, names[j]);
                 merge.domain = cfg.block.owned;
                 infos.push_back(std::move(merge));

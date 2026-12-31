@@ -6,6 +6,7 @@
 #include "base/error.hpp"
 #include "base/util.hpp"
 #include "model/assembler/access.hpp"
+#include "model/assembler/bricks.hpp"
 #include "model/assembler/lexer.hpp"
 #include "model/assembler/signature.hpp"
 #include "model/gen_storage/gen_storage.hpp"
@@ -57,6 +58,7 @@ constexpr PopMacro kPopMacros[] = {
 std::string index_literal(const BlockGeometry& b, std::uint64_t v) { return std::to_string(v) + (b.index64() ? "ul" : "u"); }
 
 std::string nb_at_definition(const BlockGeometry& b) {
+    if (has_bricks(b.brick)) return "#define nb_at(dx, dy, dz) ((index_t)brick_beside(xyz, (dx), (dy), (dz)))";
     const std::array<std::uint32_t, 3> pad = b.padded();
     const char axis[3] = {'x', 'y', 'z'};
     const char* const arg[3] = {"(dx)", "(dy)", "(dz)"};

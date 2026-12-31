@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "base/error.hpp"
+#include "model/assembler/bricks.hpp"
 #include "model/assembler/front_end.hpp"
 #include "model/assembler/internal.hpp"
 #include "model/assembler/launch.hpp"
@@ -35,6 +36,7 @@ struct Geo {
     std::array<bool, 6> open{};
     std::array<bool, 3> bounded{};
     bool index64 = false;
+    bool bricks = false;
     bool les = false;
     bool wale = false;
     std::string sfx;
@@ -65,6 +67,7 @@ Geo geo_of(const ProgramPlan& plan, const std::string& set) {
     for (int f = 0; f < 6; ++f) g.open[static_cast<std::size_t>(f)] = ((faces >> f) & 1) != 0;
     for (int a = 0; a < 3; ++a) g.bounded[static_cast<std::size_t>(a)] = ((bounded >> a) & 1) != 0;
     g.index64 = b.index64();
+    g.bricks = has_bricks(b.brick);
     g.sfx = g.index64 ? "ul" : "u";
     g.les = plan.active.provides("subgrid_local:f");
     g.wale = plan.active.provides("subgrid_field:f");
@@ -84,6 +87,7 @@ char axis_char(int a) { return "xyz"[a]; }
 
 std::string at_index(const Geo& g, int d0, int d1, int d2) {
     const long stride[3] = {1, static_cast<long>(g.pad[0]), static_cast<long>(g.pad[0]) * static_cast<long>(g.pad[1])};
+    if (g.bricks) return "(index_t)brick_beside(xyz, " + num(d0) + ", " + num(d1) + ", " + num(d2) + ")";
     const int d[3] = {d0, d1, d2};
     std::string s = "n";
     for (int a = 0; a < 3; ++a)
@@ -91,11 +95,11 @@ std::string at_index(const Geo& g, int d0, int d1, int d2) {
     return "(index_t)(" + s + ")";
 }
 
-std::string at_xyz(int d0, int d1, int d2) {
+std::string at_xyz(const Geo& g, int d0, int d1, int d2) {
     const int d[3] = {d0, d1, d2};
     std::string s = "(uint4)(";
     for (int a = 0; a < 3; ++a) s += (a ? ", " : "") + std::string("(uint)((int)xyz.") + axis_char(a) + " + (" + num(d[a]) + "))";
-    return s + ", 0u)";
+    return s + (g.bricks ? ", xyz.w)" : ", 0u)");
 }
 
 std::array<int, 3> inward(const ob::Frame& fr, int m) {
@@ -282,7 +286,7 @@ public:
             for (int m = 1; m <= 2; ++m) {
                 const std::array<int, 3> d = inward(fr, m);
                 w.line("const index_t n" + num(m) + " = " + at_index(g, d[0], d[1], d[2]) + ";");
-                w.line("const uint4 x" + num(m) + " = " + at_xyz(d[0], d[1], d[2]) + ";");
+                w.line("const uint4 x" + num(m) + " = " + at_xyz(g, d[0], d[1], d[2]) + ";");
                 w.line("float p" + num(m) + "[" + num(g.q) + "];");
                 w.line(call(Primitive::load_out, "n" + num(m), "x" + num(m), "p" + num(m)));
                 w.line("float m" + num(m) + "[4];");
@@ -457,7 +461,7 @@ public:
             for (int m = 1; m <= 2; ++m) {
                 const std::array<int, 3> d = inward(fr, m);
                 w.line("const index_t n" + num(m) + " = " + at_index(g, d[0], d[1], d[2]) + ";");
-                w.line("const uint4 x" + num(m) + " = " + at_xyz(d[0], d[1], d[2]) + ";");
+                w.line("const uint4 x" + num(m) + " = " + at_xyz(g, d[0], d[1], d[2]) + ";");
                 w.line("float p" + num(m) + "[" + num(g.q) + "];");
                 w.line(call(Primitive::load_in, "n" + num(m), "x" + num(m), "p" + num(m)));
                 w.line("float m" + num(m) + "[4];");
