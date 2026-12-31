@@ -20,12 +20,6 @@ def implicit(lb, sim, out):
     sim.boundary("y-", lb.Wall())
     sim.boundary("y+", lb.Wall())
 
-def curved(lb, sim, out):
-    sim.geometry.add(lb.Sphere((8.0, 8.0, 8.0), 2.2), kind="wall", interpolated=True)
-
-def force(lb, sim, out):
-    sim.geometry.add(lb.Sphere((8.0, 8.0, 8.0), 2.2), kind="wall", force=True)
-
 def turbulence(lb, sim, out):
     sim.add(lb.SyntheticTurbulence(lo=(1, 1, 1), hi=(4, 14, 14), intensity=0.05, length_scale=3.0, convection=(0.03, 0, 0), n_modes=8))
 
@@ -62,8 +56,6 @@ def nothing(lb, sim, out):
 FEATURES = {
     "add_refinement": (add_refinement, lambda lb: {}, "add_refinement"),
     "implicit walls": (implicit, lambda lb: {"wall_mode": "implicit"}, "wall_mode"),
-    "curved walls": (curved, lambda lb: {}, "curved walls"),
-    "force body": (force, lambda lb: {}, "force bodies"),
     "synthetic turbulence": (turbulence, lambda lb: {}, "synthetic turbulence"),
     "synthetic turbulence at an inlet": (inlet_turbulence, lambda lb: {}, "synthetic turbulence"),
     "sponge": (sponge, lambda lb: {}, "sponge"),

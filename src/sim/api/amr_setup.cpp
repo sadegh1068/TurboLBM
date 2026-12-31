@@ -197,8 +197,6 @@ void Simulation::Impl::amr_check() const {
     if (opt.storage.size() > 3 && opt.storage.ends_with("_sr"))
         refuse("storage='" + opt.storage + "' rounds with random numbers that depend on the place of a cell in memory, so the result would depend on where a tile is stored; use the storage without '_sr'");
     if (need.wall_function) no("a wall function");
-    if (need.ibb) no("curved walls (interpolated=True)");
-    if (n_force > 0) no("force bodies (force=True)");
     if (stg_force || stg_velocity) no("synthetic turbulence");
     if (amr_state->kind == rf::SensorKind::scalar && !thermal_on()) refuse("the sensor 'scalar' is the gradient of T, and the run has no Thermal");
 }
@@ -330,8 +328,9 @@ void Simulation::Impl::amr_eligibility(const rf::MultiLevelEngine& ml) {
         for (const GeomDecl& g : geoms) {
             const std::optional<double> m = g.shape.si ? std::optional<double>(units->m()) : std::nullopt;
             const bool thermal_rule = thermal_on() && (g.temperature || g.kind != "wall");
-            const bool plain = !thermal_rule && g.kind == "wall";
-            const std::uint32_t clear = thermal_rule ? kStrictClear : plain ? 1 : kRuleClear;
+            const bool root_only = g.force_user != 0 || (g.kind == "wall" && g.shape.interpolated);   // only the unrefined grid has distances to a curved wall and measures forces
+            const bool plain = !thermal_rule && !root_only && g.kind == "wall";
+            const std::uint32_t clear = thermal_rule || root_only ? kStrictClear : plain ? 1 : kRuleClear;
             std::array<geo::Bounds, 2> box;   // in the cells of this level and in those of the parent level: an open mesh can go on beyond its vertices, not on both in the same way
             for (std::size_t k = 0; k < 2; ++k) {
                 const std::array<double, 3> step = cell_step(t, k != 0);
@@ -425,7 +424,7 @@ void Simulation::Impl::amr_setups(const md::ModelConfig& root_cfg, const std::ar
         rf::MultiLevelEngine::PatchSetup ps;
         ps.geom = rf::tile_level_geometry(t);
         ps.model_cfg = rf::scale_model_config(root_cfg, *lat, ps.geom, false, opt.collision.viscosity, kind, opt.collision.magic, opt.collision.preset, opt.collision.bulk_viscosity);
-        std::erase_if(ps.model_cfg.modules, [](const std::string& m) { return m == "boundary.pressure" || m == "thermal.outlet"; });   // no tile comes near such a cell
+        std::erase_if(ps.model_cfg.modules, [](const std::string& m) { return m == "boundary.pressure" || m == "thermal.outlet" || m == "boundary.interpolated" || m == "observe.force" || m == "observe.force_wall"; });   // no tile comes near such a cell
         ps.driver_opt = driver_options();
         ps.tau = 0.5 + scale * (tau0 - 0.5);
         ps.body_force = {f0[0] / scale, f0[1] / scale, f0[2] / scale};
