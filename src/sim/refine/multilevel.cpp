@@ -249,6 +249,143 @@ model::ModelConfig scale_model_config(
     return cfg;
 }
 
+CouplerSpec MultiLevelEngine::coupler_spec(const PatchNode& par, const PatchNode& node) {
+    const model::ModelRegistry& reg_c = par.built->registry;
+    const model::ModelRegistry& reg_f = node.built->registry;
+    const model::FieldSpec* pop_c = reg_c.fields.find("f");
+    const model::FieldSpec* pop_f = reg_f.fields.find("f");
+    if (pop_c == nullptr || pop_f == nullptr) bad_cfg("missing hydrodynamic population set 'f'");
+
+    const Lattice* lat = nullptr;
+    for (const model::Module* m : par.built->active.modules) {
+        for (const model::SetDecl& sd : m->sets) {
+            if (sd.name == "f") lat = &turbolbm::lattice(sd.lattice);
+        }
+    }
+    if (lat == nullptr) bad_cfg("could not resolve hydrodynamic lattice");
+
+    const model::BitGroup* kg_c = reg_c.celltypes.find("kind");
+    const model::BitGroup* kg_f = reg_f.celltypes.find("kind");
+    if (kg_c == nullptr || kg_f == nullptr) bad_cfg("missing celltype 'kind' group");
+
+    LesMode les_mode = LesMode::none;
+    double les_cs = 0.0;
+    for (const std::string& m : par.built->config.modules) {
+        if (m == "subgrid.smagorinsky") {
+            les_mode = LesMode::smagorinsky;
+            if (const auto it = par.built->config.params.find("les_cs"); it != par.built->config.params.end() && !it->second.v.empty()) {
+                les_cs = it->second.v[0];
+            }
+        } else if (m == "subgrid.wale") {
+            les_mode = LesMode::wale;
+        }
+    }
+
+    CouplerSpec cs;
+    cs.lat = lat;
+    cs.storage_c = pop_c->elem;
+    cs.storage_f = pop_f->elem;
+    cs.celltype_elem_c = reg_c.celltypes.elem();
+    cs.celltype_elem_f = reg_f.celltypes.elem();
+    cs.kind_mask_c = kg_c->mask();
+    cs.kind_fluid_c = kg_c->code("fluid");
+    cs.kind_mask_f = kg_f->mask();
+    cs.kind_fluid_f = kg_f->code("fluid");
+    cs.f16s_variant = par.built->config.f16s;
+    cs.stochastic_rounding = par.built->config.stochastic_rounding;
+    cs.les_mode = les_mode;
+    cs.les_cs = les_cs;
+    cs.strain = reg_c.fields.find("reg_s") != nullptr && reg_f.fields.find("reg_s") != nullptr;
+    cs.shape_c = par.geom.shape;
+    cs.shape_f = node.geom.shape;
+    cs.lo = node.geom.lo_padded;
+    cs.hi = node.geom.hi_padded;
+    cs.pad_lo = node.geom.pad_lo;
+    cs.pad_hi = node.geom.pad_hi;
+    for (int a = 0; a < 3; ++a) {
+        const auto sa = static_cast<std::size_t>(a);
+        cs.periodic_c[sa] = par.geom.periodic[sa] && par.geom.pad_lo[sa] == 0 && par.geom.pad_hi[sa] == 0;
+    }
+    cs.tau_c = par.tau;
+    cs.tau_f = node.tau;
+    for (const model::Module* m : par.built->active.modules) {
+        if (m->name != "collision.trt" && m->name != "collision.trt_projected") continue;
+        cs.trt = true;
+        for (const model::ParamDecl& pd : m->params) {
+            if (pd.name == "trt_lambda" && !pd.def.empty()) cs.trt_lambda = pd.def[0];
+        }
+        if (const auto it = par.built->config.params.find("trt_lambda"); it != par.built->config.params.end() && !it->second.v.empty()) {
+            cs.trt_lambda = it->second.v[0];
+        }
+    }
+    const auto q_c = par.built->config.params.find("mrt_q");
+    const auto q_f = node.built->config.params.find("mrt_q");
+    if (q_c != par.built->config.params.end() && q_f != node.built->config.params.end()) {
+        mrt_neq_matrices(*lat, q_c->second.v, q_f->second.v, cs.mrt_neq_c2f, cs.mrt_neq_f2c);
+    }
+    const std::vector<std::string>& cum_faults = par.built->config.test_faults;
+    cs.trace_shear_ratio = std::find(cum_faults.begin(), cum_faults.end(), "refine_trace_shear_ratio") != cum_faults.end();
+    if (par.tau2 > 0.0 && node.tau2 > 0.0) {
+        cs.cumulant = true;
+        cs.tau2_c = par.tau2;
+        cs.tau2_f = node.tau2;
+    } else if (cs.trace_shear_ratio) {
+        bad_cfg("test fault 'refine_trace_shear_ratio' needs the cumulant collision in the refined model, so that the control never runs without its fault (ARCH-4)");
+    }
+    cs.force_c = par.body_force;
+    cs.force_f = node.body_force;
+
+    const std::vector<std::string>& pmods = par.built->config.modules;
+    if (std::find(pmods.begin(), pmods.end(), "boundary.moving_wall") != pmods.end()) {
+        const model::BitGroup* adj = reg_c.celltypes.find("moving_adjacent");
+        const model::FieldSpec* u_c = reg_c.fields.find("u");
+        if (adj == nullptr || u_c == nullptr) bad_cfg("the moving-wall model of patch " + std::to_string(par.geom.index) + " has no cell-type bit `moving_adjacent` or no field u");
+        cs.moving_wall = true;
+        cs.u_elem_c = u_c->elem;
+        cs.kind_moving_wall_c = kg_c->code("moving_wall");
+        cs.moving_adj_mask_c = adj->mask();
+        cs.moving_adj_set_c = adj->code("set");
+    }
+
+    const model::FieldSpec* g_c = reg_c.fields.find("g");
+    const model::FieldSpec* g_f = reg_f.fields.find("g");
+    if (g_c != nullptr && g_f != nullptr) {
+        for (const model::Module* m : par.built->active.modules) {
+            for (const model::SetDecl& sd : m->sets) {
+                if (sd.name == "g") cs.lat_g = &turbolbm::lattice(sd.lattice);
+            }
+        }
+        if (cs.lat_g == nullptr) bad_cfg("could not resolve the scalar lattice");
+        cs.storage_g_c = g_c->elem;
+        cs.storage_g_f = g_f->elem;
+        cs.tauT_c = par.tau_T;
+        cs.tauT_f = node.tau_T;
+        if (const auto it = par.built->config.params.find("T_ref"); it != par.built->config.params.end() && !it->second.v.empty()) cs.T_ref = it->second.v[0];
+        const std::vector<std::string>& faults = par.built->config.test_faults;
+        cs.g_neq_unscaled = std::find(faults.begin(), faults.end(), "refine_g_neq_unscaled") != faults.end();
+    } else {
+        const std::vector<std::string>& faults = par.built->config.test_faults;
+        if (std::find(faults.begin(), faults.end(), "refine_g_neq_unscaled") != faults.end()) {
+            bad_cfg("test fault 'refine_g_neq_unscaled' needs a scalar set (thermal) in the refined model, so that the control never runs without its fault (ARCH-4)");
+        }
+    }
+    return cs;
+}
+
+void MultiLevelEngine::check_memory(backend::Device& dev) const {
+    std::uint64_t total_vram = 0;
+    for (const PatchNode& node : patches_) {
+        total_vram += node.built->registry.fields.footprint_bytes();
+        if (node.coupler) total_vram += node.coupler->device_bytes();
+    }
+    const std::uint64_t avail = dev.info().mem_bytes;
+    if (avail > 0 && total_vram > avail) {
+        bad_cfg("[MEM-18] refined model needs " + std::to_string(total_vram) +
+                " bytes across all patches and couplers, exceeding device VRAM of " +
+                std::to_string(avail) + " bytes");
+    }
+}
+
 MultiLevelEngine::MultiLevelEngine(
     backend::Device& dev,
     const model::ModuleRegistry& modules,
@@ -278,143 +415,13 @@ MultiLevelEngine::MultiLevelEngine(
             if (pidx >= i) bad_cfg("patch parent must precede child in setup list");
             patches_[pidx].children.push_back(i);
 
-            const PatchNode& par = patches_[pidx];
-            const model::ModelRegistry& reg_c = par.built->registry;
-            const model::ModelRegistry& reg_f = node.built->registry;
-            const model::FieldSpec* pop_c = reg_c.fields.find("f");
-            const model::FieldSpec* pop_f = reg_f.fields.find("f");
-            if (pop_c == nullptr || pop_f == nullptr) bad_cfg("missing hydrodynamic population set 'f'");
-
-            const Lattice* lat = nullptr;
-            for (const model::Module* m : par.built->active.modules) {
-                for (const model::SetDecl& sd : m->sets) {
-                    if (sd.name == "f") lat = &turbolbm::lattice(sd.lattice);
-                }
-            }
-            if (lat == nullptr) bad_cfg("could not resolve hydrodynamic lattice");
-
-            const model::BitGroup* kg_c = reg_c.celltypes.find("kind");
-            const model::BitGroup* kg_f = reg_f.celltypes.find("kind");
-            if (kg_c == nullptr || kg_f == nullptr) bad_cfg("missing celltype 'kind' group");
-
-            LesMode les_mode = LesMode::none;
-            double les_cs = 0.0;
-            for (const std::string& m : par.built->config.modules) {
-                if (m == "subgrid.smagorinsky") {
-                    les_mode = LesMode::smagorinsky;
-                    if (const auto it = par.built->config.params.find("les_cs"); it != par.built->config.params.end() && !it->second.v.empty()) {
-                        les_cs = it->second.v[0];
-                    }
-                } else if (m == "subgrid.wale") {
-                    les_mode = LesMode::wale;
-                }
-            }
-
-            CouplerSpec cs;
-            cs.lat = lat;
-            cs.storage_c = pop_c->elem;
-            cs.storage_f = pop_f->elem;
-            cs.celltype_elem_c = reg_c.celltypes.elem();
-            cs.celltype_elem_f = reg_f.celltypes.elem();
-            cs.kind_mask_c = kg_c->mask();
-            cs.kind_fluid_c = kg_c->code("fluid");
-            cs.kind_mask_f = kg_f->mask();
-            cs.kind_fluid_f = kg_f->code("fluid");
-            cs.f16s_variant = par.built->config.f16s;
-            cs.stochastic_rounding = par.built->config.stochastic_rounding;
-            cs.les_mode = les_mode;
-            cs.les_cs = les_cs;
-            cs.strain = reg_c.fields.find("reg_s") != nullptr && reg_f.fields.find("reg_s") != nullptr;
-            cs.shape_c = par.geom.shape;
-            cs.shape_f = node.geom.shape;
-            cs.lo = node.geom.lo_padded;
-            cs.hi = node.geom.hi_padded;
-            cs.pad_lo = node.geom.pad_lo;
-            cs.pad_hi = node.geom.pad_hi;
-            for (int a = 0; a < 3; ++a) {
-                const auto sa = static_cast<std::size_t>(a);
-                cs.periodic_c[sa] = par.geom.periodic[sa] && par.geom.pad_lo[sa] == 0 && par.geom.pad_hi[sa] == 0;
-            }
-            cs.tau_c = par.tau;
-            cs.tau_f = node.tau;
-            for (const model::Module* m : par.built->active.modules) {
-                if (m->name != "collision.trt" && m->name != "collision.trt_projected") continue;
-                cs.trt = true;
-                for (const model::ParamDecl& pd : m->params) {
-                    if (pd.name == "trt_lambda" && !pd.def.empty()) cs.trt_lambda = pd.def[0];
-                }
-                if (const auto it = par.built->config.params.find("trt_lambda"); it != par.built->config.params.end() && !it->second.v.empty()) {
-                    cs.trt_lambda = it->second.v[0];
-                }
-            }
-            const auto q_c = par.built->config.params.find("mrt_q");
-            const auto q_f = node.built->config.params.find("mrt_q");
-            if (q_c != par.built->config.params.end() && q_f != node.built->config.params.end()) {
-                mrt_neq_matrices(*lat, q_c->second.v, q_f->second.v, cs.mrt_neq_c2f, cs.mrt_neq_f2c);
-            }
-            const std::vector<std::string>& cum_faults = par.built->config.test_faults;
-            cs.trace_shear_ratio = std::find(cum_faults.begin(), cum_faults.end(), "refine_trace_shear_ratio") != cum_faults.end();
-            if (par.tau2 > 0.0 && node.tau2 > 0.0) {
-                cs.cumulant = true;
-                cs.tau2_c = par.tau2;
-                cs.tau2_f = node.tau2;
-            } else if (cs.trace_shear_ratio) {
-                bad_cfg("test fault 'refine_trace_shear_ratio' needs the cumulant collision in the refined model, so that the control never runs without its fault (ARCH-4)");
-            }
-            cs.force_c = par.body_force;
-            cs.force_f = node.body_force;
-
-            const std::vector<std::string>& pmods = par.built->config.modules;
-            if (std::find(pmods.begin(), pmods.end(), "boundary.moving_wall") != pmods.end()) {
-                const model::BitGroup* adj = reg_c.celltypes.find("moving_adjacent");
-                const model::FieldSpec* u_c = reg_c.fields.find("u");
-                if (adj == nullptr || u_c == nullptr) bad_cfg("the moving-wall model of patch " + std::to_string(pidx) + " has no cell-type bit `moving_adjacent` or no field u");
-                cs.moving_wall = true;
-                cs.u_elem_c = u_c->elem;
-                cs.kind_moving_wall_c = kg_c->code("moving_wall");
-                cs.moving_adj_mask_c = adj->mask();
-                cs.moving_adj_set_c = adj->code("set");
-            }
-
-            const model::FieldSpec* g_c = reg_c.fields.find("g");
-            const model::FieldSpec* g_f = reg_f.fields.find("g");
-            if (g_c != nullptr && g_f != nullptr) {
-                for (const model::Module* m : par.built->active.modules) {
-                    for (const model::SetDecl& sd : m->sets) {
-                        if (sd.name == "g") cs.lat_g = &turbolbm::lattice(sd.lattice);
-                    }
-                }
-                if (cs.lat_g == nullptr) bad_cfg("could not resolve the scalar lattice");
-                cs.storage_g_c = g_c->elem;
-                cs.storage_g_f = g_f->elem;
-                cs.tauT_c = par.tau_T;
-                cs.tauT_f = node.tau_T;
-                if (const auto it = par.built->config.params.find("T_ref"); it != par.built->config.params.end() && !it->second.v.empty()) cs.T_ref = it->second.v[0];
-                const std::vector<std::string>& faults = par.built->config.test_faults;
-                cs.g_neq_unscaled = std::find(faults.begin(), faults.end(), "refine_g_neq_unscaled") != faults.end();
-                node.has_g = true;
-            } else {
-                const std::vector<std::string>& faults = par.built->config.test_faults;
-                if (std::find(faults.begin(), faults.end(), "refine_g_neq_unscaled") != faults.end()) {
-                    bad_cfg("test fault 'refine_g_neq_unscaled' needs a scalar set (thermal) in the refined model, so that the control never runs without its fault (ARCH-4)");
-                }
-            }
-
+            CouplerSpec cs = coupler_spec(patches_[pidx], node);
+            node.has_g = cs.lat_g != nullptr;
             node.coupler = std::make_unique<RefinementCoupler>(dev, std::move(cs));
         }
     }
 
-    std::uint64_t total_vram = 0;
-    for (const PatchNode& node : patches_) {
-        total_vram += node.built->registry.fields.footprint_bytes();
-        if (node.coupler) total_vram += node.coupler->device_bytes();
-    }
-    const std::uint64_t avail = dev.info().mem_bytes;
-    if (avail > 0 && total_vram > avail) {
-        bad_cfg("[MEM-18] refined model needs " + std::to_string(total_vram) +
-                " bytes across all patches and couplers, exceeding device VRAM of " +
-                std::to_string(avail) + " bytes");
-    }
+    check_memory(dev);
 }
 
 MultiLevelEngine::~MultiLevelEngine() {
@@ -492,6 +499,41 @@ void MultiLevelEngine::mark_edges(PatchNode& par) {
     }
 }
 
+std::vector<backend::Event> MultiLevelEngine::snapshot(PatchNode& par, int slot, backend::Deps deps) {
+    const model::FieldRegistry& fields = par.built->registry.fields;
+    const bool has_g = fields.find("g") != nullptr;
+    backend::Buffer* nut = fields.find("wale_nu_t") != nullptr ? &par.drv->buffer("wale_nu_t") : nullptr;
+    std::vector<backend::Event> out;
+    for (const std::size_t c : par.children) {
+        RefinementCoupler& coupler = *patches_[c].coupler;
+        out.push_back(coupler.snap_coarse(
+            par.drv->queue(), slot, par.drv->buffer("f"), par.drv->buffer("celltype"), par.drv->next_parity("f"), deps, nut,
+            has_g ? &par.drv->buffer("g") : nullptr, has_g ? par.drv->next_parity("g") : 0u,
+            coupler.spec().moving_wall ? &par.drv->buffer("u") : nullptr));
+    }
+    return out;
+}
+
+void MultiLevelEngine::fill_ghosts(PatchNode& ch, float alpha, backend::Deps deps) {
+    const CouplerSpec& spec = ch.coupler->spec();
+    (void)ch.coupler->coarse_to_fine(
+        ch.drv->queue(), alpha, ch.drv->buffer("f"), ch.drv->buffer("celltype"), ch.drv->next_parity("f"), deps,
+        ch.has_g ? &ch.drv->buffer("g") : nullptr, ch.has_g ? ch.drv->next_parity("g") : 0u,
+        spec.les_mode == LesMode::wale ? &ch.drv->buffer("wale_nu_t") : nullptr, spec.strain ? &ch.drv->buffer("reg_s") : nullptr);
+}
+
+void MultiLevelEngine::restrict_child(PatchNode& par, PatchNode& ch, backend::Deps deps) {
+    backend::Buffer* nut = ch.built->registry.fields.find("wale_nu_t") != nullptr ? &ch.drv->buffer("wale_nu_t") : nullptr;
+    ch.last_f2c = ch.coupler->fine_to_coarse(
+        ch.drv->queue(),
+        par.drv->buffer("f"), par.drv->buffer("celltype"), par.drv->next_parity("f"),
+        ch.drv->buffer("f"), ch.drv->buffer("celltype"), ch.drv->next_parity("f"),
+        deps, nut,
+        ch.has_g ? &par.drv->buffer("g") : nullptr, ch.has_g ? par.drv->next_parity("g") : 0u,
+        ch.has_g ? &ch.drv->buffer("g") : nullptr, ch.has_g ? ch.drv->next_parity("g") : 0u);
+    ch.drv->queue().flush();
+}
+
 void MultiLevelEngine::advance_one(std::size_t idx) {
     PatchNode& par = patches_[idx];
 
@@ -500,74 +542,28 @@ void MultiLevelEngine::advance_one(std::size_t idx) {
         return;
     }
 
-    const std::size_t nc = par.children.size();
-    std::vector<backend::Event> snap0_ev(nc);
-    std::vector<backend::Event> snap1_ev(nc);
-
-    const std::uint32_t parity_c0 = par.drv->next_parity("f");
-    const bool par_has_g = par.built->registry.fields.find("g") != nullptr;
-    backend::Buffer* g_c_buf = par_has_g ? &par.drv->buffer("g") : nullptr;
-    const std::uint32_t parity_g0 = par_has_g ? par.drv->next_parity("g") : 0u;
-    const bool par_has_wale = (par.built->registry.fields.find("wale_nu_t") != nullptr);
-    backend::Buffer* nut_c_buf = par_has_wale ? &par.drv->buffer("wale_nu_t") : nullptr;
-    const auto u_c_of = [&](const PatchNode& ch) { return ch.coupler->spec().moving_wall ? &par.drv->buffer("u") : nullptr; };
-    const auto nut_f_of = [](PatchNode& ch) { return ch.coupler->spec().les_mode == LesMode::wale ? &ch.drv->buffer("wale_nu_t") : nullptr; };
-    const auto reg_f_of = [](PatchNode& ch) { return ch.coupler->spec().strain ? &ch.drv->buffer("reg_s") : nullptr; };
-    std::vector<backend::Event> prev_f2c;
-    collect_child_f2c_events(idx, prev_f2c);
-    for (std::size_t k = 0; k < nc; ++k) {
-        PatchNode& ch = patches_[par.children[k]];
-        snap0_ev[k] = ch.coupler->snap_coarse(
-            par.drv->queue(), 0, par.drv->buffer("f"), par.drv->buffer("celltype"), parity_c0, prev_f2c, nut_c_buf, g_c_buf, parity_g0, u_c_of(ch));
-    }
-
+    std::vector<backend::Event> restricted;
+    collect_child_f2c_events(idx, restricted);
+    const std::vector<backend::Event> before = snapshot(par, 0, restricted);
     par.drv->run(1);
     mark_edges(par);
-
-    const std::uint32_t parity_c1 = par.drv->next_parity("f");
-    const std::uint32_t parity_g1 = par_has_g ? par.drv->next_parity("g") : 0u;
-    for (std::size_t k = 0; k < nc; ++k) {
-        PatchNode& ch = patches_[par.children[k]];
-        snap1_ev[k] = ch.coupler->snap_coarse(
-            par.drv->queue(), 1, par.drv->buffer("f"), par.drv->buffer("celltype"), parity_c1, {}, nut_c_buf, g_c_buf, parity_g1, u_c_of(ch));
-    }
+    const std::vector<backend::Event> after = snapshot(par, 1, {});
     par.drv->queue().flush();
 
-    for (std::size_t k = 0; k < nc; ++k) {
-        const std::size_t cidx = par.children[k];
-        PatchNode& ch = patches_[cidx];
-        const backend::Event deps[1] = {snap0_ev[k]};
-        (void)ch.coupler->coarse_to_fine(
-            ch.drv->queue(), 0.0f, ch.drv->buffer("f"), ch.drv->buffer("celltype"), ch.drv->next_parity("f"), deps,
-            ch.has_g ? &ch.drv->buffer("g") : nullptr, ch.has_g ? ch.drv->next_parity("g") : 0u, nut_f_of(ch), reg_f_of(ch));
-        advance_one(cidx);
+    for (std::size_t k = 0; k < par.children.size(); ++k) {
+        const backend::Event deps[1] = {before[k]};
+        fill_ghosts(patches_[par.children[k]], 0.0f, deps);
+        advance_one(par.children[k]);
     }
-
-    for (std::size_t k = 0; k < nc; ++k) {
-        const std::size_t cidx = par.children[k];
-        PatchNode& ch = patches_[cidx];
-        const backend::Event deps[2] = {snap0_ev[k], snap1_ev[k]};
-        (void)ch.coupler->coarse_to_fine(
-            ch.drv->queue(), 0.5f, ch.drv->buffer("f"), ch.drv->buffer("celltype"), ch.drv->next_parity("f"), deps,
-            ch.has_g ? &ch.drv->buffer("g") : nullptr, ch.has_g ? ch.drv->next_parity("g") : 0u, nut_f_of(ch), reg_f_of(ch));
-        advance_one(cidx);
+    for (std::size_t k = 0; k < par.children.size(); ++k) {
+        const backend::Event deps[2] = {before[k], after[k]};
+        fill_ghosts(patches_[par.children[k]], 0.5f, deps);
+        advance_one(par.children[k]);
     }
-
-    for (std::size_t k = 0; k < nc; ++k) {
-        const std::size_t cidx = par.children[k];
-        PatchNode& ch = patches_[cidx];
-        std::vector<backend::Event> deps = snap1_ev;
-        collect_child_f2c_events(cidx, deps);
-        backend::Buffer* nut_f_buf = (ch.built->registry.fields.find("wale_nu_t") != nullptr)
-            ? &ch.drv->buffer("wale_nu_t") : nullptr;
-        ch.last_f2c = ch.coupler->fine_to_coarse(
-            ch.drv->queue(),
-            par.drv->buffer("f"), par.drv->buffer("celltype"), parity_c1,
-            ch.drv->buffer("f"), ch.drv->buffer("celltype"), ch.drv->next_parity("f"),
-            deps, nut_f_buf,
-            ch.has_g ? &par.drv->buffer("g") : nullptr, ch.has_g ? parity_g1 : 0u,
-            ch.has_g ? &ch.drv->buffer("g") : nullptr, ch.has_g ? ch.drv->next_parity("g") : 0u);
-        ch.drv->queue().flush();
+    for (const std::size_t c : par.children) {
+        std::vector<backend::Event> deps = after;
+        collect_child_f2c_events(c, deps);
+        restrict_child(par, patches_[c], deps);
     }
 
     par.drv->invalidate_derived();

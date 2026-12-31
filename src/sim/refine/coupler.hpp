@@ -71,6 +71,14 @@ struct CouplerSpec {
 
 std::string generate_coupler_source(const CouplerSpec& sp, std::size_t snap_count);
 
+struct CouplerTables {
+    std::vector<std::uint32_t> ghosts;           // x, y, z of a ghost cell of the patch, and its cell of the parent grid
+    std::vector<std::int32_t> parent_stencil;    // per such cell of the parent grid the 3^dim cells around it, as places in snap_cells; -1: outside the parent grid
+    std::vector<std::uint32_t> snap_cells;       // x, y, z of a cell of the parent grid, 0
+    std::size_t parent_count = 0;
+};
+CouplerTables build_coupler_tables(const CouplerSpec& sp);
+
 /* The cells of the parent grid within two rows of the edge of the patch, on both sides, 4 numbers each (x, y, z, 0); a side without ghost cells is no edge.
    The stress that the finite-difference strain adds to the hybrid collision grows with the square of the cell size. With it on both sides of an edge the two grids would carry different stresses there, a false force. */
 std::vector<std::uint32_t> edge_cells(const CouplerSpec& sp);
@@ -139,7 +147,6 @@ public:
 private:
     CouplerSpec spec_;
     std::size_t snap_count_ = 0;
-    std::size_t parent_count_ = 0;
     std::size_t ghost_count_ = 0;
     std::size_t covered_count_ = 0;
     std::size_t edge_count_ = 0;
