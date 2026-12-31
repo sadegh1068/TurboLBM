@@ -68,6 +68,8 @@ FEATURES = {
 
 @pytest.mark.parametrize("what", FEATURES)
 def test_refused_features(lb, device, tmp_path, what):
+    if what == "images" and not lb._turbolbm.graphics:
+        pytest.skip("build without graphics")
     build, options, text = FEATURES[what]
     for first in (False, True):   # sim.amr before and after the feature
         sim = box(lb, device, **options(lb))
