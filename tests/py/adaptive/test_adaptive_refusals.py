@@ -90,9 +90,9 @@ def test_refused_features(lb, device, tmp_path, what):
     build, options, text = FEATURES[what]
     for first in (False, True):   # sim.amr before and after the feature
         sim = box(lb, device, **options(lb))
+        if first:
+            sim.amr(**AMR)
         with pytest.raises((lb.ConfigurationError, ValueError), match="(?i)" + text) as e:
-            if first:
-                sim.amr(**AMR)
             build(lb, sim, tmp_path)
             if not first:
                 sim.amr(**AMR)
@@ -131,7 +131,10 @@ PARAMETERS = {
     "refine": (dict(refine=float("nan")), "refine"),
     "max_tiles": (dict(max_tiles=[3, 4]), "max_tiles"),
     "no tiles": (dict(max_tiles=0), "max_tiles"),
-    "region": (dict(region=((4, 4, 4), (4, 8, 8))), "region"),
+    "region": (dict(region=((4, 4, 4), (4, 8, 8))), "region is empty"),
+    "region without z": (dict(region=((4, 4), (8, 8))), "3 coordinates"),
+    "region below a block": (dict(region=((2, 0, 0), (7, 16, 16))), "holds no whole block of 4 cells on axis 0"),
+    "no list of tiles": (dict(max_tiles=[]), "max_tiles is an empty list"),
 }
 
 @pytest.mark.parametrize("what", PARAMETERS)
@@ -142,6 +145,9 @@ def test_refused_parameters(lb, device, what):
     with pytest.raises((lb.ConfigurationError, ValueError), match=text):
         sim.amr(**(AMR | par))
     control = box(lb, device)
+    for key, v in (("levels", 1.9), ("block", 4.0), ("every", 0.5), ("buffer", 2.0), ("dwell", 1.5), ("max_tiles", 4.0), ("max_tiles", [4.5]), ("levels", True), ("region", ((0.5, 0, 0), (8, 8, 8)))):
+        with pytest.raises(TypeError, match=f"amr: {key} must be an integer"):
+            control.amr(**(AMR | {key: v}))
     control.amr(**AMR)
     with pytest.raises(lb.ConfigurationError, match="already"):
         control.amr(**AMR)

@@ -101,9 +101,58 @@ def test_readers_refuse(lb, device):
     with pytest.raises(ValueError, match="amr"):
         plain.amr_info()
     sim = make(lb, device)
-    for call in (lambda: sim.amr_tiles(3), lambda: sim.amr_field("u", 0), lambda: sim.field("u", patch=1), lambda: sim.amr_regrid(tiles={1: [(8, 0)]}), lambda: sim.amr_regrid(tiles={3: []})):
-        with pytest.raises(ValueError):
+    for call, text in ((lambda: sim.amr_tiles(3), "no level 3 of tiles"), (lambda: sim.amr_field("u", 0), "no level 0 of tiles"), (lambda: sim.field("u", patch=1), "patch"), (lambda: sim.amr_regrid(tiles={1: [(8, 0)]}), "no block"),
+                       (lambda: sim.amr_regrid(tiles={3: []}), "no level 3 of tiles")):
+        with pytest.raises(ValueError, match=text):
             call()
+    with pytest.raises(TypeError, match="must be an integer"):
+        sim.amr_regrid(tiles={1: [(1.5, 0)]})
+    cube = lb.Simulation(shape=(8, 8, 8), lattice="D3Q19", collision=lb.TRT(viscosity=1 / 64), storage="f32", devices=device)
+    cube.amr(levels=1, block=4, buffer=2, every=0)
+    with pytest.raises(ValueError, match="3 .3D. indices"):
+        cube.amr_regrid(tiles={1: [(1, 0)]})
+
+def open_box_stl(path, lo, hi):
+    """box_stl without the face x = hi."""
+    box_stl(path, lo, hi)
+    text = path.read_text()
+    facets = text.split("facet normal")
+    keep = [f for f in facets[1:] if sum(abs(float(line.split()[1]) - hi[0]) < 1e-6 for line in f.splitlines() if line.split()[:1] == ["vertex"]) < 3]
+    assert len(keep) == len(facets) - 3
+    path.write_text(facets[0] + "".join("facet normal" + f for f in keep) + ("" if keep[-1].rstrip().endswith("endsolid") or "endsolid" in keep[-1] else "endsolid\n"))
+
+@pytest.mark.parametrize("repair", [False, True])
+def test_an_open_mesh_is_that_of_the_fine_grid(lb, device, tmp_path, repair):
+    """Without repair the rays through the missing face stay inside the mesh up to the end of the domain, far beyond its vertices: those cells are walls of the tiles too."""
+
+    def cells(sim):
+        a = np.asarray(sim.field("celltype"))
+        return a.reshape(a.shape[:3])
+
+    def run(level, **amr):
+        k = 2 ** level
+        sim = lb.Simulation(shape=(32 * k, 16 * k, 16 * k), lattice="D3Q19", collision=lb.TRT(viscosity=k / 64), storage="f32", devices=device)
+        open_box_stl(tmp_path / f"open{level}.stl", *(tuple(k * x + 0.5 * (k - 1) for x in c) for c in ((6.3, 5.3, 5.3), (13.7, 9.2, 9.2))))
+        sim.geometry.add(lb.Mesh(str(tmp_path / f"open{level}.stl"), repair=repair), kind="wall")
+        if amr:
+            sim.amr(levels=1, block=4, buffer=2, u_ref=UREF, refine=TINY, every=0, **amr)
+            sim.finalize()
+            sim.amr_regrid(tiles={1: [tuple(b) for b in np.ndindex(8, 4, 4)]})
+        else:
+            sim.finalize()
+        return sim
+    fine, tiled = run(1), run(0, max_tiles=10**6)
+    solid = cells(fine) & 1
+    ids, a = tiled.amr_field("celltype", 1)
+    assert len(ids) > 60
+    beyond = 0
+    for (i, j, k), v in zip(np.asarray(ids), np.asarray(a)):
+        want = solid[8 * i:8 * i + 8, 8 * j:8 * j + 8, 8 * k:8 * k + 8]
+        assert np.array_equal(v.reshape(8, 8, 8) & 1, want), (i, j, k)
+        beyond += int(want.any() and 4 * i > 13)
+    assert (beyond > 0) == (not repair)
+    text = [w for w in tiled.warnings() if "level 1 cross" in w]
+    assert len(text) == 1 and ("repair=True resolves" in text[0]) == (not repair) and ("(repair)" in text[0]) == repair, tiled.warnings()
 
 def test_the_composite_has_a_memory_limit(lb, device):
     """1024 x 1024 cells on level 5 are 2^30 cells of 4 bytes, above 2 GiB. No tiles, so that the run itself is small."""

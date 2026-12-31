@@ -722,6 +722,12 @@ class Fields:
         self.path, self.fields, self.every, self.box, self.stride = os.fspath(path), list(fields), every, box, stride
         self.formats = [formats] if isinstance(formats, str) else list(formats)
 
+def _whole(what, v):
+    """An integer, never a rounded float."""
+    if isinstance(v, bool) or not isinstance(v, numbers.Integral):
+        raise TypeError(f"{what} must be an integer, not {type(v).__name__} {v!r}")
+    return int(v)
+
 def _int_key(v, key, low=0):
     """An integer >= low for the key `key`. Another type (float, bool, text) raises TypeError and is never coerced; a value below `low` raises ConfigurationError."""
     if isinstance(v, bool) or not isinstance(v, numbers.Integral):
@@ -1480,17 +1486,19 @@ class Simulation:
         Reading or changing the state between two run() calls costs about the time of one step, because the tiles are then averaged onto the cells below them.
         """
         a = _ext._Amr()
-        a.levels, a.block, a.sensor, a.u_ref, a.refine = int(levels), int(block), str(sensor), float(u_ref), float(refine)
+        a.levels, a.block, a.sensor, a.u_ref, a.refine = _whole("amr: levels", levels), _whole("amr: block", block), str(sensor), float(u_ref), float(refine)
         a.coarsen = None if coarsen is None else float(coarsen)
-        a.every, a.buffer, a.dwell, a.fill = None if every is None else int(every), int(buffer), int(dwell), bool(fill)
-        cap = [] if max_tiles is None else [max_tiles] if isinstance(max_tiles, numbers.Integral) else list(max_tiles)
-        a.max_tiles = [min(int(v), 2**32 - 1) for v in cap]
+        a.every, a.buffer, a.dwell, a.fill = None if every is None else _whole("amr: every", every), _whole("amr: buffer", buffer), _whole("amr: dwell", dwell), bool(fill)
+        cap = [] if max_tiles is None else [max_tiles] if isinstance(max_tiles, numbers.Real) else list(max_tiles)
+        if max_tiles is not None and not cap:
+            raise ValueError("amr: max_tiles is an empty list; give one number, one per level, or None")
+        a.max_tiles = [min(_whole("amr: max_tiles", v), 2**32 - 1) for v in cap]
         if region is not None:
-            lo, hi = ([int(v) for v in p] for p in region)
+            lo, hi = ([_whole("amr: region", v) for v in p] for p in region)
             if len(lo) not in (2, 3) or len(hi) != len(lo) or min(lo + hi) < 0:
                 raise ValueError("amr: region must be (lo, hi) with 2 (2D) or 3 (3D) integer coordinates >= 0")
             if len(lo) == 2:
-                lo, hi = lo + [0], hi + [1]
+                lo, hi = lo + [0], hi + [0]   # refused in 3D
             a.region = (tuple(lo), tuple(hi))
         self._declare(lambda c: c.amr(a))
 
@@ -1505,9 +1513,11 @@ class Simulation:
         choice = None
         if tiles is not None:
             choice = {}
+            self.finalize()
+            dim = self._amr_dim()
             for level, blocks in dict(tiles).items():
-                rows = [tuple(int(v) for v in b) for b in blocks]
-                if int(level) < 1 or any(len(b) not in (2, 3) or min(b) < 0 for b in rows):
+                rows = [tuple(_whole("amr_regrid: tiles", v) for v in b) for b in blocks]
+                if int(level) < 1 or any(len(b) not in (dim, 3) or min(b) < 0 for b in rows):
                     raise ValueError("amr_regrid: tiles must map a level >= 1 to blocks of 2 (2D) or 3 (3D) indices >= 0")
                 choice[int(level)] = [b + (0,) * (3 - len(b)) for b in rows]
         self._do(lambda c: c.amr_regrid(choice))

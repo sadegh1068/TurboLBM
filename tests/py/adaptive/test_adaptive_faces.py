@@ -72,3 +72,21 @@ def test_tiles_in_a_box_equal_a_static_patch(lb, device, face, dim, wale):
         worst["tiles"] = max(worst.get("tiles", 0.0), float(np.abs(tile.astype(float) - ref.crop(w, 4, at, dim)).max()))
     print(face, dim, wale, worst)
     assert max(worst.values()) < 2e-6, worst
+
+ONE_SIDED = {"moving wall": (lambda lb: lb.MovingWall((U, 0.0)), False), "equilibrium": (lambda lb: lb.EquilibriumBoundary(1.0, (U, 0.0)), False), "wall": (lambda lb: lb.Wall(), True)}
+
+@pytest.mark.parametrize("side", ["y-", "y+"])
+@pytest.mark.parametrize("what", ONE_SIDED)
+def test_one_declared_face_counts_for_both_ends(lb, device, what, side):
+    """The other end has no condition: its cells read the declared layer across the end of the memory. Tiles stay away from both ends, or see walls at rest at both."""
+    condition, refined = ONE_SIDED[what]
+    sim = lb.Simulation(shape=(16, 32), lattice="D2Q9", collision=lb.TRT(viscosity=1 / 64), storage="f32", devices=device)
+    sim.boundary(side, condition(lb))
+    sim.init("u", "0.02*sin(2*pi*y/32), 0")
+    sim.amr(levels=1, block=4, buffer=2, u_ref=0.05, refine=1e-7, every=0)
+    sim.finalize()
+    sim.amr_regrid(tiles={1: [(i, j) for i in range(4) for j in range(8)]})
+    rows = {int(j) for _, j in np.asarray(sim.amr_tiles(1))}
+    assert rows == (set(range(8)) if refined else set(range(1, 7))), rows
+    sim.run(20)
+    assert np.isfinite(np.asarray(sim.field("u"))).all()

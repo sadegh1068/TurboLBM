@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -172,7 +173,9 @@ void Simulation::Impl::amr_declare(const Amr& given) {
             hi[2] = 1;
         }
         for (std::size_t a = 0; a < 3; ++a)
-            if (lo[a] >= hi[a] || hi[a] > opt.shape[a]) refuse("the region is empty or leaves the grid on axis " + std::to_string(a));
+            if (lo[a] >= hi[a] || hi[a] > opt.shape[a]) refuse("the region is empty or leaves the grid on axis " + std::to_string(a) + (a == 2 && hi[a] == 0 ? " (a 3D run needs 3 coordinates)" : ""));
+        for (std::size_t a = 0; a < static_cast<std::size_t>(dim); ++a)
+            if ((static_cast<std::uint64_t>(lo[a]) + o.block - 1) / o.block * o.block + o.block > hi[a]) refuse("the region holds no whole block of " + std::to_string(o.block) + " cells on axis " + std::to_string(a) + ", so nothing would be refined");
     }
     AmrState s;
     if (o.sensor == "vorticity") s.kind = rf::SensorKind::vorticity;
@@ -303,7 +306,7 @@ void Simulation::Impl::amr_eligibility(const rf::MultiLevelEngine& ml) {
                         const double last = b.origin + static_cast<double>(b.n - 1) * cell_step(t, grow != 0)[a];
                         return hi == 1 ? last > static_cast<double>(opt.shape[a]) - 1.5 : b.origin < 0.5;
                     };
-                    const FaceDecl* f = face[2 * a + hi];
+                    const FaceDecl* f = face[2 * a + hi] != nullptr ? face[2 * a + hi] : face[2 * a + 1 - hi];   // beyond an end without a condition lie the cells of the other end
                     const geo::Condition c = f != nullptr ? f->spec.cond : geo::Condition::wall;
                     if (c == geo::Condition::wall && !(thermal_on() && f != nullptr && f->cond.temperature)) {
                         if (reaches(0)) axis_wall[a][v] = 1;
@@ -330,7 +333,14 @@ void Simulation::Impl::amr_eligibility(const rf::MultiLevelEngine& ml) {
             const bool thermal_rule = thermal_on() && (g.temperature || g.kind != "wall");
             const bool plain = !thermal_rule && g.kind == "wall";
             const std::uint32_t clear = thermal_rule ? kStrictClear : plain ? 1 : kRuleClear;
-            const geo::Bounds box = g.built->bounds();
+            std::array<geo::Bounds, 2> box;   // in the cells of this level and in those of the parent level: an open mesh can go on beyond its vertices, not on both in the same way
+            for (std::size_t k = 0; k < 2; ++k) {
+                const std::array<double, 3> step = cell_step(t, k != 0);
+                std::array<double, 3> origin{0.0, 0.0, 0.0};
+                for (std::size_t a = 0; a < static_cast<std::size_t>(dim); ++a) origin[a] = -0.5 + 0.5 * step[a];
+                const std::optional<geo::Frame::Whole> whole = whole_level(origin, step);
+                box[k] = geo::for_grid(g.built, geo::Frame{whole->dims, origin, step, m, whole, {}})->bounds();
+            }
             std::array<std::vector<std::uint8_t>, 3> near;
             for (std::size_t a = 0; a < 3; ++a) {
                 near[a].assign(n[a], a < static_cast<std::size_t>(dim) ? 0 : 1);
@@ -339,7 +349,8 @@ void Simulation::Impl::amr_eligibility(const rf::MultiLevelEngine& ml) {
                     for (const std::uint32_t grow : {0u, clear})
                         for (const Span& p : tile_axis(t, a, v, grow)) {
                             const double unit = m.value_or(1.0), last = p.origin + static_cast<double>(p.n - 1) * cell_step(t, grow != 0)[a], margin = 1e-3;
-                            if ((last + margin) * unit >= box.lo[a] && (p.origin - margin) * unit <= box.hi[a]) near[a][v] = 1;
+                            const geo::Bounds& b = box[grow != 0 ? 1 : 0];
+                            if ((last + margin) * unit >= b.lo[a] && (p.origin - margin) * unit <= b.hi[a]) near[a][v] = 1;
                         }
             }
             std::vector<std::uint32_t> test;
@@ -377,7 +388,7 @@ void Simulation::Impl::amr_eligibility(const rf::MultiLevelEngine& ml) {
         one.tile_edge = 0;
         const md::ModelRegistry of_tile = md::build_registry(built.active, one);
         std::mutex lock;
-        std::set<std::string> leaky;   // meshes with an odd number of crossings along a ray
+        std::map<std::string, bool> leaky;   // meshes with an odd number of crossings along a ray, and whether they are repaired
         turbolbm::parallel_for(test.size(), [&](std::size_t x) {
             const Index3 c = grid.index(test[x]);
             std::vector<geo::MeshNote> notes;
@@ -394,13 +405,14 @@ void Simulation::Impl::amr_eligibility(const rf::MultiLevelEngine& ml) {
             const bool keeps = fits && some && keeps_parent(T, solid, pg.shape, parent, dim);
             const std::lock_guard<std::mutex> hold(lock);
             for (const geo::MeshNote& note : notes)
-                if (note.columns != 0) leaky.insert(note.mesh);
+                if (note.columns != 0) leaky.emplace(note.mesh, note.repair);
             if (!fits) ok[test[x]] = 0;
             else if (some) s.walls[t.level - 1].emplace(test[x], std::move(words));
             s.kept_cells = s.kept_cells || keeps;
         });
-        for (const std::string& mesh : leaky)
-            own_warnings.push_back(turbolbm::sim::Warning{"IO-5", "mesh", "IO-5: mesh '" + mesh + "' is not watertight: rays through the cells of level " + std::to_string(t.level) + " cross it an odd number of times; repair=True resolves them by the majority vote of the two other axes"});
+        for (const auto& [mesh, repair] : leaky)
+            own_warnings.push_back(turbolbm::sim::Warning{"IO-5", "mesh", "IO-5: mesh '" + mesh + "' is not watertight: rays through the cells of level " + std::to_string(t.level) + " cross it an odd number of times" +
+                                                                                 (repair ? "; resolved by the majority vote of the two other axes (repair)" : "; repair=True resolves them by the majority vote of the two other axes")});
         if (std::all_of(ok.begin(), ok.end(), [](std::uint8_t b) { return b != 0; })) ok.clear();   // empty: every block
     }
 }
