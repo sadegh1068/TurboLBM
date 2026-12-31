@@ -1,4 +1,4 @@
-#include "sim/refine/coupler.hpp"
+#include "sim/refine/coupler_text.hpp"
 
 #include <algorithm>
 #include <string>
@@ -8,6 +8,7 @@
 #include "base/error.hpp"
 #include "base/util.hpp"
 #include "model/gen_storage/gen_storage.hpp"
+#include "sim/refine/tile_lists.hpp"
 
 namespace turbolbm::sim::refine {
 
@@ -28,15 +29,6 @@ void set_relaxation_args(backend::Kernel& k, const CouplerSpec& spec) {
         k.set("tau2_c", static_cast<float>(spec.tau2_c));
         k.set("tau2_f", static_cast<float>(spec.tau2_f));
     }
-}
-
-backend::Event launch_list(backend::Queue& q, backend::Kernel& k, std::size_t count, backend::Deps deps) {
-    constexpr std::uint32_t wg = 64;
-    backend::Launch l;
-    l.dims = 1;
-    l.local = {wg, 1, 1};
-    l.global = {round_up(count, wg), 1, 1};
-    return q.launch(k, l, deps);
 }
 
 std::vector<backend::KernelSignature> coupler_signatures(const CouplerSpec& sp) {
@@ -105,18 +97,44 @@ std::vector<backend::KernelSignature> coupler_signatures(const CouplerSpec& sp) 
         sigs[2].args.insert(sigs[2].args.end(), {{"g_c", A::buffer}, {"parity_g_c", A::u32}, {"g_f", A::buffer_const}, {"parity_g_f", A::u32}, {"tauT_c", A::f32}, {"tauT_f", A::f32}});
     }
     if (sp.moving_wall) sigs[0].args.push_back({"u_c", A::buffer_const});
-    if (sp.les_mode == LesMode::wale) sigs[1].args.push_back({"nut_f", A::buffer});
+    if (sp.tiles == 0 && sp.les_mode == LesMode::wale) sigs[1].args.push_back({"nut_f", A::buffer});
     if (sp.strain) {
-        sigs[1].args.push_back({"reg_f", A::buffer});
+        if (sp.tiles == 0) sigs[1].args.push_back({"reg_f", A::buffer});
         sigs.push_back({"refine_mark_edge", {{"edge_cells", A::buffer_const}, {"edge_count", A::u32}, {"ct_c", A::buffer_const}, {"reg_c", A::buffer}}});
     }
+    if (sp.tiles != 0) tile_signatures(sigs, sp);
     return sigs;
 }
 
 }
 
-RefinementCoupler::RefinementCoupler(backend::Device& dev, CouplerSpec spec) : spec_(std::move(spec)) {
+backend::Event RefinementCoupler::launch_list(backend::Queue& q, backend::Kernel& k, std::size_t count, backend::Deps deps) {
+    constexpr std::uint32_t wg = 64;
+    backend::Launch l;
+    l.dims = 1;
+    l.local = {wg, 1, 1};
+    l.global = {round_up(count, wg), 1, 1};
+    return q.launch(k, l, deps);
+}
+
+void RefinementCoupler::check_size(const char* name, std::uint64_t bytes) const {
+    const std::uint64_t limit = dev_.info().max_alloc;
+    if (limit != 0 && bytes > limit) {
+        throw Error(ErrorKind::Configuration, "[MEM-18] refinement coupler buffer '" + std::string(name) +
+                                                  "' needs " + std::to_string(bytes) + " bytes, above device limit " +
+                                                  std::to_string(limit));
+    }
+}
+
+RefinementCoupler::RefinementCoupler(backend::Device& dev, CouplerSpec spec) : dev_(dev), spec_(std::move(spec)) {
     if (spec_.lat == nullptr) throw Error(ErrorKind::InvalidArgument, "RefinementCoupler: null lattice");
+    if (spec_.tiles != 0) {   /* no tile yet */
+        const std::uint32_t pad = TileGrid::kGhost;
+        if (spec_.pad_lo != spec_.pad_hi || spec_.pad_lo != std::array<std::uint32_t, 3>{pad, pad, spec_.lat->dim == 3 ? pad : 0u}) throw Error(ErrorKind::Internal, "refinement coupler: tiles with a wrong number of ghost layers");
+        grow_tiles(0, 0, 0, 0, 0);
+        build_program();
+        return;
+    }
     const CouplerTables tables = build_coupler_tables(spec_);
     const std::vector<std::uint32_t>& ghosts = tables.ghosts;
     const std::vector<std::uint32_t>& snap_cells = tables.snap_cells;
@@ -144,24 +162,15 @@ RefinementCoupler::RefinementCoupler(backend::Device& dev, CouplerSpec spec) : s
     const std::uint64_t edge_bytes = edge.size() * sizeof(std::uint32_t);
     device_bytes_ = 2u * (snap_bytes + valid_bytes + nut_bytes + snap_g_bytes) + snap_cells_bytes + stencil_bytes + ghost_bytes + edge_bytes;
 
-    const backend::DeviceInfo& info = dev.info();
-    if (info.max_alloc != 0) {
-        const std::pair<const char*, std::uint64_t> parts[] = {
-            {"snap_pop", snap_bytes},
-            {"snap_g", snap_g_bytes},
-            {"snap_cells", snap_cells_bytes},
-            {"parent_stencil", stencil_bytes},
-            {"ghost_cells", ghost_bytes},
-            {"edge_cells", edge_bytes},
-        };
-        for (const auto& [name, bytes] : parts) {
-            if (bytes > info.max_alloc) {
-                throw Error(ErrorKind::Configuration, "[MEM-18] refinement coupler buffer '" + std::string(name) +
-                                                          "' needs " + std::to_string(bytes) + " bytes, above device limit " +
-                                                          std::to_string(info.max_alloc));
-            }
-        }
-    }
+    const std::pair<const char*, std::uint64_t> parts[] = {
+        {"snap_pop", snap_bytes},
+        {"snap_g", snap_g_bytes},
+        {"snap_cells", snap_cells_bytes},
+        {"parent_stencil", stencil_bytes},
+        {"ghost_cells", ghost_bytes},
+        {"edge_cells", edge_bytes},
+    };
+    for (const auto& [name, bytes] : parts) check_size(name, bytes);
 
     for (int s = 0; s < 2; ++s) {
         snap_buf_[s] = dev.allocate(backend::BufferDesc{snap_bytes, false, false});
@@ -183,11 +192,15 @@ RefinementCoupler::RefinementCoupler(backend::Device& dev, CouplerSpec spec) : s
         q->finish();
     }
 
+    build_program();
+}
+
+void RefinementCoupler::build_program() {
     const std::string src = generate_coupler_source(spec_, snap_count_);
     backend::BuildOptions bo;
     bo.deterministic = true;
     bo.f16s_variant = std::string(model::variant_name(spec_.f16s_variant));
-    prog_ = dev.build(src, coupler_signatures(spec_), bo);
+    prog_ = dev_.build(src, coupler_signatures(spec_), bo);
 }
 
 RefinementCoupler::~RefinementCoupler() = default;
@@ -231,26 +244,41 @@ backend::Event RefinementCoupler::snap_coarse(
     backend::Buffer* g_c,
     std::uint32_t parity_g_c,
     backend::Buffer* u_c) {
-    if (snap_count_ == 0) return coarse_q.copy(*snap_cells_buf_, 0, *snap_buf_[slot & 1], 0, 4, deps);
+    if (spec_.tiles != 0 && snap_count_ == 0) return {};
+    if (snap_count_ == 0) return coarse_q.copy(*snap_cells_buf_, 0, *snap_buf_[place(slot)], 0, 4, deps);
+    backend::Kernel& k = prog_->kernel("refine_snap_coarse");
+    bind_snapshot(k, *snap_cells_buf_, snap_count_, slot, pop_c, ct_c, parity_c, nut_c, g_c, parity_g_c, u_c);
+    return launch_list(coarse_q, k, snap_count_, deps);
+}
+
+/* What a kernel of a tile level reads from one of the two levels: its links, if it consists of linked tiles, and its eddy viscosity. */
+void RefinementCoupler::check_level(bool linked, const backend::Buffer* links, const backend::Buffer* nut) const {
+    if (linked && links == nullptr) throw Error(ErrorKind::Internal, "refinement coupler: linked tiles without set_links");
+    if (spec_.les_mode == LesMode::wale && nut == nullptr) throw Error(ErrorKind::Internal, "refinement coupler: tiles without the eddy viscosity of a level");
+}
+
+void RefinementCoupler::bind_snapshot(backend::Kernel& k, backend::Buffer& cells, std::size_t count, int slot, backend::Buffer& pop_c, backend::Buffer& ct_c, std::uint32_t parity_c, backend::Buffer* nut_c,
+                                      backend::Buffer* g_c, std::uint32_t parity_g_c, backend::Buffer* u_c) {
     if ((spec_.lat_g != nullptr) != (g_c != nullptr)) throw Error(ErrorKind::Internal, "refinement coupler: the scalar set is given to the snapshot if and only if the coupler has one");
     if (spec_.moving_wall != (u_c != nullptr)) throw Error(ErrorKind::Internal, "refinement coupler: the field u is given to the snapshot if and only if the parent level has moving walls");
-    backend::Kernel& k = prog_->kernel("refine_snap_coarse");
-    k.set("snap_cells", *snap_cells_buf_);
-    k.set("snap_count", static_cast<std::uint32_t>(snap_count_));
+    if (spec_.tiles != 0) check_level(spec_.parent_tiles, links_c_, nut_c);
+    k.set("snap_cells", cells);
+    k.set("snap_count", static_cast<std::uint32_t>(count));
     k.set("pop_c", pop_c);
     k.set("ct_c", ct_c);
     k.set("nut_c", nut_c != nullptr ? *nut_c : *snap_nut_[0]);
-    k.set("snap_pop", *snap_buf_[slot & 1]);
-    k.set("snap_valid", *snap_valid_[slot & 1]);
-    k.set("snap_nut", *snap_nut_[slot & 1]);
+    k.set("snap_pop", *snap_buf_[place(slot)]);
+    k.set("snap_valid", *snap_valid_[place(slot)]);
+    k.set("snap_nut", *snap_nut_[place(slot)]);
     k.set("parity_c", parity_c);
     if (g_c != nullptr) {
-        k.set("snap_g", *snap_g_[slot & 1]);
+        k.set("snap_g", *snap_g_[place(slot)]);
         k.set("g_c", *g_c);
         k.set("parity_g_c", parity_g_c);
     }
     if (u_c != nullptr) k.set("u_c", *u_c);
-    return launch_list(coarse_q, k, snap_count_, deps);
+    if (spec_.tiles != 0) k.set("n_snap", static_cast<std::uint64_t>(snap_slots_));
+    if (spec_.parent_tiles) k.set("links_c", *links_c_);
 }
 
 backend::Event RefinementCoupler::coarse_to_fine(
@@ -263,36 +291,64 @@ backend::Event RefinementCoupler::coarse_to_fine(
     backend::Buffer* g_f,
     std::uint32_t parity_g_f,
     backend::Buffer* nut_f,
-    backend::Buffer* reg_f) {
+    backend::Buffer* reg_f,
+    bool inner_only) {
     if (ghost_count_ == 0) return {};
-    if ((spec_.lat_g != nullptr) != (g_f != nullptr)) throw Error(ErrorKind::Internal, "refinement coupler: the scalar set is given to the prolongation if and only if the coupler has one");
+    if (inner_only && spec_.tiles == 0) throw Error(ErrorKind::Internal, "refinement coupler: a part of the ghost cells without tiles");
     if ((spec_.les_mode == LesMode::wale) != (nut_f != nullptr) || spec_.strain != (reg_f != nullptr)) throw Error(ErrorKind::Internal, "refinement coupler: the eddy viscosity and the strain of the patch are given to the prolongation if and only if the coupler has them");
+    if (spec_.tiles != 0) {
+        const std::uint32_t parents = StencilGroup::of(spec_.lat->dim).parents;
+        backend::Kernel& k = prog_->kernel(nut_f != nullptr ? "refine_c2f_nut" : "refine_c2f");
+        bind_prolongation(k, *ghost_buf_, group_count_ * parents, alpha, pop_f, ct_f, parity_f, g_f, parity_g_f, nut_f);
+        k.set("inner_only", inner_only ? 1u : 0u);
+        const backend::Event e = launch_groups(fine_q, k, group_count_, parents * (spec_.lat->dim == 3 ? 8 : 4), deps);
+        if (reg_f == nullptr) return e;
+        const backend::Event after[1] = {e};
+        const std::size_t cells = group_count_ * parents * (spec_.lat->dim == 3 ? 8 : 4);
+        backend::Kernel& m = prog_->kernel("refine_mark_ghosts");
+        m.set("ghost_cells", *ghost_buf_);
+        m.set("ghost_count", static_cast<std::uint32_t>(cells));
+        m.set("ct_f", ct_f);
+        m.set("reg_f", *reg_f);
+        return launch_list(fine_q, m, cells, after);
+    }
     backend::Kernel& k = prog_->kernel("refine_c2f");
-    k.set("ghost_cells", *ghost_buf_);
-    k.set("parent_stencil", *parent_stencil_buf_);
-    k.set("ghost_count", static_cast<std::uint32_t>(ghost_count_));
-    k.set("snap0", *snap_buf_[0]);
-    k.set("valid0", *snap_valid_[0]);
-    k.set("nut0", *snap_nut_[0]);
-    k.set("snap1", *snap_buf_[1]);
-    k.set("valid1", *snap_valid_[1]);
-    k.set("nut1", *snap_nut_[1]);
+    bind_prolongation(k, *ghost_buf_, ghost_count_, alpha, pop_f, ct_f, parity_f, g_f, parity_g_f, nut_f);
+    if (reg_f != nullptr) k.set("reg_f", *reg_f);
+    return launch_list(fine_q, k, ghost_count_, deps);
+}
+
+void RefinementCoupler::bind_prolongation(backend::Kernel& k, backend::Buffer& cells, std::size_t count, float alpha, backend::Buffer& pop_f, backend::Buffer& ct_f, std::uint32_t parity_f, backend::Buffer* g_f,
+                                          std::uint32_t parity_g_f, backend::Buffer* nut_f) {
+    if ((spec_.lat_g != nullptr) != (g_f != nullptr)) throw Error(ErrorKind::Internal, "refinement coupler: the scalar set is given to the prolongation if and only if the coupler has one");
+    k.set("ghost_cells", cells);
+    if (spec_.tiles != 0) {
+        k.set("group_cells", *group_cells_buf_);
+        k.set("n_snap", static_cast<std::uint64_t>(snap_slots_));
+    } else {
+        k.set("parent_stencil", *parent_stencil_buf_);
+    }
+    k.set("ghost_count", static_cast<std::uint32_t>(count));
+    k.set("snap0", *snap_buf_[place(0)]);
+    k.set("valid0", *snap_valid_[place(0)]);
+    k.set("nut0", *snap_nut_[place(0)]);
+    k.set("snap1", *snap_buf_[place(1)]);
+    k.set("valid1", *snap_valid_[place(1)]);
+    k.set("nut1", *snap_nut_[place(1)]);
     k.set("pop_f", pop_f);
     k.set("ct_f", ct_f);
     k.set("parity_f", parity_f);
     k.set("alpha_t", alpha);
     set_relaxation_args(k, spec_);
     if (g_f != nullptr) {
-        k.set("gsnap0", *snap_g_[0]);
-        k.set("gsnap1", *snap_g_[1]);
+        k.set("gsnap0", *snap_g_[place(0)]);
+        k.set("gsnap1", *snap_g_[place(1)]);
         k.set("g_f", *g_f);
         k.set("parity_g_f", parity_g_f);
         k.set("tauT_c", static_cast<float>(spec_.tauT_c));
         k.set("tauT_f", static_cast<float>(spec_.tauT_f));
     }
     if (nut_f != nullptr) k.set("nut_f", *nut_f);
-    if (reg_f != nullptr) k.set("reg_f", *reg_f);
-    return launch_list(fine_q, k, ghost_count_, deps);
 }
 
 backend::Event RefinementCoupler::mark_edge(backend::Queue& coarse_q, backend::Buffer& ct_c, backend::Buffer& reg_c, backend::Deps deps) {
@@ -318,9 +374,17 @@ backend::Event RefinementCoupler::fine_to_coarse(
     backend::Buffer* g_c,
     std::uint32_t parity_g_c,
     backend::Buffer* g_f,
-    std::uint32_t parity_g_f) {
+    std::uint32_t parity_g_f,
+    bool shell_only,
+    backend::Buffer* u_c) {
     if (covered_count_ == 0) return {};
+    if (shell_only && spec_.tiles == 0) throw Error(ErrorKind::Internal, "refinement coupler: a part of the covered cells without tiles");
+    if (spec_.tiles != 0 && spec_.moving_wall != (u_c != nullptr)) throw Error(ErrorKind::Internal, "refinement coupler: the field u is given to the restriction of tiles if and only if the parent level has moving walls");
     if ((spec_.lat_g != nullptr) != (g_c != nullptr && g_f != nullptr)) throw Error(ErrorKind::Internal, "refinement coupler: the scalar set is given to the restriction if and only if the coupler has one");
+    if (spec_.tiles != 0) {
+        check_level(!spec_.whole, links_f_, nut_f);
+        check_level(spec_.parent_tiles, links_c_, nut_f);
+    }
     backend::Kernel& k = prog_->kernel("refine_f2c");
     k.set("pop_c", pop_c);
     k.set("ct_c", ct_c);
@@ -337,6 +401,22 @@ backend::Event RefinementCoupler::fine_to_coarse(
         k.set("parity_g_f", parity_g_f);
         k.set("tauT_c", static_cast<float>(spec_.tauT_c));
         k.set("tauT_f", static_cast<float>(spec_.tauT_f));
+    }
+    if (spec_.tiles != 0) {
+        const RestrictionBlock block = RestrictionBlock::of(spec_.lat->dim);
+        const std::size_t blocks = shell_only ? shell_count_ : tile_count_ * block.per_tile(spec_.tiles);
+        k.set("tile_origin", *tile_origin_buf_);
+        k.set("item_count", static_cast<std::uint32_t>(blocks));
+        k.set("items", *shell_buf_);
+        k.set("listed", shell_only ? 1u : 0u);
+        k.set("snap_pop", *snap_buf_[place(1)]);
+        k.set("shell_places", *shell_places_buf_);
+        k.set("n_snap", static_cast<std::uint64_t>(snap_slots_));
+        if (g_c != nullptr) k.set("snap_g", *snap_g_[place(1)]);
+        if (u_c != nullptr) k.set("u_c", *u_c);
+        if (!spec_.whole) k.set("links_f", *links_f_);
+        if (spec_.parent_tiles) k.set("links_c", *links_c_);
+        return launch_groups(fine_q, k, std::max<std::size_t>(blocks, 1), block.cells * RestrictionBlock::kWorkers, deps);
     }
     return launch_list(fine_q, k, covered_count_, deps);
 }
