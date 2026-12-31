@@ -40,6 +40,7 @@ public:
     virtual void run(std::uint64_t n) = 0;
     virtual void finish() = 0;
     virtual std::uint64_t step() const = 0;
+    virtual std::uint64_t known_step() const = 0;   // step(); after a failure, when step() refuses, the last step that surely ended
     virtual bool started() const = 0;
     virtual HostArray host(std::string_view field) = 0;
     virtual void upload(std::string_view field, const HostArray& base, const HostArray& edited) = 0;

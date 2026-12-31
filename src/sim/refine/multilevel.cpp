@@ -574,10 +574,13 @@ void MultiLevelEngine::advance_one(std::size_t idx) {
 }
 
 void MultiLevelEngine::run(std::uint64_t coarse_steps) {
-    for (std::uint64_t s = 0; s < coarse_steps; ++s) {
-        advance_one(0);
+    try {
+        for (std::uint64_t s = 0; s < coarse_steps; ++s) advance_one(0);
+        finish();
+    } catch (...) {
+        for (PatchNode& p : patches_) p.drv->settle();
+        throw;
     }
-    finish();
 }
 
 void MultiLevelEngine::finish() {
@@ -593,6 +596,14 @@ void MultiLevelEngine::require_healthy() {
 
 std::uint64_t MultiLevelEngine::step() const {
     return patches_.empty() ? 0 : patches_[0].drv->step();
+}
+
+std::uint64_t MultiLevelEngine::known_step() const {
+    bool failed = false;
+    for (const PatchNode& p : patches_) failed = failed || p.drv->failed();
+    std::uint64_t t = patches_.empty() ? 0 : patches_[0].drv->known_step(failed);
+    for (const PatchNode& p : patches_) t = std::min(t, p.drv->known_step(failed) >> p.geom.level);
+    return t;
 }
 
 void MultiLevelEngine::check_usable() const {

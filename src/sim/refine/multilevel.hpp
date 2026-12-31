@@ -105,6 +105,7 @@ public:
     void require_healthy();
 
     std::uint64_t step() const;
+    std::uint64_t known_step() const;   // step(); after a failure the last step of the run that surely ended on every grid
     void check_usable() const;   // refuses after a failure on any grid
     std::uint64_t patch_step(std::size_t patch) const;
     bool started() const;

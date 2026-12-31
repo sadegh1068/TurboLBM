@@ -48,6 +48,7 @@ public:
     void run(std::uint64_t n) override { drv_->run(n); }
     void finish() override { (void)drv_->finish(); }
     std::uint64_t step() const override { return drv_->step(); }
+    std::uint64_t known_step() const override { return drv_->known_step(); }
     bool started() const override { return drv_->started(); }
     HostArray host(std::string_view field) override { return access_->host(field); }
     void upload(std::string_view field, const HostArray& base, const HostArray& edited) override { access_->upload(field, base, edited, drv_->started()); }

@@ -159,6 +159,7 @@ struct Driver::Impl {
     bool in_callback = false;
     std::uint64_t callback_time = 0;
     std::uint64_t step = 0;
+    std::uint64_t ended = 0;   // steps whose work the device has surely finished: `step` runs ahead of it
     bool stale_celltype = false;
     bool started = false;
     std::uint64_t steps_window = 0, writing_window = 0, moments_window = 0;
@@ -233,6 +234,11 @@ struct Driver::Impl {
 
     void check_usable() const {
         if (!failure.empty()) throw Error(ErrorKind::InvalidArgument, "driver is unusable after an earlier failure: " + failure);
+    }
+
+    void wait_all() {
+        queue->finish();
+        ended = step;
     }
 
     void check_outside_callback(const char* what, const char* req = "IO-14") const {
@@ -1109,7 +1115,7 @@ struct Driver::Impl {
 
     [[noreturn]] void fail_series(const SeriesState& s, std::uint64_t flagged, std::uint64_t t, std::size_t j) {
         try {
-            queue->finish();
+            wait_all();
         } catch (const std::exception&) {
         }
         const std::string text = "ARCH-33: " + std::to_string(flagged) + " contribution(s) of 'force_" + s.cfg.set + "' exceed their bound (2^2 per force component) or are not finite (body " +
@@ -1126,6 +1132,7 @@ struct Driver::Impl {
         raw.resize(n * K * 2 * model::kForceComponents);
         backend::Event e = queue->read(*s.ring, 0, raw.size() * sizeof(std::uint64_t), raw.data());
         e.wait();
+        ended = std::max(ended, s.pending.back());
         for (std::size_t i = 0; i < n; ++i)
             for (std::size_t j = 0; j < K; ++j) {
                 const std::uint64_t* w = raw.data() + (i * K + j) * 2 * model::kForceComponents;
@@ -1662,7 +1669,7 @@ std::vector<std::byte> Driver::read_field(std::string_view field) {
     std::uint64_t bytes = 0;
     backend::Buffer& b = impl_->io_buffer(field, bytes);
     impl_->check_sample_valid(field);
-    impl_->queue->finish();
+    impl_->wait_all();
     return impl_->read_buffer(b, bytes);
 }
 
@@ -2083,7 +2090,7 @@ RawState Driver::raw_state() {
     m.check_lists_current();
     diag_->drain_all();
     const auto fields = m.raw_fields();
-    m.queue->finish();
+    m.wait_all();
     m.kept.clear();
     while (!m.health_pending.empty()) m.take_health_front();
     m.poll_particles();
@@ -2211,7 +2218,7 @@ void Driver::restore(const RawState& s) {
         m.consumers.reset();
         for (std::size_t i = 0; i < m.derived.size(); ++i) m.valid[i] = s.valid[i].second;
         m.apply_params(s.step);
-        m.queue->finish();
+        m.wait_all();
         m.stale_celltype = false;
         if (host_step_needed) {
             m.records = std::move(new_records);
@@ -2401,7 +2408,7 @@ void Driver::Impl::setup_prologue(bool& enqueued) {
         const std::vector<std::byte> zeros(fs.size());
         m.queue->write(fs, 0, zeros.size(), zeros.data()).wait();
     }
-    m.step = 0;
+    m.step = m.ended = 0;
     m.series_handled = 0;
     m.started = true;
     const bool rephase = !std::equal(m.sched.sets.begin(), m.sched.sets.end(), m.initial_sets.begin(), m.initial_sets.end(),
@@ -2636,7 +2643,7 @@ void Driver::check_particle_health() {
 RunStats Driver::finish() {
     Impl& m = *impl_;
     m.check_usable();
-    m.queue->finish();
+    m.wait_all();
     m.kept.clear();
     while (!m.health_pending.empty()) m.take_health_front();
     m.poll_particles();
@@ -2664,6 +2671,18 @@ std::uint64_t Driver::step() const {
     impl_->check_usable();
     return impl_->step;
 }
+
+bool Driver::failed() const { return !impl_->failure.empty(); }
+
+void Driver::settle() noexcept {
+    if (failed()) return;
+    try {
+        impl_->wait_all();
+    } catch (...) {   // `ended` stays
+    }
+}
+
+std::uint64_t Driver::known_step(bool others_failed) const { return impl_->failure.empty() && !others_failed ? impl_->step : impl_->ended; }
 
 double Driver::setup_speed() const { return impl_->u_max; }
 void Driver::set_patch_speed(double u) { impl_->patch_speed = u; }
