@@ -32,6 +32,13 @@ bool boxes_overlap(const std::array<std::uint32_t, 3>& a_lo, const std::array<st
     return true;
 }
 
+/* Not all components are 0. */
+bool acts(const std::vector<double>& v) { return std::any_of(v.begin(), v.end(), [](double x) { return x != 0.0; }); }
+bool acts(const model::ModelConfig& c, const char* name) {
+    const auto it = c.params.find(name);
+    return it != c.params.end() && acts(it->second.v);
+}
+
 void mrt_neq_matrices(const Lattice& lat, const std::vector<double>& q_c, const std::vector<double>& q_f, std::vector<double>& c2f, std::vector<double>& f2c) {
     const std::span<const std::int8_t> m = model::mrt_matrix(lat);
     const std::span<const model::MrtMoment> kinds = model::mrt_moments(lat);
@@ -239,6 +246,9 @@ model::ModelConfig scale_model_config(
     if (const auto it = cfg.params.find("body_force"); it != cfg.params.end()) {
         for (double& f : it->second.v) f /= scale;
     }
+    if (acts(cfg, "beta") && acts(cfg, "gravity")) {   // the buoyant force -beta (T - T0) g; T, beta and T0 are the same on every level
+        for (double& g : cfg.params.at("gravity").v) g /= scale;
+    }
 
     if (const auto it = cfg.params.find("stg_meta"); it != cfg.params.end()) {
         it->second.v = stg::scale_stg_meta(it->second.v, geom, lat.dim, true);
@@ -370,6 +380,15 @@ CouplerSpec MultiLevelEngine::coupler_spec(const PatchNode& par, const PatchNode
         cs.tauT_c = par.tau_T;
         cs.tauT_f = node.tau_T;
         if (const auto it = par.built->config.params.find("T_ref"); it != par.built->config.params.end() && !it->second.v.empty()) cs.T_ref = it->second.v[0];
+        if (const auto &of_c = par.built->config, &of_f = node.built->config; acts(of_c, "beta") && acts(of_c, "gravity")) {
+            cs.buoyancy = true;
+            cs.beta = of_c.params.at("beta").v.at(0);
+            if (const auto it = of_c.params.find("T0"); it != of_c.params.end() && !it->second.v.empty()) cs.T0 = it->second.v[0];
+            for (std::size_t a = 0; a < 3; ++a) {
+                cs.gravity_c[a] = of_c.params.at("gravity").v.at(a);
+                cs.gravity_f[a] = of_f.params.at("gravity").v.at(a);
+            }
+        }
         const std::vector<std::string>& faults = par.built->config.test_faults;
         cs.g_neq_unscaled = std::find(faults.begin(), faults.end(), "refine_g_neq_unscaled") != faults.end();
     } else {
@@ -400,6 +419,9 @@ MultiLevelEngine::MultiLevelEngine(
     const model::ModuleRegistry& modules,
     std::vector<PatchSetup> setups) {
     if (setups.empty()) bad_arg("MultiLevelEngine requires at least one root patch");
+    beta_acts_ = acts(setups[0].model_cfg, "beta");
+    gravity_acts_ = acts(setups[0].model_cfg, "gravity");
+    buoyant_ = beta_acts_ && gravity_acts_;
     if (std::any_of(setups.begin(), setups.end(), [](const PatchSetup& p) { return p.tiles.has_value(); })) prepare_tiles(dev, modules, setups);
     patches_.resize(setups.size());
 
@@ -699,12 +721,11 @@ HostArray MultiLevelEngine::read_field(std::size_t patch, std::string_view field
 void MultiLevelEngine::set_parameter(std::string_view name, std::vector<double> value) {
     finish();
     make_valid();   // with the parameters of the steps that are done
-    const auto acts = [](const std::vector<double>& v) { return std::any_of(v.begin(), v.end(), [](double x) { return x != 0.0; }); };
     if (name == "mrt_q" || name == "stg_meta" || name == "stg_bc_meta") {
         bad_cfg("runtime set_parameter('" + std::string(name) + "') is not supported with mesh refinement");
     }
-    if (tile_levels() != 0 && (name == "beta" || name == "gravity")) {
-        if (acts(value) && (name == "beta" ? gravity_acts_ : beta_acts_)) bad_cfg("buoyancy (beta != 0 and a non-zero gravity) cannot be used with levels of tiles; a passive scalar can");
+    if (!buoyant_ && acts(value) && ((name == "beta" && gravity_acts_) || (name == "gravity" && beta_acts_))) {
+        bad_cfg("buoyancy (beta != 0 and a non-zero gravity) cannot be switched on in a refined run that was set up without it; declare both with a value other than 0, which set_parameter() can then change, also to 0");
     }
     if (name == "omega" || name == "tau_T") {
         const bool omega = name == "omega";
@@ -747,7 +768,7 @@ void MultiLevelEngine::set_parameter(std::string_view name, std::vector<double> 
         PatchNode& p = patches_[i];
         if (p.tiles && name.starts_with("stg_bc_")) continue;   // only the unrefined grid makes turbulence
         std::vector<double> scaled = value;
-        if (name == "body_force" && p.geom.level > 0) {
+        if ((name == "body_force" || (name == "gravity" && buoyant_)) && p.geom.level > 0) {
             const double s = static_cast<double>(1ull << p.geom.level);
             for (double& v : scaled) v /= s;
         }
@@ -768,6 +789,18 @@ void MultiLevelEngine::set_parameter(std::string_view name, std::vector<double> 
     }
     if (name == "les_cs" && value.size() == 1) {
         for (std::size_t i = 1; i < patches_.size(); ++i) patches_[i].coupler->set_les_cs(value[0]);
+    }
+    if (buoyant_ && (name == "beta" || name == "T0" || name == "gravity")) {
+        for (std::size_t i = 1; i < patches_.size(); ++i) {
+            const CouplerSpec& s = patches_[i].coupler->spec();
+            const double beta = name == "beta" ? value[0] : s.beta, T0 = name == "T0" ? value[0] : s.T0;
+            std::array<double, 3> gravity_c = s.gravity_c, gravity_f = s.gravity_f;
+            for (std::size_t a = 0; a < 3 && name == "gravity"; ++a) {
+                gravity_c[a] = value.at(a) / static_cast<double>(1ull << patches_[patches_[i].geom.parent].geom.level);
+                gravity_f[a] = value.at(a) / static_cast<double>(1ull << patches_[i].geom.level);
+            }
+            patches_[i].coupler->set_buoyancy(beta, T0, gravity_c, gravity_f);
+        }
     }
     if (name == "beta") beta_acts_ = acts(value);   // only a value that every grid took
     if (name == "gravity") gravity_acts_ = acts(value);

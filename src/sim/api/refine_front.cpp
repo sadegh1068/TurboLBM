@@ -295,27 +295,11 @@ void Simulation::Impl::check_rule_interfaces(std::size_t patch, const geo::Grid&
     }
 }
 
-bool Simulation::Impl::buoyancy_active(const std::string& name, const std::vector<double>& value) const {
-    if (!thermal_on()) return false;
-    double beta = opt.thermal->beta;
-    std::array<double, 3> gravity = opt.thermal->gravity;
-    const auto take = [&](const std::string& n, const std::vector<double>& v) {
-        if (n == "beta" && v.size() == 1) beta = v[0];
-        if (n == "gravity" && v.size() == 3) gravity = {v[0], v[1], v[2]};
-    };
-    for (const auto& [n, v] : params) take(n, v);
-    take(name, value);
-    return beta != 0.0 && (gravity[0] != 0.0 || gravity[1] != 0.0 || gravity[2] != 0.0);
-}
-
 void Simulation::Impl::finalize_refined() {
     if (opt.blocks != std::array<std::uint32_t, 3>{1, 1, 1}) {
         throw Error(ErrorKind::Configuration, "refinement: combining multi-device blocks with mesh refinement is not yet supported");
     }
     if (fs_on()) throw Error(ErrorKind::Configuration, "refinement: free surface is not supported with mesh refinement (NEW-11)");
-    if (buoyancy_active()) {
-        throw Error(ErrorKind::Configuration, "refinement: thermal with buoyancy (beta != 0 and a non-zero gravity) is not supported with mesh refinement; a passive scalar (beta = 0 or zero gravity) is (EXT-51, NEW-16)");
-    }
     if (!opt.particles.empty()) throw Error(ErrorKind::Configuration, "refinement: particles are not yet supported with mesh refinement");
     if (!moving.empty()) throw Error(ErrorKind::Configuration, "refinement: moving bodies are not yet supported with mesh refinement");
     if (!images.empty()) throw Error(ErrorKind::Configuration, "refinement: image outputs are not yet supported with mesh refinement");
@@ -350,6 +334,8 @@ void Simulation::Impl::finalize_refined() {
     const md::ModuleRegistry& mreg = sa::module_registry(opt.modules_dir, &mpath);
     md::ModelConfig root_cfg = build_config();
     root_cfg.test_faults.insert(root_cfg.test_faults.end(), test_faults.begin(), test_faults.end());
+    for (const auto& [name, val] : params)   // the levels and their transfers are built with or without buoyancy, so what was set before the first run counts as declared
+        if (thermal_on() && (((name == "beta" || name == "T0") && val.size() == 1) || (name == "gravity" && val.size() == 3))) root_cfg.params.at(name).v = val;
     const std::string ckind = lower_str(opt.collision.kind);
     const std::array<double, 3> f0 = body_force.value_or(std::array<double, 3>{0.0, 0.0, 0.0});
     const double tau0 = 3.0 * opt.collision.viscosity + 0.5;

@@ -227,6 +227,73 @@ TEST_CASE("tile levels: a second level inside, across the tiles of the first") {
 }
 
 /* The bits of the run differ: a level of tiles takes the strain of both ghost layers from the populations alone, a fixed patch only that of the outermost one. */
+TEST_CASE("tile levels with buoyancy: the uniform fine grid, and the static patch on one and two levels, bit for bit") {
+    const auto buoyant = [](Flow f) {
+        f.scalar = f.buoyancy = true;
+        return f;
+    };
+    covers_domain(buoyant(flow("d2q9", "trt", "smagorinsky")), 1, 20);
+    covers_domain(buoyant(flow("d2q9", "srt", "", md::Elem::f16s)), 2, 20);
+    covers_domain(buoyant(flow("d3q19", "srt", "", md::Elem::f32, true, true)), 1, 10);
+    for (const char* collision : {"srt", "trt"}) {
+        Flow f = buoyant(flow("d2q9", collision, "smagorinsky", md::Elem::f32, true, true));
+        f.root = {24, 20, 1};
+        box_against_patch(f, {{1, 1, 0}, {4, 3, 1}, {}, {3, 2, 0}}, 20, true);
+        box_against_patch(f, {{1, 1, 0}, {5, 4, 1}, std::pair<U3, U3>{{3, 3, 0}, {8, 6, 1}}}, 20, true);
+    }
+    Flow f = buoyant(flow("d3q19", "srt"));
+    f.root = {16, 16, 16};
+    box_against_patch(f, {{1, 1, 1}, {3, 3, 2}, {}}, 10, true);
+}
+
+TEST_CASE("tile levels with buoyancy: the force of each level, and beta, T0 and gravity that change in the run") {
+    Flow f = flow("d2q9", "trt", "", md::Elem::f32, true);
+    f.root = {32, 32, 1};
+    f.buoyancy = true;
+    const Sets s = two_ells(f);
+    const auto gravity = [&](std::uint32_t l) { return level_config(f, uniform_geometry(f, l)).params.at("gravity").v; };   // by hand: 4e-4 and -1e-3 over 2^l
+    CHECK(gravity(1)[0] == doctest::Approx(2e-4));
+    CHECK(gravity(2)[1] == doctest::Approx(-2.5e-4));
+    const auto given = [&](double beta, double T0, std::vector<double> g) {   // an engine that is built with these values
+        std::vector<rf::MultiLevelEngine::PatchSetup> p;
+        for (std::uint32_t l = 0; l <= 2; ++l) {
+            const rf::TileSpec t = tile_spec(f, std::max(l, 1u), room(s)[std::max(l, 1u) - 1]);
+            p.push_back(level_setup(f, l == 0 ? uniform_geometry(f, 0) : rf::tile_level_geometry(t), options(f)));
+            if (l > 0) p.back().tiles = t;
+            p.back().model_cfg.params.at("beta").v = {beta};
+            p.back().model_cfg.params.at("T0").v = {T0};
+            p.back().model_cfg.params.at("gravity").v = {g[0] / (1u << l), g[1] / (1u << l), 0.0};
+        }
+        return std::make_unique<rf::MultiLevelEngine>(be::test_device(), modules(), std::move(p));
+    };
+    const auto equal = [&](rf::MultiLevelEngine& a, rf::MultiLevelEngine& b) {
+        bool all = roots(a, b, f, {0, 0, 0}).differ == 0;
+        for (std::uint32_t l = 1; l <= 2; ++l) all = all && same(of_tiles(a, l, f, s[l - 1]), of_tiles(b, l, f, s[l - 1]));
+        return all;
+    };
+    const std::vector<double> g0 = {4e-4, -1e-3, 0.0}, g1 = {-3e-4, 2e-3, 0.0}, none = {0.0, 0.0, 0.0};
+    const auto a = given(0.8, 1.0, g0), b = given(0.5, 0.9, g1), passive = given(0.0, 1.0, none);
+    a->set_parameter("beta", {0.0});   // beta and gravity may be 0 for a while, in either order
+    a->set_parameter("gravity", none);
+    a->set_parameter("beta", {0.5});
+    a->set_parameter("gravity", g1);
+    CHECK_THROWS_AS(a->set_parameter("gravity", {0.0, 1.0}), turbolbm::Error);   // a refused value changes nothing
+    CHECK_THROWS_AS(a->set_parameter("beta", {0.1, 0.2}), turbolbm::Error);
+    CHECK_THROWS_AS(a->set_parameter("T0", {std::nan("")}), turbolbm::Error);
+    a->set_parameter("T0", {0.9});
+    for (rf::MultiLevelEngine* e : {a.get(), b.get(), passive.get()}) {   // the start takes the force too, so the values are set ahead of it
+        start(*e, f, s, waves(f));
+        e->run(6);
+    }
+    CHECK(equal(*a, *b));
+    CHECK(!equal(*b, *passive));   // the force acts
+    const auto c = given(0.8, 1.0, g0);
+    c->set_parameter("beta", {0.0});
+    start(*c, f, s, waves(f));
+    c->run(6);
+    CHECK(equal(*c, *passive));
+}
+
 TEST_CASE("tile levels: with the hybrid collision a box of tiles marks the same cells as the static patch and stays close to it, on one and two levels") {
     const auto close = [](const Flow& f, const Boxes& b, std::uint64_t steps) {
         const auto [fine, root] = box_against_patch(f, b, steps, false);

@@ -854,7 +854,9 @@ void Simulation::Impl::restart_impl(turbolbm::sim::ckpt::Loaded&& loaded, const 
         amr_advise([&] { restart_refined(loaded, amr_slots); });
         finalized = true;
         params = std::move(stored);
-        for (const auto& p : params) ml_engine->set_parameter(p.first, p.second);
+        for (const bool zero : {true, false})   // zeros first: beta and gravity never act together on the way to a state in which one of them is 0
+            for (const auto& p : params)
+                if (std::all_of(p.second.begin(), p.second.end(), [](double v) { return v == 0.0; }) == zero) ml_engine->set_parameter(p.first, p.second);
         after_open();
         for (OutputDecl& o : outs) o.writer->drop_after(time());
         return;

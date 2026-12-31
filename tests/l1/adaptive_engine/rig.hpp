@@ -49,6 +49,7 @@ inline bool whole_storage() {
 struct Flow {
     std::string lattice = "d2q9", collision = "srt", subgrid;
     bool scalar = false, force = false, health = false;
+    bool buoyancy = false;   // with `scalar`
     md::Elem storage = md::Elem::f32;
     double nu = 0.01;
     std::uint32_t health_interval = 1;
@@ -97,8 +98,8 @@ inline md::ModelConfig root_config(const Flow& f) {
         c.derived_outputs.push_back("T");
         c.storage["g"] = f.storage;
         set("tau_T", {0.53});
-        set("beta", {0.0});
-        set("gravity", {0.0, 0.0, 0.0});
+        set("beta", {f.buoyancy ? 0.8 : 0.0});
+        set("gravity", f.buoyancy ? std::vector<double>{4e-4, -1e-3, f.dim() == 3 ? 6e-4 : 0.0} : std::vector<double>{0.0, 0.0, 0.0});
         set("T0", {1.0});
         set("T_ref", {1.0});
     }

@@ -40,6 +40,7 @@ struct Case {
     rf::LesMode les;
     char collision;   // s, t: two rates, m: matrix, c: cumulant
     bool moving, strain;
+    bool buoyancy = false;
 };
 const Case kCases[] = {
     {"two rates with a scalar", "d2q9", "d2q5", md::Elem::f32, rf::LesMode::none, 't', false, false},
@@ -48,6 +49,10 @@ const Case kCases[] = {
     {"WALE with a scalar", "d3q19", "d3q7", md::Elem::f32, rf::LesMode::wale, 's', false, false},
     {"cumulant", "d3q27", nullptr, md::Elem::f32, rf::LesMode::none, 'c', false, false},
     {"matrix, moving walls, scalar", "d3q19", "d3q7", md::Elem::f16s, rf::LesMode::none, 'm', true, false},
+    {"buoyancy, two rates", "d2q9", "d2q5", md::Elem::f32, rf::LesMode::none, 't', false, false, true},
+    {"buoyancy, Smagorinsky, 16 bits", "d2q9", "d2q5", md::Elem::f16s, rf::LesMode::smagorinsky, 's', false, false, true},
+    {"buoyancy, matrix", "d3q19", "d3q7", md::Elem::f32, rf::LesMode::none, 'm', false, false, true},
+    {"buoyancy, cumulant", "d3q27", "d3q7", md::Elem::f32, rf::LesMode::none, 'c', false, false, true},
     {"strain in 2D", "d2q9", nullptr, md::Elem::f32, rf::LesMode::none, 's', false, true},
     {"strain, Smagorinsky", "d3q19", nullptr, md::Elem::f32, rf::LesMode::smagorinsky, 's', false, true},
 };
@@ -241,6 +246,11 @@ struct Level {
             sp.tauT_c = 0.8;
             sp.tauT_f = 1.1;
             sp.T_ref = 1.0;
+            sp.buoyancy = c.buoyancy;
+            sp.beta = 0.7;
+            sp.T0 = 0.9;
+            sp.gravity_c = {3e-3, -4e-3, d3 ? 2e-3 : 0.0};
+            sp.gravity_f = {1.5e-3, -2e-3, d3 ? 1e-3 : 0.0};
         }
         sp.moving_wall = c.moving;
         sp.kind_moving_wall_c = kMovingWall;

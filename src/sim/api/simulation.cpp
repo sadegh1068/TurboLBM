@@ -282,9 +282,6 @@ void Simulation::Impl::set_parameter(std::string name, std::vector<double> value
         name = "tau_T";
         value = {tau};
     }
-    if (finalized && ml_engine && (name == "beta" || name == "gravity") && buoyancy_active(name, value)) {
-        throw Error(ErrorKind::Configuration, "refinement: thermal with buoyancy (beta != 0 and a non-zero gravity) is not supported with mesh refinement; a passive scalar (beta = 0 or zero gravity) is (EXT-51, NEW-16)");
-    }
     if (finalized) {
         if (ml_engine) ml_engine->set_parameter(name, value);
         else engine->set_parameter(name, value);

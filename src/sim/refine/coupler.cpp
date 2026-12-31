@@ -25,6 +25,16 @@ void set_relaxation_args(backend::Kernel& k, const CouplerSpec& spec) {
     k.set("ff_y", static_cast<float>(spec.force_f[1]));
     k.set("ff_z", static_cast<float>(spec.force_f[2]));
     if (spec.les_mode == LesMode::smagorinsky) k.set("les_cs2", static_cast<float>(spec.les_cs * spec.les_cs));
+    if (spec.buoyancy) {
+        k.set("buoy_beta", static_cast<float>(spec.beta));
+        k.set("buoy_T0", static_cast<float>(spec.T0));
+        k.set("buoy_gc_x", static_cast<float>(spec.gravity_c[0]));
+        k.set("buoy_gc_y", static_cast<float>(spec.gravity_c[1]));
+        k.set("buoy_gc_z", static_cast<float>(spec.gravity_c[2]));
+        k.set("buoy_gf_x", static_cast<float>(spec.gravity_f[0]));
+        k.set("buoy_gf_y", static_cast<float>(spec.gravity_f[1]));
+        k.set("buoy_gf_z", static_cast<float>(spec.gravity_f[2]));
+    }
     if (spec.cumulant) {
         k.set("tau2_c", static_cast<float>(spec.tau2_c));
         k.set("tau2_f", static_cast<float>(spec.tau2_f));
@@ -87,6 +97,10 @@ std::vector<backend::KernelSignature> coupler_signatures(const CouplerSpec& sp) 
     };
     if (sp.les_mode == LesMode::smagorinsky) {
         for (const std::size_t s : {std::size_t{1}, std::size_t{2}}) sigs[s].args.push_back({"les_cs2", A::f32});
+    }
+    if (sp.buoyancy) {
+        for (const std::size_t s : {std::size_t{1}, std::size_t{2}})
+            for (const char* a : {"buoy_beta", "buoy_T0", "buoy_gc_x", "buoy_gc_y", "buoy_gc_z", "buoy_gf_x", "buoy_gf_y", "buoy_gf_z"}) sigs[s].args.push_back({a, A::f32});
     }
     if (sp.cumulant) {
         for (const std::size_t s : {std::size_t{1}, std::size_t{2}}) sigs[s].args.insert(sigs[s].args.end(), {{"tau2_c", A::f32}, {"tau2_f", A::f32}});
@@ -208,6 +222,13 @@ RefinementCoupler::~RefinementCoupler() = default;
 void RefinementCoupler::set_forces(std::array<double, 3> force_c, std::array<double, 3> force_f) {
     spec_.force_c = force_c;
     spec_.force_f = force_f;
+}
+
+void RefinementCoupler::set_buoyancy(double beta, double T0, std::array<double, 3> gravity_c, std::array<double, 3> gravity_f) {
+    spec_.beta = beta;
+    spec_.T0 = T0;
+    spec_.gravity_c = gravity_c;
+    spec_.gravity_f = gravity_f;
 }
 
 void RefinementCoupler::set_taus_bulk(double tau2_c, double tau2_f) {

@@ -327,6 +327,8 @@ private:
 
     std::vector<PatchNode> patches_;
     bool started_ = false;
+    bool buoyant_ = false;                 // set up with beta and gravity other than 0: the couplers have the buoyant force
+    bool beta_acts_ = false, gravity_acts_ = false;   // the present values
 
     // Levels of tiles.
     backend::Device* dev_ = nullptr;
@@ -335,7 +337,6 @@ private:
     std::vector<std::uint64_t> health_;    // by level: the steps between two health checks, 0: none
     bool all_whole_ = false;               // every level is stored whole
     bool tile_walls_ = false;              // a tile holds, or has held, a cell that is not plain fluid
-    bool beta_acts_ = false, gravity_acts_ = false;
     bool walls_changed_ = false;           // walls or the cell types of the unrefined grid have changed since kept_changed()
     bool kept_stale_ = false;              // TileLevel::kept has changed since the lists were installed
     std::size_t half_moved_ = 0;           // the level whose change is under way or has failed half-way

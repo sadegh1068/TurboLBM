@@ -55,18 +55,66 @@ ol::Simulation base2d(std::array<std::uint32_t, 3> lo = {16, 8, 0}, std::array<s
 
 }
 
-TEST_CASE("buoyancy refusals") {
-    refused([] { auto s = base2d({16, 8, 0}, {48, 32, 1}, 0.01, {0, -1e-4, 0}); s.finalize(); }, {"buoyancy", "EXT-51", "NEW-16"});
-    refused([] {
-        auto s = base2d({16, 8, 0}, {48, 32, 1}, 0.0, {0, -1e-4, 0});
-        s.set_parameter("beta", {0.01});
-        s.finalize();
-    }, {"buoyancy", "EXT-51"});
-    refused([] {
-        auto s = base2d({16, 8, 0}, {48, 32, 1}, 0.01, {0, 0, 0});
-        s.set_parameter("gravity", {0.0, -1e-4, 0.0});
-        s.finalize();
-    }, {"buoyancy", "EXT-51"});
+TEST_CASE("buoyancy: beta, gravity and T0 that are set before the first run act as declared, with a fixed patch and with sim.amr") {
+    using Log = std::vector<std::pair<std::string, std::vector<double>>>;
+    const auto dir = [](bool tiles) { return out() / (tiles ? "buoyancy_tiles" : "buoyancy_patch"); };
+    const auto state = [](ol::Simulation& s, bool tiles) {
+        std::vector<std::byte> v;
+        for (const char* name : {"T", "u"})
+            for (std::size_t p = 0; p < (tiles ? 1u : 2u); ++p) {
+                const ol::FieldArray a = tiles ? s.amr_composite(name) : s.field_host_patch(name, p);
+                v.insert(v.end(), a.bytes.begin(), a.bytes.end());
+            }
+        return v;
+    };
+    const auto blob = [&](bool tiles, double beta, double gy, double T0, const Log& log, bool restart = false) {   // T and u after 40 steps
+        ol::Options o = topts({32, 32, 1}, "D2Q9", 0.56, beta, {0, gy, 0});
+        o.thermal->T0 = T0;
+        o.thermal->T_ref = 1.0;
+        ol::Simulation s(o);
+        s.init("T", "1.0 + 0.2*exp(-((x - 16)**2 + (y - 12)**2)/18.0)");
+        if (tiles) {
+            ol::Amr a;
+            a.block = 8;
+            a.sensor = "scalar";
+            a.u_ref = 0.2;
+            a.refine = 0.02;
+            a.every = 0;
+            a.fill = false;
+            s.amr(a);
+        } else {
+            s.add_refinement({8, 8, 0}, {24, 24, 1});
+        }
+        for (const auto& [name, value] : log) s.set_parameter(name, value);
+        if (restart) {
+            fs::remove_all(dir(tiles));
+            s.checkpoint(dir(tiles), 1000000, 1);
+        }
+        s.run(restart ? 20 : 40);
+        if (tiles) CHECK(!s.amr_tiles(1).empty());
+        if (!restart) return state(s, tiles);
+        s.write_checkpoint();
+        ol::Simulation again = ol::Simulation::restart(dir(tiles));
+        again.run(20);
+        return state(again, tiles);
+    };
+    constexpr double g = 4e-4;
+    for (const bool tiles : {false, true}) {
+        CAPTURE(tiles);
+        const std::vector<std::byte> want = blob(tiles, 1.0, -g, 1.0, {}), passive = blob(tiles, 0.0, -g, 1.0, {});
+        CHECK((want != passive));
+        CHECK((blob(tiles, 0.0, -g, 1.0, {{"beta", {1.0}}}) == want));
+        CHECK((blob(tiles, 1.0, 0.0, 1.0, {{"gravity", {0.0, -g, 0.0}}}) == want));
+        CHECK((blob(tiles, 1.0, -g, 0.5, {{"T0", {1.0}}}) == want));
+        CHECK((blob(tiles, 1.0, -g, 1.0, {{"beta", {0.0}}}) == passive));
+        CHECK((blob(tiles, 1.0, -g, 1.0, {}, true) == want));   // the restart without and with a record of values that were set
+        CHECK((blob(tiles, 0.0, -g, 1.0, {{"beta", {1.0}}}, true) == want));
+        CHECK((blob(tiles, 1.0, 0.0, 1.0, {{"gravity", {0.0, -g, 0.0}}}, true) == want));
+        CHECK((blob(tiles, 0.0, 0.0, 1.0, {{"beta", {1.0}}, {"gravity", {0.0, -g, 0.0}}}, true) == want));
+    }
+}
+
+TEST_CASE("buoyancy is not switched on in a refined run that was set up without it") {
     {
         auto s = base2d({16, 8, 0}, {48, 32, 1}, 0.01, {0, 0, 0});
         accepted(s);

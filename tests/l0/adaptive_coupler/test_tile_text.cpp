@@ -30,6 +30,14 @@ constexpr AcrossStatements kAcross[] = {
     {"gk = g_avg[k] * inv_w;", "const float g_out = FMA(s_g, k == 0 ? gk - geq : FMA(g_avg[k], inv_w, -geq), geq);", "k > 0 is fused in the table; the product of k = 0 is also the start of sum_g"},
     {"sum_g = g_avg[0] * inv_w;", "++k) sum_g = FMA(g_avg[k], inv_w, sum_g);", "the other operand is the product that is fused"},
     {"sum_g = g_avg[0] * inv_w;", "const float Tl = sum_g + T_REF;", "the last term of sum_g is a fused operation, no product"},
+    {"buoy_T = g_avg[0] * inv_w;", "++k) buoy_T = FMA(g_avg[k], inv_w, buoy_T);", "as sum_g"},
+    {"buoy_T = g_avg[0] * inv_w;", "buoy_T += T_REF;", "as sum_g"},
+    {"buoy_T = g_avg[0] * inv_w;", "fc_x = FMA(-(buoy_beta * (buoy_T - buoy_T0)), buoy_gc_x, fc_x);", "buoy_T is the sum with T_REF there"},
+    {"buoy_T = g_avg[0] * inv_w;", "ff_x = FMA(-(buoy_beta * (buoy_T - buoy_T0)), buoy_gf_x, ff_x);", "buoy_T is the sum with T_REF there"},
+    {"buoy_T = g_avg[0] * inv_w;", "fc_y = FMA(-(buoy_beta * (buoy_T - buoy_T0)), buoy_gc_y, fc_y);", "buoy_T is the sum with T_REF there"},
+    {"buoy_T = g_avg[0] * inv_w;", "ff_y = FMA(-(buoy_beta * (buoy_T - buoy_T0)), buoy_gf_y, ff_y);", "buoy_T is the sum with T_REF there"},
+    {"buoy_T = g_avg[0] * inv_w;", "fc_z = FMA(-(buoy_beta * (buoy_T - buoy_T0)), buoy_gc_z, fc_z);", "buoy_T is the sum with T_REF there"},
+    {"buoy_T = g_avg[0] * inv_w;", "ff_z = FMA(-(buoy_beta * (buoy_T - buoy_T0)), buoy_gf_z, ff_z);", "buoy_T is the sum with T_REF there"},
     {"tau_eff_c = 0.5f * (tau_c + sqrt(FMA(tau_c, tau_c, 25.4558449f * LES_CS2 * pi_mag * inv_rho)));", "tau_eff_f = FMA(0.5f, tau_eff_c - tau_c, tau_f);", "neq_scale uses tau_eff_c too"},
     {"tau_eff_f = 0.5f * (tau_f + sqrt(FMA(tau_f, tau_f, 25.4558449f * LES_CS2 * pi_mag * inv_rho)));", "tau_eff_c = FMA(2.0f, tau_eff_f - tau_f, tau_c);", "neq_scale uses tau_eff_f too"},
     {"tau_eff_c = 0.5f * (tau_c + sqrt(FMA(tau_c, tau_c, 25.4558449f * LES_CS2 * pi_mag * inv_rho)));", "const float odd_scale = (0.5f + trt_lambda / (tau_eff_f - 0.5f)) / (2.0f * (0.5f + trt_lambda / (tau_eff_c - 0.5f)));", "neq_scale uses tau_eff_c too"},
@@ -183,7 +191,7 @@ TEST_CASE("The coupler text of a tile level, every collision, subgrid model, sto
         for (const rf::LesMode les : {rf::LesMode::none, rf::LesMode::smagorinsky, rf::LesMode::wale})
             for (const turbolbm::model::Elem e : {turbolbm::model::Elem::f32, turbolbm::model::Elem::f16s, turbolbm::model::Elem::f16c})
                 for (int kind = 0; kind < 4; ++kind)       // srt, trt, mrt, cumulant
-                    for (int more = 0; more < 4; ++more) {   // the scalar set, moving walls
+                    for (int more = 0; more < 5; ++more) {   // the scalar set, moving walls, and the scalar set with buoyancy
                         CAPTURE(l.f);
                         CAPTURE(kind);
                         CAPTURE(more);
@@ -200,12 +208,14 @@ TEST_CASE("The coupler text of a tile level, every collision, subgrid model, sto
                         sp.trt = kind == 1;
                         if (kind == 2) sp.mrt_neq_c2f = sp.mrt_neq_f2c = std::vector<double>(static_cast<std::size_t>(sp.lat->q) * static_cast<std::size_t>(sp.lat->q), 0.5);
                         sp.cumulant = kind == 3;
-                        if ((more & 1) != 0) sp.lat_g = &turbolbm::lattice(l.g);
+                        sp.buoyancy = more == 4;
+                        if ((more & 1) != 0 || sp.buoyancy) sp.lat_g = &turbolbm::lattice(l.g);
                         sp.moving_wall = (more & 2) != 0;
                         std::string s;
                         REQUIRE_NOTHROW(s = rf::generate_coupler_source(sp, 100));
                         CHECK(s.find('@') == std::string::npos);
                         CHECK(s.starts_with("#pragma OPENCL FP_CONTRACT OFF\n"));
+                        CHECK((s.find("buoy") != std::string::npos) == sp.buoyancy);   // a passive scalar keeps its text
                         for (const rf::FusedStatement& t : rf::fused_statements()) {
                             if (s.find(t.from) != std::string::npos) FAIL_CHECK(t.from);
                             if (s.find(t.to) != std::string::npos) fused.insert(t.to);
