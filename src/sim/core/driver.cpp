@@ -2347,7 +2347,7 @@ void Driver::remove_force_series(std::size_t id) {
     m.series.erase(it);
 }
 
-RawState Driver::raw_state() {
+RawState Driver::raw_state(const std::function<void(const model::FieldSpec&, std::vector<std::byte>&)>& shorten) {
     Impl& m = *impl_;
     m.check_usable();
     m.check_lists_current();
@@ -2363,7 +2363,11 @@ RawState Driver::raw_state() {
     s.plain_order = m.plain_order;
     for (const model::FieldSpec& f : m.built.registry.fields.fields())
         if (f.kind == model::FieldKind::ddf) s.parity.emplace_back(f.name, static_cast<std::uint8_t>((m.step + m.phase_of(f.name)) & 1u));
-    for (const auto& [f, bytes] : fields) s.fields.emplace_back(f->name, m.read_buffer(f->kind == model::FieldKind::sparse ? *m.sparse.at(f->name).payload : m.field_buffer(f->name), bytes));
+    for (const auto& [f, bytes] : fields) {
+        const bool sparse = f->kind == model::FieldKind::sparse;
+        s.fields.emplace_back(f->name, m.read_buffer(sparse ? *m.sparse.at(f->name).payload : m.field_buffer(f->name), bytes));
+        if (shorten && !sparse) shorten(*f, s.fields.back().second);
+    }
     for (std::size_t i = 0; i < m.derived.size(); ++i) s.valid.emplace_back(m.derived[i], m.valid[i]);
     s.prepared.assign(m.prepared.begin(), m.prepared.end());
     if (m.lag) s.particles = m.lag->set().checkpoint_image();
@@ -2375,7 +2379,7 @@ RawState Driver::raw_state() {
     return s;
 }
 
-void Driver::restore(const RawState& s) {
+void Driver::restore(const RawState& s, const std::function<std::vector<std::byte>(std::string_view)>& lengthen) {
     Impl& m = *impl_;
     m.check_usable();
     m.check_outside_callback("restore", "IO-20");
@@ -2409,7 +2413,7 @@ void Driver::restore(const RawState& s) {
                                       [&](std::string_view f) {
                                           const auto it = std::find_if(s.fields.begin(), s.fields.end(), [&](const auto& x) { return x.first == f; });
                                           if (it == s.fields.end()) throw Error(ErrorKind::InvalidArgument, "IO-20: restore: the state has no field '" + std::string(f) + "'");
-                                          return it->second;
+                                          return lengthen && it->second.empty() ? lengthen(f) : it->second;
                                       },
                                       m.force_values(), state_lists};
         rebuilt = model::host_finalise(in);
@@ -2421,7 +2425,7 @@ void Driver::restore(const RawState& s) {
     for (std::size_t i = 0; i < fields.size(); ++i) {
         if (s.fields[i].first != fields[i].first->name)
             throw Error(ErrorKind::InvalidArgument, "IO-20: restore: field " + std::to_string(i) + " is '" + s.fields[i].first + "', the model has '" + fields[i].first->name + "'");
-        if (s.fields[i].second.size() != fields[i].second)
+        if (s.fields[i].second.size() != fields[i].second && !(lengthen && s.fields[i].second.empty() && fields[i].first->kind != model::FieldKind::sparse))
             throw Error(ErrorKind::InvalidArgument, "IO-20: restore: field '" + s.fields[i].first + "' has " + std::to_string(s.fields[i].second.size()) + " bytes, the model has " +
                                                         std::to_string(fields[i].second));
     }
@@ -2461,10 +2465,15 @@ void Driver::restore(const RawState& s) {
     bool enqueued = false;
     try {
         for (std::size_t i = 0; i < fields.size(); ++i) {
+            if (fields[i].first->kind == model::FieldKind::sparse || fields[i].second == 0) continue;
+            const std::vector<std::byte>& held = s.fields[i].second;
+            const std::vector<std::byte> given = held.empty() ? lengthen(s.fields[i].first) : std::vector<std::byte>{};
+            const std::vector<std::byte>& bytes = held.empty() ? given : held;
+            if (bytes.size() != fields[i].second) throw Error(ErrorKind::Internal, "restore: field '" + s.fields[i].first + "' was given with " + std::to_string(bytes.size()) + " bytes, the model has " + std::to_string(fields[i].second));
             enqueued = true;
-            if (fields[i].first->kind == model::FieldKind::sparse) continue;
-            if (fields[i].second != 0) (void)m.queue->write(m.field_buffer(s.fields[i].first), 0, fields[i].second, s.fields[i].second.data());
+            (void)m.queue->write(m.field_buffer(s.fields[i].first), 0, fields[i].second, bytes.data());
         }
+        enqueued = true;
         if (!rebuilt.sparse.empty()) m.install_sparse(rebuilt.sparse);
         if (!state_lists.empty()) {
             m.user_lists.clear();

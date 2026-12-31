@@ -6,6 +6,7 @@
 
 #include "base/error.hpp"
 #include "base/parallel.hpp"
+#include "model/gen_streaming/slot_tables.hpp"
 #include "model/program/program.hpp"
 #include "sim/refine/multilevel.hpp"
 
@@ -98,8 +99,8 @@ struct Box {
 };
 
 /* One component of a field of a level that is stored whole, from the boxes of the tiles `ids`, one after the other. Where boxes overlap, the tile that has the cell inside counts, then one that has it in its
-   inner ghost layer. */
-void scatter(const TileGrid& g, std::span<const std::uint32_t> ids, const std::byte* boxes, std::size_t elem, std::byte* level) {
+   inner ghost layer. shift: a value belongs to the cell that lies this far before the place that stores it (a population: to the cell that loads it), and that cell decides. */
+void scatter(const TileGrid& g, std::span<const std::uint32_t> ids, const std::byte* boxes, std::size_t elem, std::byte* level, std::array<int, 3> shift = {0, 0, 0}) {
     const std::array<std::uint32_t, 3> T = g.tile_shape();
     const std::size_t cells = g.tile_cells();
     const int D = g.spec().dim;
@@ -107,18 +108,21 @@ void scatter(const TileGrid& g, std::span<const std::uint32_t> ids, const std::b
     const auto one = [&](std::size_t i, std::uint32_t layer) {
         const Box box(g, ids[i]);
         const std::byte* from = boxes + i * cells * elem;
-        const auto put = [&](std::uint32_t x0, std::uint32_t x1, std::uint32_t y, std::uint32_t z) {
-            box.row(x0, x1, y, z, [&](std::size_t f, std::size_t t, std::size_t n) { std::memcpy(level + t * elem, from + f * elem, n * elem); });
+        const auto put = [&](std::uint32_t x0, std::uint32_t x1, std::int64_t y, std::int64_t z) {
+            const std::int64_t a = std::max<std::int64_t>(static_cast<std::int64_t>(x0) + shift[0], 0), b = std::min<std::int64_t>(static_cast<std::int64_t>(x1) + shift[0], T[0]);
+            if (a >= b) return;
+            box.row(static_cast<std::uint32_t>(a), static_cast<std::uint32_t>(b), static_cast<std::uint32_t>(y), static_cast<std::uint32_t>(z), [&](std::size_t f, std::size_t t, std::size_t n) { std::memcpy(level + t * elem, from + f * elem, n * elem); });
         };
         for (std::uint32_t z = 0; z < T[2]; ++z)
             for (std::uint32_t y = 0; y < T[1]; ++y) {
                 const std::uint32_t d = std::min(depth(y, 1), depth(z, 2));
-                if (d < layer) continue;
+                const std::int64_t my = static_cast<std::int64_t>(y) + shift[1], mz = static_cast<std::int64_t>(z) + shift[2];
+                if (d < layer || my < 0 || my >= T[1] || mz < 0 || mz >= T[2]) continue;
                 if (d == layer) {
-                    put(layer, T[0] - layer, y, z);
+                    put(layer, T[0] - layer, my, mz);
                 } else {
-                    put(layer, layer + 1, y, z);
-                    put(T[0] - 1 - layer, T[0] - layer, y, z);
+                    put(layer, layer + 1, my, mz);
+                    put(T[0] - 1 - layer, T[0] - layer, my, mz);
                 }
             }
     };
@@ -193,6 +197,7 @@ void MultiLevelEngine::prepare_tiles(backend::Device& dev, const model::ModuleRe
         const TileSpec &t = *s.tiles, &first = *setups[1].tiles;
         if (t.level != l || s.geom.index != l || s.geom.parent != l - 1 || s.geom.level != l || s.geom.shape != TileGrid(t).stored_shape()) bad_cfg(what + ": the setups are levels 1, 2, ... in order, with geom = tile_level_geometry(tiles)");
         if (t.dim != first.dim || t.block != first.block || t.root != setups[0].geom.shape || t.periodic != first.periodic) bad_cfg(what + ": the block size, the unrefined grid and the periodic axes are the same on every level");
+        if (l > 1 && t.whole && !setups[l - 1].tiles->whole) bad_cfg(what + ": a level cannot be stored whole when its parent is stored tile by tile");
     }
     for (const PatchSetup& s : setups) check_model(modules, s.model_cfg, s.tiles.has_value());
 
@@ -302,7 +307,11 @@ void MultiLevelEngine::setup_tiles() {
    model, which is read across the end of the memory too, no velocity and no eddy viscosity. A level that is stored whole has valid numbers everywhere once a tile was uploaded. */
 void MultiLevelEngine::rest_unused_slots(PatchNode& node) {
     const TileGrid& g = node.tiles->grid;
-    const std::uint64_t N = g.stored_cells(), first = g.spec().whole ? (g.active() == 0 ? 0 : N) : std::uint64_t{g.tile_cells()} * g.active();
+    rest_cells(node, g.spec().whole ? (g.active() == 0 ? 0 : g.stored_cells()) : std::uint64_t{g.tile_cells()} * g.active());
+}
+
+void MultiLevelEngine::rest_cells(PatchNode& node, std::uint64_t first) {
+    const std::uint64_t N = node.tiles->grid.stored_cells();
     if (first == N) return;
     for (const char* name : {"f", "g", "u", "wale_nu_t", "reg_s"}) {
         const model::FieldSpec* f = node.built->registry.fields.find(name);
@@ -733,6 +742,132 @@ TileArray MultiLevelEngine::read_tiles(std::size_t level, std::string_view field
             }
     });
     return out;
+}
+
+void MultiLevelEngine::pack(const PatchNode& node, const model::FieldSpec& f, std::vector<std::byte>& bytes) const {
+    const TileGrid& g = node.tiles->grid;
+    const std::size_t rows = static_cast<std::size_t>(f.components) * f.copies, row = bytes.size() / rows;
+    if (g.spec().whole) {
+        const std::size_t elem = model::elem_bytes(f.elem), box = g.tile_cells() * elem;
+        std::vector<std::byte> boxes(rows * g.active() * box);
+        if (f.name == "celltype" && !boxes.empty()) {   // also beyond the end of the domain
+            repeat(fluid_word(*node.built), boxes);
+            for (std::size_t s = 0; s < g.active(); ++s)
+                if (const auto it = node.tiles->solid.find(g.slots()[s]); it != node.tiles->solid.end()) std::memcpy(boxes.data() + s * box, it->second.data(), box);
+        }
+        for (std::size_t c = 0; c < rows; ++c) gather(g, g.slots(), bytes.data() + c * row, elem, boxes.data() + c * g.active() * box);
+        bytes = std::move(boxes);
+        return;
+    }
+    const std::size_t used = row / g.spec().capacity * g.active();
+    for (std::size_t c = 1; c < rows; ++c) std::memmove(bytes.data() + c * used, bytes.data() + c * row, used);
+    bytes.resize(rows * used);
+    bytes.shrink_to_fit();
+}
+
+RawState MultiLevelEngine::unpacked(PatchNode& node, const RawState& s) {
+    const TileGrid& g = node.tiles->grid;
+    if (s.brick[0] != 0 || s.plain_order) throw Error(ErrorKind::Internal, "restore: the state of level " + std::to_string(node.geom.level) + " is not by tiles");
+    RawState full;
+    full.step = s.step;
+    full.brick = node.built->registry.fields.block().brick;
+    full.parity = s.parity;
+    full.valid = s.valid;
+    full.prepared = s.prepared;
+    full.particles = s.particles;
+    full.user_lists = s.user_lists;
+    for (const auto& [name, bytes] : s.fields) {
+        const model::FieldSpec* f = node.built->registry.fields.find(name);
+        if (f == nullptr || f->kind == model::FieldKind::sparse) {   // Driver::restore refuses an unknown field
+            full.fields.emplace_back(name, bytes);
+            continue;
+        }
+        const std::size_t rows = static_cast<std::size_t>(f->components) * f->copies, used = static_cast<std::size_t>(g.tile_cells()) * model::elem_bytes(f->elem) * g.active();
+        if (bytes.size() != rows * used)
+            bad_arg("IO-31: field '" + name + "' of level " + std::to_string(node.geom.level) + " has " + std::to_string(bytes.size()) + " bytes, the " + std::to_string(g.active()) + " tiles in use hold " + std::to_string(rows * used));
+        if (f->kind == model::FieldKind::ddf) {
+            const Lattice* lat = set_lattice(*node.built, name);
+            if (lat == nullptr || rows != static_cast<std::size_t>(lat->q) || std::none_of(s.parity.begin(), s.parity.end(), [&](const auto& p) { return p.first == name; }))
+                bad_arg("IO-31: no lattice or no parity for the populations '" + name + "'");
+        }
+        full.fields.emplace_back(name, std::vector<std::byte>{});
+        if (name != "celltype") continue;
+        check_kinds(*node.built, bytes);
+        std::vector<std::byte> level;
+        if (g.spec().whole) {
+            level = whole_types(node);
+        } else {
+            level.resize(rows * static_cast<std::size_t>(g.stored_cells()) * model::elem_bytes(f->elem));
+            list_walls(node);
+            repeat(fluid_word(*node.built), level);
+        }
+        add_walls(node, bytes);
+        unpack(node, s, name, level);
+        full.fields.back().second = std::move(level);
+    }
+    return full;
+}
+
+void MultiLevelEngine::unpack(const PatchNode& node, const RawState& s, std::string_view name, std::vector<std::byte>& level) const {
+    const TileGrid& g = node.tiles->grid;
+    const model::FieldSpec& f = *node.built->registry.fields.find(name);
+    const std::vector<std::byte>& bytes = std::find_if(s.fields.begin(), s.fields.end(), [&](const auto& x) { return x.first == name; })->second;
+    const std::size_t elem = model::elem_bytes(f.elem), rows = static_cast<std::size_t>(f.components) * f.copies, used = bytes.size() / rows, row = static_cast<std::size_t>(g.stored_cells()) * elem;
+    level.resize(rows * row);
+    if (!g.spec().whole) {
+        for (std::size_t c = 0; c < rows && used != 0; ++c) std::memcpy(level.data() + c * row, bytes.data() + c * used, used);
+        return;
+    }
+    std::vector<std::array<int, 3>> shift(rows, {0, 0, 0});
+    if (f.kind == model::FieldKind::ddf) {   // unpacked() has checked the lattice and the parity
+        const Lattice& lat = *set_lattice(*node.built, f.name);
+        const std::uint8_t parity = std::find_if(s.parity.begin(), s.parity.end(), [&](const auto& p) { return p.first == name; })->second;
+        const model::SlotTables st = model::slot_tables(lat);
+        for (const model::SlotRef& r : st.load[parity & 1u])
+            for (std::size_t a = 0; a < 3; ++a) shift[static_cast<std::size_t>(r.slot)][a] = lat.c[static_cast<std::size_t>(r.dir)][a];
+    }
+    for (std::size_t c = 0; c < rows; ++c) scatter(g, g.slots(), bytes.data() + c * used, elem, level.data() + c * row, shift[c]);
+}
+
+void MultiLevelEngine::restore_tiles(std::span<const RawState> states) {
+    if (!open_) make_valid();
+    const Inside inside(*this);
+    for (std::size_t l = 0; l < patches_.size(); ++l) settle_ghosts(l);
+    out_of_step_ = true;   // until the states of all levels are accepted
+    if (mixed_order_) {   // every field is written below, in bricks
+        patches_.back().drv->set_plain_order(false);
+        plain_ = false;
+    }
+    bool walls = false;
+    patches_first([&](PatchNode& p, std::size_t l) {
+        if (!p.tiles) {
+            p.drv->restore(states[l]);
+        } else {
+            for (const auto& [name, bytes] : states[l].fields)
+                if (name == "celltype") walls = walls || !all_fluid(*p.built, bytes);
+            if (p.tiles->whole()) rest_cells(p, 0);   // the state does not hold every field
+            p.drv->restore(unpacked(p, states[l]), [&](std::string_view field) {
+                std::vector<std::byte> level;
+                unpack(p, states[l], field, level);
+                return level;
+            });
+            if (p.tiles->whole()) {
+                p.drv->set_all_fluid(false);
+                retag_walls(p);
+            }
+            p.tiles->layers = 0;
+            p.tiles->inner = TileLevel::Inner::unknown;
+            rest_unused_slots(p);
+        }
+        p.restricted_all = true;
+    });
+    for (std::size_t l = 0; l < patches_.size(); ++l) mark_level(l);
+    finish();
+    mixed_order_ = false;
+    half_moved_ = 0;
+    tile_walls_ = walls;
+    started_ = true;
+    out_of_step_ = open_ = old_cells_ = false;
 }
 
 }

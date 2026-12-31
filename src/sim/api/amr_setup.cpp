@@ -201,7 +201,6 @@ void Simulation::Impl::amr_check() const {
     if (n_force > 0) no("force bodies (force=True)");
     if (stg_force || stg_velocity) no("synthetic turbulence");
     if (amr_state->kind == rf::SensorKind::scalar && !thermal_on()) refuse("the sensor 'scalar' is the gradient of T, and the run has no Thermal");
-    if (ckpt) no("checkpoints");
 }
 
 void Simulation::Impl::amr_plan_spec() {
@@ -480,11 +479,7 @@ void Simulation::Impl::amr_upload_tiles(rf::MultiLevelEngine& ml, std::uint32_t 
     if (thermal_on()) ml.upload_tiles(level, "T", std::as_bytes(std::span<const float>(temp)));
 }
 
-/* In place of setup(): the sensor chooses the first tiles from the initial state, level after level. */
-void Simulation::Impl::amr_start(rf::MultiLevelEngine& ml, turbolbm::backend::Device& dev, const std::function<void()>& upload_root) {
-    AmrState& s = *amr_state;
-    amr_eligibility(ml);
-    s.possible = rf::possible_tiles(s.plan, s.opt.levels);
+void Simulation::Impl::amr_give_walls(rf::MultiLevelEngine& ml) const {
     ml.set_tile_cell_types(
         [this](std::uint32_t level, std::uint32_t id, std::span<std::byte> words) {
             const auto& walls = amr_state->walls[level - 1];
@@ -495,6 +490,14 @@ void Simulation::Impl::amr_start(rf::MultiLevelEngine& ml, turbolbm::backend::De
             for (const auto& [id, words] : amr_state->walls[level - 1]) ids.push_back(id);
             return ids;
         });
+}
+
+/* In place of setup(): the sensor chooses the first tiles from the initial state, level after level. */
+void Simulation::Impl::amr_start(rf::MultiLevelEngine& ml, turbolbm::backend::Device& dev, const std::function<void()>& upload_root) {
+    AmrState& s = *amr_state;
+    amr_eligibility(ml);
+    s.possible = rf::possible_tiles(s.plan, s.opt.levels);
+    amr_give_walls(ml);
     const auto initialise = [&] {
         ml.assign_tiles(amr_ids(s.tiles));
         upload_root();

@@ -12,7 +12,6 @@
 #include <algorithm>
 #include <cstdlib>
 #include <map>
-#include <new>
 #include <set>
 
 #include "base/error.hpp"
@@ -20,18 +19,6 @@
 #include "storage_rig.hpp"
 
 using namespace adaptive_rig;
-
-// The operator new of this program (all files of this folder): it fails where g_fail_at of storage_rig.hpp says.
-void* operator new(std::size_t n) {
-    if (++g_allocations == g_fail_at) {
-        g_fail_at = 0;
-        throw std::bad_alloc();
-    }
-    if (void* p = std::malloc(n > 0 ? n : 1)) return p;
-    throw std::bad_alloc();
-}
-void operator delete(void* p) noexcept { std::free(p); }
-void operator delete(void* p, std::size_t) noexcept { std::free(p); }
 
 TEST_SUITE_BEGIN("whole storage" * doctest::skip(!whole_storage()));
 

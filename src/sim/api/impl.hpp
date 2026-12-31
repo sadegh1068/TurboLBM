@@ -109,6 +109,7 @@ struct Simulation::Impl {
         std::optional<std::array<std::array<std::uint32_t, 3>, 2>> box;
         std::uint32_t stride = 1;
         std::vector<std::string> formats;
+        bool all_levels = false;   // every level of a refined run in one file
         std::string series;
         std::unique_ptr<turbolbm::sim::out::FieldOutput> writer;
     };
@@ -247,6 +248,7 @@ struct Simulation::Impl {
         std::uint64_t last_step = 0;                                          // of the last regrid
         AmrInfo count;                                                        // the counters and times only
         bool warned = false, cost_warned = false;
+        std::vector<std::pair<bool, std::uint32_t>> stored;                   // after a restart: whether the checkpoint had the level stored whole, and its room for tiles
         std::optional<std::uint64_t> device_bytes;                            // for tests: in place of the memory of the device
         bool slots_only = false;                                              // for tests: no level is stored whole
     };
@@ -273,7 +275,8 @@ struct Simulation::Impl {
     void diagnostic_force(std::string name, Body, std::uint64_t every, std::uint32_t flush, std::uint64_t start);
     std::vector<std::array<double, 7>> diagnostic_values(const std::string& name);
     Simulation::ForceValue forces(Body);
-    void output_fields(std::string path, std::vector<std::string> fields, std::uint64_t every, std::optional<std::array<std::array<std::uint32_t, 3>, 2>> box, std::uint32_t stride, std::vector<std::string> formats);
+    void output_fields(std::string path, std::vector<std::string> fields, std::uint64_t every, std::optional<std::array<std::array<std::uint32_t, 3>, 2>> box, std::uint32_t stride, std::vector<std::string> formats, const std::string& levels);
+    void write_levels(OutputDecl& o, std::uint64_t t);
     void checkpoint(std::filesystem::path path, std::uint64_t every, std::uint32_t keep);
     void output_images(const Images&);
     void live_window(const Window&);
@@ -299,6 +302,10 @@ struct Simulation::Impl {
     void amr_eligibility(const turbolbm::sim::refine::MultiLevelEngine&);
     void amr_setups(const turbolbm::model::ModelConfig& root_cfg, const std::array<double, 3>& f0, std::vector<turbolbm::sim::refine::MultiLevelEngine::PatchSetup>& out) const;
     void amr_upload_tiles(turbolbm::sim::refine::MultiLevelEngine&, std::uint32_t level) const;
+    void amr_give_walls(turbolbm::sim::refine::MultiLevelEngine&) const;
+    std::string amr_text() const;                                                         // for a checkpoint
+    std::vector<std::vector<std::uint32_t>> amr_restore(const void* root_table);          // the tiles by level and slot
+    void amr_restore_walls(turbolbm::sim::refine::MultiLevelEngine&, const turbolbm::sim::ckpt::Loaded&, const std::vector<std::vector<std::uint32_t>>& slots);
     void amr_start(turbolbm::sim::refine::MultiLevelEngine&, turbolbm::backend::Device&, const std::function<void()>& upload_root);
     static std::vector<std::vector<std::uint32_t>> amr_ids(const std::vector<turbolbm::sim::refine::ActiveTiles>&);
     std::vector<turbolbm::sim::refine::Signals> amr_signals(turbolbm::sim::refine::MultiLevelEngine&, turbolbm::backend::Device&);
@@ -306,6 +313,7 @@ struct Simulation::Impl {
     double amr_cost(const turbolbm::sim::refine::MultiLevelEngine&) const;
     void amr_warn_cost(const turbolbm::sim::refine::MultiLevelEngine&, const turbolbm::backend::Device&, std::uint64_t step, bool chosen);
     void amr_warn_buffer();
+    void amr_warn_restart(std::uint64_t step);
     std::uint64_t amr_interval() const;
     bool amr_alone(const turbolbm::sim::refine::MultiLevelEngine&) const;
     void amr_fill(std::vector<turbolbm::sim::refine::LevelPlan>& plan, const turbolbm::sim::refine::MultiLevelEngine&);
@@ -348,7 +356,7 @@ struct Simulation::Impl {
     void check_rule_interfaces(std::size_t patch, const turbolbm::sim::geo::Grid& grid) const;
     bool buoyancy_active(const std::string& name = {}, const std::vector<double>& value = {}) const;
     void run_refined(std::uint64_t steps);
-    void restart_refined(const turbolbm::sim::ckpt::Loaded&);
+    void restart_refined(turbolbm::sim::ckpt::Loaded& loaded, const std::vector<std::vector<std::uint32_t>>& amr_slots);
     void write_checkpoint_refined();
     std::size_t force_patch(turbolbm::sim::refine::MultiLevelEngine& ml, std::uint32_t body, const std::string& who);
     turbolbm::sim::ForceBody patch_force_body(const turbolbm::sim::refine::PatchGeometry& pg, const BodyInfo& b) const;

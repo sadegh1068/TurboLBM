@@ -494,16 +494,26 @@ void MultiLevelEngine::setup() {
 }
 
 std::vector<RawState> MultiLevelEngine::raw_states() {
-    if (tile_levels() != 0) bad_cfg("checkpoints of a run with adaptive levels are not supported yet");
+    check_state();
+    check_in_step();
+    if (!started_ && tile_levels() != 0) bad_arg("raw_states before setup()");
     finish();
+    for (std::size_t i = 0; i < patches_.size(); ++i) settle(i);
     std::vector<RawState> v;
-    for (PatchNode& p : patches_) v.push_back(p.drv->raw_state());
+    for (PatchNode& p : patches_) {
+        if (!p.tiles) {
+            v.push_back(p.drv->raw_state());
+            continue;
+        }
+        v.push_back(p.drv->raw_state([&](const model::FieldSpec& f, std::vector<std::byte>& bytes) { pack(p, f, bytes); }));
+        v.back().brick = {};
+    }
     return v;
 }
 
 void MultiLevelEngine::restore(std::span<const RawState> states) {
-    if (tile_levels() != 0) bad_cfg("a run with adaptive levels cannot be restored from a checkpoint yet");
     if (states.size() != patches_.size()) bad_arg("IO-31: " + std::to_string(states.size()) + " patch states for " + std::to_string(patches_.size()) + " patches");
+    if (tile_levels() != 0) return restore_tiles(states);
     patches_first([&](PatchNode& p, std::size_t i) { p.drv->restore(states[i]); });
     for (PatchNode& p : patches_) mark_edges(p);
     finish();

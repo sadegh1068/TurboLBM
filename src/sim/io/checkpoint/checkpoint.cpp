@@ -47,9 +47,9 @@ using model::Persistence;
 static_assert(std::endian::native == std::endian::little, "checkpoint datasets are written from the raw bytes of a little-endian host");
 
 constexpr const char* kFormat = "turbolbm-checkpoint";
-constexpr std::int32_t kVersion = 2;
+constexpr std::int32_t kVersion = 4;   // 1: one grid, 2: with refined patches, 4: with adaptive tiles; 3 is not used
 
-std::int32_t version_of(const Meta& meta) { return meta.patches.empty() ? 1 : 2; }
+std::int32_t version_of(const Meta& meta) { return meta.patches.empty() ? 1 : meta.adaptive ? 4 : 2; }
 std::string patch_file(std::uint32_t index) { return "patch_" + std::to_string(index) + ".h5"; }
 
 [[noreturn]] void fail(ErrorKind kind, const std::string& message) { throw Error(kind, message); }
@@ -262,6 +262,7 @@ std::vector<std::string> split_lines(const std::string& s) {
 }
 
 model::BlockGeometry geometry_of(const BlockPlace& p) { return model::BlockGeometry{p.owned, p.split, p.halo}; }
+std::array<std::uint32_t, 3> padded_of(const BlockPlace& p) { return p.halo == 0 ? p.owned : geometry_of(p).padded(); }   // a level without tiles has the extent 0, which no block has
 
 void write_dataset(Hid& out, hid_t loc, const std::string& name, hid_t type, std::span<const hsize_t> dims, std::span<const std::byte> bytes) {
     const std::string what = "IO-22: cannot write the dataset '" + name + "'";
@@ -271,14 +272,14 @@ void write_dataset(Hid& out, hid_t loc, const std::string& name, hid_t type, std
     out = std::move(ds);
 }
 
-void write_block_file(const fs::path& file, std::uint32_t block, const BlockPlace& place, std::uint64_t step, const RawState& st, const model::FieldRegistry& reg, std::int32_t version) {
+void write_block_file(const fs::path& file, std::uint32_t block, const BlockPlace& place, std::uint64_t step, const RawState& st, const model::FieldRegistry& reg, std::int32_t version, const PatchMeta* tiles = nullptr) {
     const std::string ctx = "block file " + name_of(file);
     const std::string what = "IO-22: cannot create " + ctx;
     const Hid fapl = Hid(H5Pcreate(H5P_FILE_ACCESS), &H5Pclose, what, ErrorKind::Io);
     if (H5Pset_fclose_degree(fapl.get(), H5F_CLOSE_SEMI) < 0) fail(ErrorKind::Io, what);
     Hid f = file_h(H5Fcreate(utf8(file).c_str(), H5F_ACC_TRUNC, H5P_DEFAULT, fapl.get()), what, ErrorKind::Io);
     const model::BlockGeometry geo = geometry_of(place);
-    const std::array<std::uint32_t, 3> padded = geo.padded();
+    const std::array<std::uint32_t, 3> padded = padded_of(place);
     if (st.brick[0] != 0 || st.plain_order) fail(ErrorKind::Internal, "IO-22: a checkpoint of a block of bricks: the file has the cells in the plain order");
 
     put_string(f.get(), "format", kFormat, ctx);
@@ -347,6 +348,14 @@ void write_block_file(const fs::path& file, std::uint32_t block, const BlockPlac
         write_dataset(ds, f.get(), "particles", H5T_STD_U8LE, std::span<const hsize_t>(&dims, 1), std::as_bytes(std::span<const std::uint8_t>(image)));
         ds.close("IO-22: cannot close the particle record of " + ctx);
     }
+    if (tiles != nullptr) {
+        const hsize_t n = tiles->wall_tiles.size(), bytes = tiles->wall_words.size();
+        Hid ids, words;
+        write_dataset(ids, f.get(), "wall_tiles", H5T_STD_U32LE, std::span<const hsize_t>(&n, 1), std::as_bytes(std::span<const std::uint32_t>(tiles->wall_tiles)));
+        ids.close("IO-22: cannot close the wall tiles of " + ctx);
+        write_dataset(words, f.get(), "wall_words", H5T_STD_U8LE, std::span<const hsize_t>(&bytes, 1), tiles->wall_words);
+        words.close("IO-22: cannot close the wall cell types of " + ctx);
+    }
     if (H5Fflush(f.get(), H5F_SCOPE_LOCAL) < 0) fail(ErrorKind::Io, "IO-22: cannot flush " + ctx);
     f.close("IO-22: cannot close " + ctx);
 }
@@ -380,7 +389,7 @@ std::string manifest_text(const Meta& meta) {
     o += section("celltype", meta.celltype_table, "the cell-type table");
     for (const PatchMeta& p : meta.patches) {
         o += "[[patch]]\nindex = " + std::to_string(p.index) + "\nparent = " + std::to_string(p.parent) + "\nlevel = " + std::to_string(p.level) + "\nlo = " + triple(p.lo) + "\nhi = " + triple(p.hi) +
-             "\nshape = " + triple(p.shape) + "\nstep = " + std::to_string(p.step) + "\nfile = " + quote_toml(patch_file(p.index)) + "\n\n[patch.model]\n" + to_toml(p.config) + "\n";
+             "\nshape = " + triple(p.shape) + "\nstep = " + std::to_string(p.step) + "\nfile = " + quote_toml(patch_file(p.index)) + (meta.adaptive ? "\nwall_tiles = " + std::to_string(p.wall_tiles.size()) : std::string()) + "\n\n[patch.model]\n" + to_toml(p.config) + "\n";
         std::string ct = p.celltype_table;
         for (std::size_t at = ct.find("[[group]]"); at != std::string::npos; at = ct.find("[[group]]", at + 1)) ct.replace(at, 9, "[[patch.celltype.group]]");
         o += ct;
@@ -489,7 +498,7 @@ std::filesystem::path write(const std::filesystem::path& root, const Meta& meta,
         }
         for (std::size_t i = 0; i < meta.patches.size(); ++i) {
             const PatchMeta& p = meta.patches[i];
-            write_block_file(tmp / patch_file(p.index), p.index, BlockPlace{p.index, p.shape, {0, 0, 0}, {false, false, false}, 0}, p.step, patch_states[i], *patch_registries[i], version);
+            write_block_file(tmp / patch_file(p.index), p.index, BlockPlace{p.index, p.shape, {0, 0, 0}, {false, false, false}, 0}, p.step, patch_states[i], *patch_registries[i], version, meta.adaptive ? &p : nullptr);
             if (hook) hook("block_file_written");
         }
         flush_to_disk(tmp / "checkpoint.toml");
@@ -614,7 +623,7 @@ Meta read_manifest(const fs::path& file) {
     if (need_string(c, "format", "[checkpoint]") != kFormat) refuse("the format of " + utf8(file) + " is '" + need_string(c, "format", "[checkpoint]") + "', not '" + kFormat + "'");
     const std::int64_t version = need_int(c, "format_version", "[checkpoint]");
     if (version > kVersion) refuse("format_version " + std::to_string(version) + " is newer than the version " + std::to_string(kVersion) + " this code reads");
-    if (version < 1) refuse("format_version " + std::to_string(version) + " is not valid");
+    if (version < 1 || version == 3) refuse("format_version " + std::to_string(version) + " is not valid");
     Meta m;
     m.code_version = need_string(c, "code_version", "[checkpoint]");
     const std::int64_t step = need_int(c, "step", "[checkpoint]");
@@ -648,6 +657,7 @@ Meta read_manifest(const fs::path& file) {
         m.front_end_table = table_text(n->as_table());
     }
     const toml::node* pn = t.get("patch");
+    m.adaptive = version == 4;
     if (version < 2 && (pn != nullptr || c.contains("patches"))) refuse("a checkpoint of format_version " + std::to_string(version) + " has refined patches ([[patch]] or [checkpoint].patches)");
     if (version >= 2) {
         const std::int64_t patches = need_int(c, "patches", "[checkpoint]");
@@ -669,6 +679,11 @@ Meta read_manifest(const fs::path& file) {
             p.step = static_cast<std::uint64_t>(ps);
             if (p.step != m.step << p.level) refuse(where + " is at step " + std::to_string(p.step) + ", not the root step " + std::to_string(m.step) + " times 2^" + std::to_string(p.level));
             if (need_string(*e, "file", where) != patch_file(p.index)) refuse(where + " names the file '" + need_string(*e, "file", where) + "', not " + patch_file(p.index));
+            if (m.adaptive) {
+                const std::int64_t walls = need_int(*e, "wall_tiles", where);
+                if (walls < 0) refuse(where + " has a negative number of wall_tiles");
+                p.wall_count = static_cast<std::uint64_t>(walls);
+            }
             p.config = from_toml_table(need_table(*e, "model", where));
             p.config.block = model::BlockGeometry{p.shape, {false, false, false}, 0};
             if (const toml::node* ct = e->get("celltype")) {
@@ -686,7 +701,7 @@ herr_t collect_names(hid_t, const char* name, const H5L_info2_t*, void* data) {
     return 0;
 }
 
-RawState read_block_file(const fs::path& file, std::uint32_t block, const BlockPlace& place, std::uint64_t step, std::int32_t expected_version) {
+RawState read_block_file(const fs::path& file, std::uint32_t block, const BlockPlace& place, std::uint64_t step, std::int32_t expected_version, PatchMeta* tiles = nullptr) {
     const std::string ctx = "block file " + name_of(file);
     if (!fs::exists(file)) io_read("the checkpoint has no " + ctx);
     const Hid f = file_h(H5Fopen(utf8(file).c_str(), H5F_ACC_RDONLY, H5P_DEFAULT), "IO-19: cannot open " + ctx, ErrorKind::Io);
@@ -700,7 +715,7 @@ RawState read_block_file(const fs::path& file, std::uint32_t block, const BlockP
     st.step = get_scalar<std::uint64_t>(root, "step", H5T_NATIVE_UINT64, ctx);
     if (st.step != step) refuse(ctx + " is at step " + std::to_string(st.step) + ", checkpoint.toml at step " + std::to_string(step));
     const model::BlockGeometry geo = geometry_of(place);
-    if (get_u32x3(root, "owned", ctx) != place.owned || get_u32x3(root, "offset", ctx) != place.offset || get_u32x3(root, "padded", ctx) != geo.padded() || get_u32x3(root, "pad", ctx) != geo.pad())
+    if (get_u32x3(root, "owned", ctx) != place.owned || get_u32x3(root, "offset", ctx) != place.offset || get_u32x3(root, "padded", ctx) != padded_of(place) || get_u32x3(root, "pad", ctx) != geo.pad())
         refuse("the geometry of " + ctx + " differs from [[block]] of checkpoint.toml");
     const std::vector<std::string> order = split_lines(get_string(root, "field_order", ctx));
     st.prepared = split_lines(get_string(root, "prepared", ctx));
@@ -724,7 +739,7 @@ RawState read_block_file(const fs::path& file, std::uint32_t block, const BlockP
         const std::uint32_t copies = get_scalar<std::uint32_t>(ds.get(), "copies", H5T_NATIVE_UINT32, fctx);
         std::vector<hsize_t> dims(static_cast<std::size_t>(std::max(H5Sget_simple_extent_ndims(sp.get()), 0)));
         if (!dims.empty()) H5Sget_simple_extent_dims(sp.get(), dims.data(), nullptr);
-        const std::array<std::uint32_t, 3> pd = geo.padded();
+        const std::array<std::uint32_t, 3> pd = padded_of(place);
         if (kind == "scalar" || kind == "vector" || kind == "ddf") {
             if (dims != std::vector<hsize_t>{static_cast<hsize_t>(copies) * components, pd[2], pd[1], pd[0]})
                 refuse("the dimensions of " + fctx + " are not (copies x components, N'z, N'y, N'x) = (" + std::to_string(static_cast<std::uint64_t>(copies) * components) + ", " + std::to_string(pd[2]) + ", " + std::to_string(pd[1]) + ", " + std::to_string(pd[0]) + ")");
@@ -760,6 +775,18 @@ RawState read_block_file(const fs::path& file, std::uint32_t block, const BlockP
         u.cells.resize(static_cast<std::size_t>(H5Sget_simple_extent_npoints(sp.get())));
         if (!u.cells.empty() && H5Dread(ds.get(), H5T_NATIVE_UINT64, H5S_ALL, H5S_ALL, H5P_DEFAULT, u.cells.data()) < 0) io_read("cannot read " + lctx);
         st.user_lists.push_back(std::move(u));
+    }
+    if (tiles != nullptr) {
+        const auto load = [&](const char* name, hid_t type, auto& out) {
+            const std::string wctx = "dataset '" + std::string(name) + "' of " + ctx;
+            const Hid ds = dset_h(H5Dopen2(root, name, H5P_DEFAULT), "IO-19: cannot open the " + wctx, ErrorKind::Io);
+            const Hid sp = space_h(H5Dget_space(ds.get()), "IO-19: cannot read the " + wctx, ErrorKind::Io);
+            out.resize(static_cast<std::size_t>(H5Sget_simple_extent_npoints(sp.get())));
+            if (!out.empty() && H5Dread(ds.get(), type, H5S_ALL, H5S_ALL, H5P_DEFAULT, out.data()) < 0) io_read("cannot read the " + wctx);
+        };
+        load("wall_tiles", H5T_NATIVE_UINT32, tiles->wall_tiles);
+        load("wall_words", H5T_NATIVE_UINT8, tiles->wall_words);
+        if (tiles->wall_tiles.size() != tiles->wall_count) refuse(ctx + " has " + std::to_string(tiles->wall_tiles.size()) + " wall_tiles, checkpoint.toml says " + std::to_string(tiles->wall_count));
     }
     if (H5Lexists(root, "particles", H5P_DEFAULT) > 0) {
         const std::string pctx = "particle record of " + ctx;
@@ -800,8 +827,8 @@ Loaded read(const std::filesystem::path& path) {
         l.dir = dir;
         l.meta = read_manifest(dir / "checkpoint.toml");
         for (std::uint32_t b = 0; b < l.meta.partition.size(); ++b) l.states.push_back(read_block_file(dir / ("block_" + std::to_string(b) + ".h5"), b, l.meta.partition[b], l.meta.step, version_of(l.meta)));
-        for (const PatchMeta& pm : l.meta.patches)
-            l.patch_states.push_back(read_block_file(dir / patch_file(pm.index), pm.index, BlockPlace{pm.index, pm.shape, {0, 0, 0}, {false, false, false}, 0}, pm.step, version_of(l.meta)));
+        for (PatchMeta& pm : l.meta.patches)
+            l.patch_states.push_back(read_block_file(dir / patch_file(pm.index), pm.index, BlockPlace{pm.index, pm.shape, {0, 0, 0}, {false, false, false}, 0}, pm.step, version_of(l.meta), l.meta.adaptive ? &pm : nullptr));
         return l;
     } catch (const Error& e) {
         if (!older) throw;

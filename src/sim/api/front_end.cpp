@@ -319,6 +319,7 @@ std::string Simulation::Impl::front_end_text() const {
              "\n";
     for (const turbolbm::sim::refine::PatchDecl& r : refinements)
         t += "[[refinement]]\nparent = " + std::to_string(r.parent) + "\nlo = " + u3(r.lo) + "\nhi = " + u3(r.hi) + "\n\n";
+    t += amr_text();
     for (const DiagDecl& d : diags) {
         t += "[[diagnostic]]\nname = " + q(d.name) + "\nbody = " + std::to_string(d.body) + "\nevery = " + std::to_string(d.every) + "\nstart = " + std::to_string(d.start) + "\nflush = " + std::to_string(d.flush) + "\n";
         t += "rows = [";
@@ -336,11 +337,143 @@ std::string Simulation::Impl::front_end_text() const {
             if (!rel.empty()) t += "rel = " + q(sa::path_to_utf8(rel)) + "\n";
         }
         if (o.box) t += "box = [" + u3((*o.box)[0]) + ", " + u3((*o.box)[1]) + "]\n";
+        if (o.all_levels) t += "levels = \"all\"\n";
         t += "\n";
     }
     t += images_text();
     if (ckpt) t += "[checkpoint]\npath = " + q(sa::path_to_utf8(ckpt->path)) + "\nevery = " + std::to_string(ckpt->every) + "\nkeep = " + std::to_string(ckpt->keep) + "\n";
     return t;
+}
+
+/* The settings of the adaptive refinement and, per level, the form of storage, the room for tiles, the tile of every slot in use, the evaluations in a row that found it idle, and the blocks that can be refined (lengths of runs, the first one of blocks
+   that cannot). */
+std::string Simulation::Impl::amr_text() const {
+    if (!amr_state) return {};
+    const AmrState& s = *amr_state;
+    const Amr& o = s.opt;
+    const auto list = [](const auto& v) {
+        std::string r = "[";
+        bool first = true;
+        for (const auto x : v) {
+            r += (first ? "" : ", ") + std::to_string(x);
+            first = false;
+        }
+        return r + "]";
+    };
+    std::string t = "[amr]\nlevels = " + std::to_string(o.levels) + "\nblock = " + std::to_string(o.block) + "\nsensor = " + q(o.sensor) + "\nu_ref = " + hx(o.u_ref) + "\nrefine = " + hx(o.refine) + "\ncoarsen = " + hx(*o.coarsen) +
+                    "\nevery = " + std::to_string(*o.every) + "\nbuffer = " + std::to_string(o.buffer) + "\ndwell = " + std::to_string(o.dwell) + "\nmax_tiles = " + list(o.max_tiles) + "\n";
+    t += std::string("fill = ") + (o.fill ? "true" : "false") + "\nkept_cells = " + (s.kept_cells ? "true" : "false") + "\n";
+    if (o.region) t += "region = [" + u3((*o.region)[0]) + ", " + u3((*o.region)[1]) + "]\n";
+    t += "last_step = " + std::to_string(s.last_step) + "\nregrids = " + std::to_string(s.count.regrids) + "\nadded = " + std::to_string(s.count.added) + "\nremoved = " + std::to_string(s.count.removed) +
+         "\ndropped = " + std::to_string(s.count.dropped) + "\nblocked = " + std::to_string(s.count.blocked) +
+         "\nseconds = " + d3({s.count.seconds_sensor, s.count.seconds_plan, s.count.seconds_change}) + "\n\n";
+    for (std::uint32_t l = 1; l <= o.levels; ++l) {
+        const std::vector<std::uint32_t>& slots = ml_engine->tile_grid(l).slots();
+        std::vector<std::uint32_t> idle;
+        for (const std::uint32_t id : slots) idle.push_back(s.tiles[l - 1].at(id));
+        t += std::string("[[amr_level]]\nwhole = ") + (s.specs[l - 1].whole ? "true" : "false") + "\ncapacity = " + std::to_string(s.specs[l - 1].capacity) + "\nslots = " + list(slots) + "\nidle = " + list(idle) + "\n";
+        if (l <= s.plan.eligible.size() && !s.plan.eligible[l - 1].empty()) {
+            std::vector<std::uint64_t> runs{0};
+            std::uint8_t now = 0;
+            for (const std::uint8_t e : s.plan.eligible[l - 1]) {
+                if (e != now) {
+                    runs.push_back(0);
+                    now = e;
+                }
+                ++runs.back();
+            }
+            t += "eligible = " + list(runs) + "\n";
+        }
+        t += "\n";
+    }
+    return t;
+}
+
+/* The declaration and the state of amr_text(), without the walls. Returns the tiles by level and slot. */
+std::vector<std::vector<std::uint32_t>> Simulation::Impl::amr_restore(const void* root_ptr) {
+    const toml::table& root = *static_cast<const toml::table*>(root_ptr);
+    const toml::table& a = table_of(root, "amr");
+    const auto ints = [](const toml::table& t, const char* key) {
+        std::vector<std::uint32_t> v;
+        for (const toml::node& n : arr_of(t, key)) {
+            const toml::value<std::int64_t>* x = n.as_integer();
+            if (x == nullptr || x->get() < 0 || x->get() > 0xffffffffll) bad(std::string("has a list '") + key + "' with an entry that is not valid");
+            v.push_back(static_cast<std::uint32_t>(x->get()));
+        }
+        return v;
+    };
+    const auto count = [&](const char* key) {
+        const std::int64_t v = int_of(a, key);
+        if (v < 0) bad(std::string("has a negative '") + key + "' in [amr]");
+        return static_cast<std::uint64_t>(v);
+    };
+    const auto small = [&](const char* key) {
+        const std::uint64_t v = count(key);
+        if (v > 0xffffffffull) bad(std::string("has a value of '") + key + "' in [amr] that is not valid");
+        return static_cast<std::uint32_t>(v);
+    };
+    Amr o;
+    o.levels = small("levels");
+    o.block = small("block");
+    o.sensor = str_of(a, "sensor");
+    o.u_ref = dbl_of(a, "u_ref");
+    o.refine = dbl_of(a, "refine");
+    o.coarsen = dbl_of(a, "coarsen");
+    o.every = count("every");
+    o.buffer = small("buffer");
+    o.dwell = small("dwell");
+    o.max_tiles = ints(a, "max_tiles");
+    o.fill = bool_of(a, "fill");
+    if (a.contains("region")) {
+        const toml::array& r = arr_of(a, "region");
+        if (r.size() != 2 || !r.get(0)->is_array() || !r.get(1)->is_array()) bad("has a region in [amr] that is not a pair");
+        o.region = {u3_of(*r.get(0)->as_array()), u3_of(*r.get(1)->as_array())};
+    }
+    amr_declare(o);
+    amr_plan_spec();
+    AmrState& s = *amr_state;
+    s.kept_cells = bool_of(a, "kept_cells");
+    const toml::array& levels = arr_of(root, "amr_level");
+    if (levels.size() != o.levels) bad("has " + std::to_string(levels.size()) + " [[amr_level]] tables for " + std::to_string(o.levels) + " level(s)");
+    std::vector<std::vector<std::uint32_t>> slots;
+    s.plan.eligible.assign(o.levels, {});
+    for (std::uint32_t l = 1; l <= o.levels; ++l) {
+        const toml::table* e = levels.get(l - 1)->as_table();
+        if (e == nullptr) bad("has an [[amr_level]] entry that is not a table");
+        const std::string which = " of level " + std::to_string(l);
+        const std::uint64_t total = turbolbm::sim::refine::TileGrid(s.specs[l - 1]).candidate_count();
+        const std::int64_t room = int_of(*e, "capacity");
+        if (room < 0 || static_cast<std::uint64_t>(room) > total) bad("has room for " + std::to_string(room) + " of " + std::to_string(total) + " tiles" + which);
+        s.stored.emplace_back(bool_of(*e, "whole"), static_cast<std::uint32_t>(room));
+        slots.push_back(ints(*e, "slots"));
+        const std::vector<std::uint32_t> idle = ints(*e, "idle");
+        if (idle.size() != slots.back().size()) bad("has lists of tiles" + which + " that do not fit");
+        for (std::size_t i = 0; i < idle.size(); ++i)
+            if (slots.back()[i] >= total || !s.tiles[l - 1].emplace(slots.back()[i], idle[i]).second) bad("has an unknown or repeated tile" + which);
+        if (!e->contains("eligible")) continue;
+        std::vector<std::uint8_t>& ok = s.plan.eligible[l - 1];
+        std::uint8_t now = 0;
+        for (const std::uint32_t run : ints(*e, "eligible")) {
+            if (run > total - ok.size()) bad("has more eligible blocks" + which + " than there are");
+            ok.insert(ok.end(), run, now);
+            now ^= 1;
+        }
+        if (ok.size() != total) bad("does not say for every block" + which + " whether it is eligible");
+        for (const std::uint32_t id : slots.back())
+            if (ok[id] == 0) bad("has a tile" + which + " in a block that is not eligible");
+    }
+    s.last_step = count("last_step");
+    s.count.regrids = count("regrids");
+    s.count.added = count("added");
+    s.count.removed = count("removed");
+    s.count.dropped = count("dropped");
+    s.count.blocked = count("blocked");
+    const std::array<double, 3> sec = d3_of(a, "seconds");
+    s.count.seconds_sensor = sec[0];
+    s.count.seconds_plan = sec[1];
+    s.count.seconds_change = sec[2];
+    s.count.seconds = sec[0] + sec[1] + sec[2];
+    return slots;
 }
 
 std::string Simulation::Impl::motion_text() const {
@@ -532,6 +665,7 @@ void Simulation::Impl::restart_from(turbolbm::sim::ckpt::Loaded&& loaded, const 
     } catch (...) {
         ml_engine.reset();
         refinements.clear();
+        amr_state.reset();
         refine_geoms.clear();
         ibb_patch_entries.clear();
         undo_open();
@@ -558,13 +692,16 @@ void Simulation::Impl::restart_impl(turbolbm::sim::ckpt::Loaded&& loaded, const 
     const toml::table root = parse_table(loaded.meta.front_end_table);
     if (loaded.meta.shape != opt.shape) throw Error(ErrorKind::InvalidArgument, "IO-19: the grid of the checkpoint differs from the grid of its front-end table");
     const toml::array* refined = root.get_as<toml::array>("refinement");
-    if ((refined != nullptr ? refined->size() : 0) != loaded.meta.patches.size())
+    if (root.contains("amr") != loaded.meta.adaptive) bad(loaded.meta.adaptive ? "has no [amr] table, which format_version 4 needs" : "has an [amr] table, which belongs to format_version 4");
+    if (loaded.meta.adaptive && refined != nullptr) bad("has [[refinement]] tables beside [amr]");
+    if (!loaded.meta.adaptive && (refined != nullptr ? refined->size() : 0) != loaded.meta.patches.size())
         throw Error(ErrorKind::InvalidArgument, "IO-19: the front-end table of the checkpoint declares " + std::to_string(refined != nullptr ? refined->size() : 0) + " refinement(s), checkpoint.toml holds " + std::to_string(loaded.meta.patches.size()) + " patch(es)");
     if (!loaded.meta.patches.empty()) {
         if (repartition_asked) throw Error(ErrorKind::InvalidArgument, "IO-31: a refined checkpoint restarts on its stored root block; a partition (blocks) cannot be given at restart");
         if (image_decls && !image_decls->empty()) throw Error(ErrorKind::Configuration, "refinement: image outputs are not yet supported with mesh refinement");
         if (window) throw Error(ErrorKind::Configuration, "GFX-35: the live window is not supported with mesh refinement");
-        for (const toml::node& n : *refined) {
+        const toml::array none;   // adaptive tiles have no boxes
+        for (const toml::node& n : refined != nullptr ? *refined : none) {
             const toml::table* r = n.as_table();
             if (r == nullptr) bad("has a [[refinement]] entry that is not a table");
             turbolbm::sim::refine::PatchDecl d;
@@ -655,7 +792,8 @@ void Simulation::Impl::restart_impl(turbolbm::sim::ckpt::Loaded&& loaded, const 
                 if (b.size() != 2 || !b.get(0)->is_array() || !b.get(1)->is_array()) bad("has a box that is not a pair of triples");
                 box = std::array<std::array<std::uint32_t, 3>, 2>{u3_of(*b.get(0)->as_array()), u3_of(*b.get(1)->as_array())};
             }
-            output_fields(out_path, strs_of(o, "fields"), static_cast<std::uint64_t>(int_of(o, "every")), box, static_cast<std::uint32_t>(int_of(o, "stride")), strs_of(o, "formats"));
+            output_fields(out_path, strs_of(o, "fields"), static_cast<std::uint64_t>(int_of(o, "every")), box, static_cast<std::uint32_t>(int_of(o, "stride")), strs_of(o, "formats"),
+                          o.contains("levels") ? str_of(o, "levels") : "root");
         }
     }
     if (const toml::array* a = root.get_as<toml::array>("particles_output")) {
@@ -707,8 +845,13 @@ void Simulation::Impl::restart_impl(turbolbm::sim::ckpt::Loaded&& loaded, const 
             if (p.first == "reg_sigma" && !wall_function_sigma_ok(p.second)) throw Error(ErrorKind::Configuration, "BND-21: the checkpoint holds a wall function and the run parameter reg_sigma above 0.9; above that the friction is far too high");
 
     check_script();
-    if (!refinements.empty()) {
-        restart_refined(loaded);
+    std::vector<std::vector<std::uint32_t>> amr_slots;
+    if (loaded.meta.adaptive) {   // after the faces, which decide the periodic axes
+        amr_slots = amr_restore(&root);
+        if (amr_state->opt.levels != loaded.meta.patches.size()) bad("has " + std::to_string(amr_state->opt.levels) + " level(s) of tiles, checkpoint.toml holds " + std::to_string(loaded.meta.patches.size()));
+    }
+    if (this->refined()) {
+        amr_advise([&] { restart_refined(loaded, amr_slots); });
         finalized = true;
         params = std::move(stored);
         for (const auto& p : params) ml_engine->set_parameter(p.first, p.second);

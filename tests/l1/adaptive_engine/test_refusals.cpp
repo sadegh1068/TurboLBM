@@ -153,6 +153,18 @@ TEST_CASE("tile levels: refusals leave the state as it was; tiles that do not fi
     };
     CHECK(refused([](auto& s) { s.tiles->block = 5; }));
     CHECK(refused([](auto& s) { s.tiles->root = {28, 24, 1}; }));
+    // Level 1 tile by tile with level 2 stored whole. The other way round runs (test_health_and_walls.cpp).
+    const auto forms = [&](bool first, bool second) {
+        std::vector<rf::MultiLevelEngine::PatchSetup> s = {level_setup(f, uniform_geometry(f, 0), options(f))};
+        for (std::uint32_t l = 1; l <= 2; ++l) {
+            rf::TileSpec t = tile_spec(f, l, 2);
+            t.whole = l == 1 ? first : second;
+            s.push_back(level_setup(f, rf::tile_level_geometry(t), options(f)));
+            s.back().tiles = t;
+        }
+        return kind_of([&] { rf::MultiLevelEngine e(be::test_device(), modules(), std::move(s)); });
+    };
+    CHECK(forms(false, true) == K::Configuration);
 }
 
 TEST_CASE("tile levels: a tile takes fluid and walls at rest without a fixed temperature only, and the run goes on after the refusal") {
@@ -281,27 +293,6 @@ TEST_CASE("tile levels: after a setup() that throws the engine refuses to run un
         }
         check_equal(*a, *b, f, s);
     }
-}
-
-TEST_CASE("tile levels: a state cannot be taken or given yet, and the run goes on after the refusal") {
-    Flow f = flow("d2q9", "trt", "smagorinsky");
-    f.root = {32, 32, 1};
-    const Sets s = two_ells(f);
-    const auto a = tile_engine(f, room(s)), b = tile_engine(f, room(s));
-    using K = turbolbm::ErrorKind;
-    CHECK(kind_of([&] { (void)a->raw_states(); }) == K::Configuration);
-    for (rf::MultiLevelEngine* e : {a.get(), b.get()}) {
-        start(*e, f, s, waves(f));
-        e->run(3);
-    }
-    const std::vector<sm::RawState> none(3);
-    CHECK(kind_of([&] { (void)a->raw_states(); }) == K::Configuration);
-    CHECK(kind_of([&] { a->restore(none); }) == K::Configuration);
-    CHECK(kind_of([&] { a->restore({}); }) == K::Configuration);
-    for (rf::MultiLevelEngine* e : {a.get(), b.get()}) e->run(3);
-    CHECK(a->step() == 6u);
-    CHECK(roots(*a, *b, f, {0, 0, 0}).differ == 0u);
-    for (std::uint32_t l = 1; l <= 2; ++l) CHECK(same(of_tiles(*a, l, f, s[l - 1]), of_tiles(*b, l, f, s[l - 1])));
 }
 
 TEST_CASE("tile levels: a model that tiles cannot run is refused with the same text in both storage forms, before a grid is built") {

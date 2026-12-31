@@ -56,9 +56,6 @@ def slip(lb, sim, out):
     sim.boundary("y-", lb.FreeSlip())
     sim.boundary("y+", lb.FreeSlip())
 
-def checkpoint(lb, sim, out):
-    sim.checkpoint(str(out / "ck"), 100)
-
 def nothing(lb, sim, out):
     pass
 
@@ -82,7 +79,6 @@ FEATURES = {
     "two arrays": (nothing, lambda lb: {"streaming": "two_array"}, "two_array"),
     "blocks": (nothing, lambda lb: {"blocks": (2, 1, 1)}, "block"),
     "free slip": (slip, lambda lb: {}, "wet faces"),
-    "checkpoint": (checkpoint, lambda lb: {}, "checkpoints"),
 }
 
 @pytest.mark.parametrize("what", FEATURES)
@@ -151,3 +147,6 @@ def test_refused_parameters(lb, device, what):
     control.amr(**AMR)
     with pytest.raises(lb.ConfigurationError, match="already"):
         control.amr(**AMR)
+    for call in (lambda: control.amr_tiles(1.9), lambda: control.amr_field("u", 1.0), lambda: control.amr_composite("u", 0.5), lambda: control.amr_regrid(tiles={1.9: []})):
+        with pytest.raises(TypeError, match="level must be an integer"):
+            call()

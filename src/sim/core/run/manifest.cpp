@@ -236,6 +236,7 @@ void write_manifest(const fs::path& dir, const Manifest& m) {
     check_body(m.model_table, "model");
     check_body(m.grid_table, "grid");
     check_body(m.blocks_table, "blocks");
+    check_body(m.amr_table, "amr");
 
     const fs::path manifest_file = dir / "run_manifest.toml";
 
@@ -280,6 +281,7 @@ void write_manifest(const fs::path& dir, const Manifest& m) {
     t += "\n";
     append_body(t, "[model]", m.model_table);
     append_body(t, "[grid]", m.grid_table);
+    if (!m.amr_table.empty()) append_body(t, "[amr]", m.amr_table);
     if (!m.blocks_table.empty()) {
         t += m.blocks_table;
         if (m.blocks_table.back() != '\n') t += '\n';
@@ -346,7 +348,7 @@ void write_manifest(const fs::path& dir, const Manifest& m) {
 
     try {
         const toml::table parsed = toml::parse(t);
-        static constexpr std::string_view kAllowed[] = {"run", "model", "grid", "block", "device", "floating_point", "health", "units", "case", "images", "restore", "frame_time"};
+        static constexpr std::string_view kAllowed[] = {"run", "model", "grid", "amr", "block", "device", "floating_point", "health", "units", "case", "images", "restore", "frame_time"};
         for (const auto& kv : parsed) {
             bool ok = false;
             for (const std::string_view a : kAllowed) ok = ok || kv.first.str() == a;

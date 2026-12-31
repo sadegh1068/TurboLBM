@@ -314,7 +314,7 @@ public:
     };
     ForceValue forces(Body);
     void output_fields(std::string path, std::vector<std::string> fields, std::uint64_t every, std::optional<std::array<std::array<std::uint32_t, 3>, 2>> box = {},
-                       std::uint32_t stride = 1, std::vector<std::string> formats = {"vtkhdf"});
+                       std::uint32_t stride = 1, std::vector<std::string> formats = {"vtkhdf"}, const std::string& levels = "root");
     void output_particles(std::string path, std::string set, std::vector<std::string> attributes, std::uint64_t every, std::uint32_t flush = 1000, std::vector<std::string> formats = {"vtkhdf"});
     ParticleHandle particles(std::string name);
     void output_images(const Images&);

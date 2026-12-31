@@ -802,12 +802,24 @@ void Simulation::Impl::write_checkpoint_refined() {
         pm.lo = g.lo;
         pm.hi = g.hi;
         pm.shape = g.shape;
+        if (amr_state) {   // the tiles in use, stacked along the last axis; the shapes are not stored, and a later regrid needs the walls of its new tiles
+            const rf::TileGrid& tiles = ml_engine->tile_grid(p);
+            pm.shape = tiles.tile_shape();
+            pm.shape[static_cast<std::size_t>(dim) - 1] *= tiles.active();
+            pm.lo = {0, 0, 0};
+            for (std::size_t a = 0; a < 3; ++a) pm.hi[a] = a < static_cast<std::size_t>(dim) ? opt.shape[a] << (p - 1) : 1;
+            for (const auto& [id, words] : amr_state->walls[p - 1]) {
+                pm.wall_tiles.push_back(id);
+                pm.wall_words.insert(pm.wall_words.end(), words.begin(), words.end());
+            }
+        }
         pm.step = all[p].step;
         pm.config = ml_engine->built_model(p).config;
         pm.celltype_table = ck::celltype_to_toml(ml_engine->built_model(p).registry.celltypes);
         meta.patches.push_back(std::move(pm));
         regs.push_back(&ml_engine->built_model(p).registry.fields);
     }
+    meta.adaptive = amr_state.has_value();
     const std::span<const turbolbm::sim::RawState> states(all);
     ck::write(ckpt->path, meta, states.first(1), ml_engine->built_model(0).registry.fields, ckpt->keep, {}, states.subspan(1), regs);
     has_ckpt = true;
@@ -815,10 +827,56 @@ void Simulation::Impl::write_checkpoint_refined() {
     write_manifests(status, std::nullopt, false);
 }
 
-void Simulation::Impl::restart_refined(const turbolbm::sim::ckpt::Loaded& loaded) {
+/* The walls of the levels of tiles, then the tiles in their slots. The state is not restored yet. */
+void Simulation::Impl::amr_restore_walls(rf::MultiLevelEngine& ml, const turbolbm::sim::ckpt::Loaded& loaded, const std::vector<std::vector<std::uint32_t>>& slots) {
+    namespace ck = turbolbm::sim::ckpt;
+    const auto wrong = [](std::uint32_t l, const std::string& what) { throw Error(ErrorKind::InvalidArgument, "IO-19: level " + std::to_string(l) + " of the adaptive tiles: " + what + ": an inconsistent checkpoint"); };
+    const auto tile_bytes = [&](std::uint32_t l) { return static_cast<std::size_t>(ml.tile_grid(l).tile_cells()) * md::elem_bytes(ml.built_model(l).registry.celltypes.elem()); };
+    for (std::uint32_t l = 1; l <= amr_state->opt.levels; ++l) {
+        const ck::PatchMeta& m = loaded.meta.patches.at(l - 1);
+        const std::size_t tile = tile_bytes(l);
+        const std::vector<std::uint8_t>& ok = amr_state->plan.eligible[l - 1];
+        if (m.wall_words.size() != m.wall_tiles.size() * tile) wrong(l, std::to_string(m.wall_words.size()) + " bytes of cell types for " + std::to_string(m.wall_tiles.size()) + " blocks with walls");
+        for (std::size_t i = 0; i < m.wall_tiles.size(); ++i) {
+            const std::uint32_t id = m.wall_tiles[i];
+            if (id >= ml.tile_grid(l).candidate_count() || (i > 0 && id <= m.wall_tiles[i - 1])) wrong(l, "the blocks with walls are not in ascending order or leave the level");
+            if (!ok.empty() && ok[id] == 0) wrong(l, "block " + std::to_string(id) + " has walls and is not eligible");
+            const auto at = m.wall_words.begin() + static_cast<std::ptrdiff_t>(i * tile);
+            amr_state->walls[l - 1].emplace(id, std::vector<std::byte>(at, at + static_cast<std::ptrdiff_t>(tile)));
+        }
+    }
+    amr_give_walls(ml);
+    ml.assign_tiles(slots);
+    for (std::uint32_t l = 1; l <= amr_state->opt.levels; ++l) {
+        const ck::PatchMeta& m = loaded.meta.patches.at(l - 1);
+        std::array<std::uint32_t, 3> shape = ml.tile_grid(l).tile_shape();
+        shape[static_cast<std::size_t>(dim) - 1] *= ml.tile_grid(l).active();
+        if (m.index != l || m.level != l || m.parent != l - 1 || m.shape != shape) wrong(l, "its [[patch]] table (index, parent, level, shape) differs from the tiles of its [[amr_level]] table");
+        /* The tiles in use have the walls of the list and no others. Only the kinds are compared, since the tags beside walls in the outermost ghost layer depend on the form of storage. */
+        const auto& fields = loaded.patch_states.at(l - 1).fields;
+        const auto ct = std::find_if(fields.begin(), fields.end(), [](const auto& f) { return f.first == "celltype"; });
+        const md::CelltypeLayout& layout = ml.built_model(l).registry.celltypes;
+        const md::BitGroup* kind = layout.find("kind");
+        const std::size_t w = md::elem_bytes(layout.elem()), tile = tile_bytes(l);
+        if (ct == fields.end() || ct->second.size() != tile * slots[l - 1].size()) wrong(l, "the tiles in use have no cell types");
+        for (std::size_t s = 0; s < slots[l - 1].size(); ++s) {
+            const auto it = amr_state->walls[l - 1].find(slots[l - 1][s]);
+            bool same = true;
+            for (std::size_t n = 0; n < tile; n += w) {
+                std::uint32_t v = 0, want = kind->code("fluid");
+                std::memcpy(&v, ct->second.data() + s * tile + n, w);
+                if (it != amr_state->walls[l - 1].end()) std::memcpy(&want, it->second.data() + n, w);
+                same = same && ((v ^ want) & kind->mask()) == 0;
+            }
+            if (!same) wrong(l, "the cell types of block " + std::to_string(slots[l - 1][s]) + ", which is in use, differ from those of the list of walls");
+        }
+    }
+}
+
+void Simulation::Impl::restart_refined(turbolbm::sim::ckpt::Loaded& loaded, const std::vector<std::vector<std::uint32_t>>& amr_slots) {
     namespace ck = turbolbm::sim::ckpt;
     refine_geoms = rf::build_patch_hierarchy(opt.shape, dim, periodic_axes(), refinements);
-    if (refine_geoms.size() != loaded.meta.patches.size() + 1)
+    if (!amr_state && refine_geoms.size() != loaded.meta.patches.size() + 1)
         throw Error(ErrorKind::InvalidArgument, "IO-19: the checkpoint holds " + std::to_string(loaded.meta.patches.size()) + " refined patch(es), its [[refinement]] declarations give " + std::to_string(refine_geoms.size() - 1));
     for (std::size_t p = 1; p < refine_geoms.size(); ++p) {
         const rf::PatchGeometry& g = refine_geoms[p];
@@ -845,16 +903,28 @@ void Simulation::Impl::restart_refined(const turbolbm::sim::ckpt::Loaded& loaded
         ps.body_force = {f0[0] / scale, f0[1] / scale, f0[2] / scale};
         setups.push_back(std::move(ps));
     }
+    if (amr_state) {
+        amr_capacity(*dev, mreg, root_cfg);
+        amr_warn_restart(loaded.meta.step);
+        amr_state->possible = rf::possible_tiles(amr_state->plan, amr_state->opt.levels);
+        for (std::size_t i = 0; i < amr_slots.size(); ++i)
+            if (amr_slots[i].size() > amr_state->plan.capacity[i])
+                throw Error(ErrorKind::InvalidArgument, "amr: the checkpoint holds " + std::to_string(amr_slots[i].size()) + " tiles of level " + std::to_string(i + 1) + ", this device has room for " + std::to_string(amr_state->plan.capacity[i]) +
+                                                            " (max_tiles, or the memory of the device); restart on a device with more memory");
+        amr_setups(root_cfg, f0, setups);
+    }
     auto ml = std::make_unique<rf::MultiLevelEngine>(*dev, mreg, std::move(setups));
-    std::vector<turbolbm::sim::RawState> states{loaded.states.at(0)};
-    for (std::size_t p = 0; p < refine_geoms.size(); ++p) {
+    if (amr_state) amr_restore_walls(*ml, loaded, amr_slots);
+    std::vector<turbolbm::sim::RawState> states;   // taken out of `loaded`, not copied: they can be as large as the memory of the device
+    states.push_back(std::move(loaded.states.at(0)));
+    for (std::size_t p = 0; p < ml->patch_count(); ++p) {
         ck::Meta stored;
         stored.config = p == 0 ? loaded.meta.config : loaded.meta.patches[p - 1].config;
         stored.celltype_table = p == 0 ? loaded.meta.celltype_table : loaded.meta.patches[p - 1].celltype_table;
         ck::check_same_config(stored.config, ml->built_model(p).config, mreg);
         ck::check_same_storage(ml->built_model(p).config, stored);
         ck::check_same_celltype(ml->built_model(p).registry.celltypes, stored);
-        if (p > 0) states.push_back(loaded.patch_states.at(p - 1));
+        if (p > 0) states.push_back(std::move(loaded.patch_states.at(p - 1)));
     }
     ml->restore(states);
     ml->require_healthy();

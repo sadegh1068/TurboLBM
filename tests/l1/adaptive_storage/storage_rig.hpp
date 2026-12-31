@@ -16,7 +16,7 @@ namespace adaptive_rig {
 using Engine = rf::MultiLevelEngine;
 using Ids = std::vector<std::uint32_t>;
 
-/* The operator new of this program (test_whole_storage.cpp) fails once, at the allocation number g_fail_at of the thread that sets it, counted from 1. 0: never. */
+/* The operator new of allocations.cpp fails once, at the allocation number g_fail_at of the thread that sets it, counted from 1. 0: never. */
 inline thread_local std::uint64_t g_allocations = 0, g_fail_at = 0;
 
 struct Check {
