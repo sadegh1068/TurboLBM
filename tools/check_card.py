@@ -32,7 +32,7 @@ SHAPE = {"f32": 0.02, "f16s": 0.02}         # decaying flows, largest difference
 MOVING = {"f32": 0.25, "f16s": 0.5}         # the same for the moving vortex, which the coarse grid resolves badly. Seen 0.10 and 0.19
 MASS = {"f32": 1e-4, "f16s": 5e-4}          # relative change of the mass, which tile edges do not conserve exactly. Seen 1.9e-5 and 5.4e-5
 RESTART = 1e-5                              # a run against itself with a restart, divided by U: the same programs on the same device. Seen 0
-FORMS = {"f32": 1e-3, "f16s": 0.4}          # one form of storage against the other, divided by U: two programs. Seen 5.7e-5 and 0.14
+KERNELS = {"f32": 1e-3, "f16s": 0.4}        # one set of kernels against the other, divided by U. Seen 5.7e-5 and 0.14
 REFERENCE = {"f32": 1e-3, "f16s": 0.02}     # difference from the numbers below, divided by U. Seen 8.9e-5 and 0.0023
 REFERENCE_MOVING_F16 = 0.2                  # the same for the moving vortex with f16s, where rounding grows. Seen 0.016 at the eight points, 0.17 anywhere
 
@@ -158,7 +158,7 @@ class Checks:
         return sim
 
     def moving(self, shape, levels):
-        """Tiles that follow the vortex, a restart in the middle, and the two forms of storage (one grid per level, or tile by tile)."""
+        """Tiles that follow the vortex, a restart in the middle, with each of the two sets of kernels for tiles."""
         half = 200
         for name, storage in VARIANTS:
             what = f"moving {len(shape)}D, {name}, {storage}"
@@ -166,7 +166,7 @@ class Checks:
                 plain = self.vortex(shape, name, storage, 0)
                 plain.run(2 * half)
                 last = {}
-                for stored in ("whole", "slots"):
+                for stored, kernels in (("whole", "kernels 1"), ("slots", "kernels 2")):
                     sim = self.vortex(shape, name, storage, levels, stored, os.path.join(folder, stored))
                     before = np.asarray(sim.field("rho"), dtype=float).sum()
                     sim.run(half)
@@ -175,8 +175,8 @@ class Checks:
                     last[stored] = velocity(sim)
                     info = sim.amr_info()
                     if [level["whole"] for level in info["levels"]] != [stored == "whole"] * levels:
-                        self.note(f"{what}: the levels are not stored as asked ({stored})")
-                    self.say(f"{what}, {stored}: tiles moved (0 = yes)", 0 if info["added"] > 0 and info["removed"] > 0 else 1, 0)
+                        self.note(f"{what}: the run did not use {kernels}")
+                    self.say(f"{what}, {kernels}: tiles moved (0 = yes)", 0 if info["added"] > 0 and info["removed"] > 0 else 1, 0)
                     if stored == "whole":
                         coarse = np.asarray(sim.field("u"), dtype=float) / U
                         self.say(f"{what}: against no tiles", np.abs(coarse - np.asarray(plain.field("u"), dtype=float) / U).max(), MOVING[storage])
@@ -186,9 +186,9 @@ class Checks:
                     if again.time != half:
                         raise RuntimeError(f"the restart began at step {again.time}, not {half}")
                     again.run(half)
-                    self.say(f"{what}, {stored}: after a restart", np.abs(velocity(again) - last[stored]).max(), RESTART)
+                    self.say(f"{what}, {kernels}: after a restart", np.abs(velocity(again) - last[stored]).max(), RESTART)
                     del again
-                self.say(f"{what}: one form of storage against the other", np.abs(last["whole"] - last["slots"]).max(), FORMS[storage])
+                self.say(f"{what}: kernels 1 against kernels 2", np.abs(last["whole"] - last["slots"]).max(), KERNELS[storage])
 
     def guard(self, what):
         return Guard(self, what)
