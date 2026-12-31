@@ -134,7 +134,14 @@ private:
         backend::Event last_f2c;
     };
 
+    static CouplerSpec coupler_spec(const PatchNode& par, const PatchNode& node);   // between the grid `par` and its patch `node`
+    void check_memory(backend::Device& dev) const;
+
+    // One step of a grid: snapshot, step, snapshot, then twice fill_ghosts and a step of every patch in it, and restrict_child.
     void advance_one(std::size_t idx);
+    std::vector<backend::Event> snapshot(PatchNode& par, int slot, backend::Deps deps);   // one event per patch in `par`
+    void fill_ghosts(PatchNode& ch, float alpha, backend::Deps deps);                     // alpha: the time between the two snapshots
+    void restrict_child(PatchNode& par, PatchNode& ch, backend::Deps deps);
     void mark_edges(PatchNode& par);
     template <class Start>
     void patches_first(const Start& start);

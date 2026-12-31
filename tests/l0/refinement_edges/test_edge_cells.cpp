@@ -62,11 +62,9 @@ std::set<Cell> near_the_edge(const rf::CouplerSpec& sp) {
     return out;
 }
 
-}
-
-TEST_CASE("edge_cells: the cells within two rows of the edge of a patch, each once") {
+std::vector<rf::CouplerSpec> all_patches() {
     const std::array<bool, 3> all{true, true, true}, walls{true, false, true};
-    const std::vector<rf::CouplerSpec> cases = {
+    return {
         patch("d2q9", {24, 20, 1}, {7, 6, 0}, {16, 15, 1}, all),       // in the middle
         patch("d2q9", {24, 20, 1}, {0, 6, 0}, {9, 15, 1}, all),        // at a periodic end
         patch("d2q9", {24, 20, 1}, {15, 11, 0}, {24, 20, 1}, all),     // at two periodic ends
@@ -76,6 +74,12 @@ TEST_CASE("edge_cells: the cells within two rows of the edge of a patch, each on
         patch("d3q19", {14, 12, 10}, {4, 0, 3}, {11, 7, 9}, walls),
         patch("d3q19", {14, 12, 10}, {0, 3, 0}, {14, 9, 10}, all),
     };
+}
+
+}
+
+TEST_CASE("edge_cells: the cells within two rows of the edge of a patch, each once") {
+    const std::vector<rf::CouplerSpec> cases = all_patches();
     for (std::size_t i = 0; i < cases.size(); ++i) {
         CAPTURE(i);
         const std::vector<std::uint32_t> got = rf::edge_cells(cases[i]);
@@ -84,6 +88,61 @@ TEST_CASE("edge_cells: the cells within two rows of the edge of a patch, each on
         for (std::size_t c = 0; c < got.size(); c += 4) cells.insert({static_cast<int>(got[c]), static_cast<int>(got[c + 1]), static_cast<int>(got[c + 2])});
         CHECK(cells.size() == got.size() / 4);
         CHECK(cells == near_the_edge(cases[i]));
+    }
+}
+
+TEST_CASE("build_coupler_tables: every ghost cell, the parent cell that it lies in, and the cells around that one") {
+    const std::vector<rf::CouplerSpec> cases = all_patches();
+    for (std::size_t i = 0; i < cases.size(); ++i) {
+        CAPTURE(i);
+        const rf::CouplerSpec& sp = cases[i];
+        const rf::CouplerTables t = rf::build_coupler_tables(sp);
+        const auto num = [](std::uint32_t v) { return static_cast<int>(v); };
+        const int rz = sp.lat->dim == 3 ? 1 : 0;
+        const std::size_t around = sp.lat->dim == 3 ? 27 : 9;
+        REQUIRE(t.parent_stencil.size() == t.parent_count * around);
+
+        std::set<Cell> ghosts, snapped;
+        for (std::size_t c = 0; c < t.snap_cells.size(); c += 4) snapped.insert({num(t.snap_cells[c]), num(t.snap_cells[c + 1]), num(t.snap_cells[c + 2])});
+        CHECK(snapped.size() == t.snap_cells.size() / 4);
+        std::set<std::int32_t> used;
+        std::size_t wrong = 0;
+        for (std::size_t g = 0; g < t.ghosts.size(); g += 4) {
+            const Cell x{num(t.ghosts[g]), num(t.ghosts[g + 1]), num(t.ghosts[g + 2])};
+            ghosts.insert(x);
+            bool inside = true;
+            Cell parent{};
+            for (std::size_t a = 0; a < 3; ++a) {
+                inside = inside && x[a] >= num(sp.pad_lo[a]) && x[a] < num(sp.shape_f[a]) - num(sp.pad_hi[a]);
+                parent[a] = a == 2 && rz == 0 ? 0 : num(sp.lo[a]) + (x[a] - num(sp.pad_lo[a]) + 8) / 2 - 4;
+            }
+            wrong += inside;
+            std::size_t place = std::size_t{t.ghosts[g + 3]} * around;
+            for (int dz = -rz; dz <= rz; ++dz)
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx, ++place) {
+                        Cell o{parent[0] + dx, parent[1] + dy, parent[2] + dz};
+                        bool there = true;
+                        for (std::size_t a = 0; a < 3; ++a) {
+                            const int n = num(sp.shape_c[a]);
+                            if (sp.periodic_c[a]) o[a] = (o[a] + n) % n;
+                            there = there && o[a] >= 0 && o[a] < n;
+                        }
+                        const std::int32_t at = t.parent_stencil[place];
+                        if (at >= 0) used.insert(at);
+                        const std::size_t s = 4 * static_cast<std::size_t>(at < 0 ? 0 : at);
+                        wrong += there ? at < 0 || o != Cell{num(t.snap_cells[s]), num(t.snap_cells[s + 1]), num(t.snap_cells[s + 2])} : at != -1;
+                    }
+        }
+        CHECK(wrong == 0u);
+        CHECK(used.size() == snapped.size());
+        std::size_t cells = 1, interior = 1;
+        for (std::size_t a = 0; a < 3; ++a) {
+            cells *= sp.shape_f[a];
+            interior *= sp.shape_f[a] - sp.pad_lo[a] - sp.pad_hi[a];
+        }
+        CHECK(ghosts.size() == cells - interior);
+        CHECK(t.ghosts.size() == 4 * ghosts.size());
     }
 }
 
