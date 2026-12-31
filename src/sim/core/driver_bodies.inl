@@ -514,6 +514,7 @@ PreparedMove Driver::prepare_move(std::uint32_t body, std::span<const std::uint6
     Impl& m = *impl_;
     m.check_usable();
     m.check_outside_callback("move_body", "IO-6");
+    m.check_order("move_body");
     const model::BlockGeometry& block = m.built.registry.fields.block();
     const bool split_block = block.split[0] || block.split[1] || block.split[2];
     if (split_block && !m.opts.segments) throw Error(ErrorKind::Configuration, "IO-6 (c): move_body on a block split along an axis needs the segments mode of a block group");
@@ -751,6 +752,7 @@ void Driver::move_body(PreparedMove&& prepared, std::span<const float> rho_a, st
     Impl& m = *impl_;
     m.check_usable();
     m.check_outside_callback("move_body", "IO-6");
+    m.check_order("move_body");
     if (!prepared.d_) {
         if (!rho_a.empty() || !T_a.empty()) throw Error(ErrorKind::InvalidArgument, "IO-6 (c): move_body: densities for an empty move");
         return;

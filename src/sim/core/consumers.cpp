@@ -1,5 +1,6 @@
 #include "sim/core/consumers.hpp"
 
+#include <algorithm>
 #include <string>
 
 #include "base/error.hpp"
@@ -41,6 +42,10 @@ void ConsumerTable::served(std::size_t id, std::uint64_t t) {
 
 void ConsumerTable::reset() {
     for (Entry& e : entries_) e.has_served = false;
+}
+
+bool ConsumerTable::any() const {
+    return std::any_of(entries_.begin(), entries_.end(), [](const Entry& e) { return e.live; });
 }
 
 const Consumer& ConsumerTable::at(std::size_t id) const {

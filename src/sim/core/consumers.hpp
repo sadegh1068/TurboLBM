@@ -27,6 +27,7 @@ public:
     void served(std::size_t id, std::uint64_t t);
     void reset();
     const Consumer& at(std::size_t id) const;
+    bool any() const;
 
 private:
     struct Entry {

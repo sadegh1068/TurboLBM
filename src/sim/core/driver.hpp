@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -86,6 +87,7 @@ struct DriverOptions {
     bool test_ghosts_before_advection = false;
     bool test_bin_highest_storage_cell_only = false;
     ForcePass force_pass = ForcePass::automatic;
+    std::shared_ptr<backend::Queue> queue = nullptr;   // shared with other drivers of the same device; empty: a queue of its own
     bool fs_init_promote = false;
 };
 struct HealthReport {
@@ -172,6 +174,8 @@ struct RawState {
     std::vector<std::string> prepared{};
     std::vector<UserListState> user_lists{};
     std::optional<lagrangian::ParticleImage> particles{};
+    std::array<std::uint32_t, 3> brick{};   // the order of the cells: bricks of this size, or 0 for x fastest
+    bool plain_order = false;               // taken after set_plain_order(true): the fields are in the plain order, the lists in the order of the bricks; such a state cannot be restored or stored
 };
 class PreparedMove {
 public:
@@ -199,6 +203,7 @@ public:
     void check_particle_health();
     void write_field(std::string_view field, std::span<const std::byte>);
     std::vector<std::byte> read_field(std::string_view field);
+    std::vector<std::uint64_t> sparse_cells(std::string_view field);
     std::vector<float> incoming(std::string_view set);
     std::vector<float> outgoing(std::string_view set);
     void write_incoming(std::string_view set, std::span<const float> v);
@@ -224,6 +229,10 @@ public:
     void remove_force_series(std::size_t id);
     RawState raw_state();
     void restore(const RawState&);
+    // Applies the rules of the cell types again to the cells that `add` appends for each part, and then the tag of cells next to a wall.
+    void retag(std::size_t parts, const std::function<void(std::size_t part, std::vector<std::uint64_t>& cells)>& add);
+    // Whether a rule of the cell types can depend on a cell with one of these words.
+    bool rules_see(std::span<const std::byte> words) const;
     void change_cells(std::span<const std::byte> celltype, std::span<const Activation> activations);
     std::vector<float> body_densities(std::string_view set, std::span<const std::uint64_t> cells);
     std::vector<float> body_temperatures(std::string_view set, std::span<const std::uint64_t> cells);
@@ -254,6 +263,21 @@ public:
     std::optional<std::uint64_t> valid_time(std::string_view field) const;
     void invalidate_derived();
     bool started() const;
+    // The passes over cells, the moments passes and the health check cover only the first `cells` cells of the memory (rounded up to whole work groups). A pass over a list of cells runs over its whole list.
+    void set_cell_limit(std::optional<std::uint64_t> cells);
+    // The passes over cells of a step launch the work items [skip, items) of the list of rows or of the tiles; empty: every cell.
+    void set_step_items(std::optional<std::uint64_t> items, std::uint64_t skip = 0);
+    void set_caller_flushes(bool on);   // run(n) leaves the flushes of a shared queue to the caller
+    backend::Buffer* tile_links();      // null for a block without tiles
+    void set_cell_rows(const std::vector<std::uint32_t>& words);   // CellRowsTable::words
+    // The caller has put the fields of a block of bricks into the plain order of a grid (x fastest), or back: from now on the kernels and the lists of cells use it.
+    // The caller converts the memory through buffer(). Meanwhile read_field() and raw_state() give the memory as it is, and what finds cells by their coordinates throws. Refused while a consumer or a series takes samples.
+    void set_plain_order(bool on);
+    bool plain_order() const;
+    // Every cell of the list of rows is fluid: the passes do not read the cell types. Holds until the caller takes it back or sets another list, also when the cell types change.
+    void set_all_fluid(bool on);
+    bool observed() const;              // a consumer or a force series is registered
+    void set_cells_due(bool on);        // cells of this grid hold old values: until this is off, everything that reads or changes the state throws
     RunStats finish();
     std::uint64_t step() const;
     bool failed() const;   // step() refuses
