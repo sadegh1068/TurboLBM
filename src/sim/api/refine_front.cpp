@@ -621,11 +621,19 @@ void Simulation::Impl::finalize_refined() {
 
         const std::vector<std::byte> words = pack_celltypes(ml->built_model(p).registry.celltypes, grid, tfixed);
         if (amr_state) {
-            upload_root = [&ml = *ml, words, rho = std::move(grid.rho), u = std::move(grid.u), T = std::move(Tfield)] {
+            std::vector<std::byte> distances;
+            if (need.ibb) {
+                const md::FieldSpec* fs = ml->built_model(0).registry.fields.find("ibb_q");
+                if (fs == nullptr) throw Error(ErrorKind::Internal, "BND-12: the model of the unrefined grid has no field ibb_q");
+                distances = ibb_payload(ibb_of[0], fs->components);
+                ibb_total = ibb_of[0].cells.size();
+            }
+            upload_root = [&ml = *ml, words, rho = std::move(grid.rho), u = std::move(grid.u), T = std::move(Tfield), curved = need.ibb, near = std::move(ibb_of[0].cells), distances = std::move(distances)] {
                 ml.upload_initial(0, "celltype", words);
                 ml.upload_initial(0, "rho", std::as_bytes(std::span<const float>(rho)));
                 ml.upload_initial(0, "u", std::as_bytes(std::span<const float>(u)));
                 if (!T.empty()) ml.upload_initial(0, "T", std::as_bytes(std::span<const float>(T)));
+                if (curved) ml.driver(0).set_sparse_list("ibb_q", near, distances);
             };
             break;
         }
