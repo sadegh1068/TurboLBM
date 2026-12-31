@@ -362,6 +362,26 @@ bool Program::from_cache() const { return impl_->from_cache; }
 Queue::Queue(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 Queue::~Queue() = default;
 
+namespace {
+
+/* The device has refused the work groups of a launch: their size, and what the device allows. */
+std::string work_group_text(const std::string& kernel, cl_kernel k, cl_device_id device, const DeviceInfo& info, const Launch& l, cl_int err) {
+    std::size_t limit = 0, items[3] = {0, 0, 0};
+    (void)clGetKernelWorkGroupInfo(k, device, CL_KERNEL_WORK_GROUP_SIZE, sizeof limit, &limit, nullptr);
+    (void)clGetDeviceInfo(device, CL_DEVICE_MAX_WORK_ITEM_SIZES, sizeof items, items, nullptr);
+    std::uint64_t size = 1;
+    std::string shape, most;
+    for (std::uint32_t d = 0; d < l.dims; ++d) {
+        size *= l.local[d];
+        shape += (d ? " x " : "") + std::to_string(l.local[d]);
+        most += (d ? " x " : "") + std::to_string(items[d]);
+    }
+    return "[ARCH-49] device " + info.name + " (driver " + info.driver + ") refuses the work groups of kernel '" + kernel + "': " + shape + " = " + std::to_string(size) + " work items, and the device allows " +
+           std::to_string(limit) + " for this kernel, at most " + most + " along the axes (" + detail::error_name(err) + "). This device cannot run the simulation; choose another one with `devices`";
+}
+
+}
+
 Event Queue::launch(Kernel& k, const Launch& l, Deps deps) {
     const std::vector<std::string> missing = k.unbound();
     if (!missing.empty()) {
@@ -383,9 +403,10 @@ Event Queue::launch(Kernel& k, const Launch& l, Deps deps) {
     }
     const std::vector<cl_event> wait = Impl::wait_list(deps);
     Event e = impl_->wrap(nullptr);   // before the command starts, as in transfer
-    check(clEnqueueNDRangeKernel(impl_->queue, k.impl_->kernel, l.dims, has_offset ? offset : nullptr, global, local, static_cast<cl_uint>(wait.size()),
-                                 wait.empty() ? nullptr : wait.data(), &e.impl_->ev),
-          "clEnqueueNDRangeKernel");
+    const cl_int err = clEnqueueNDRangeKernel(impl_->queue, k.impl_->kernel, l.dims, has_offset ? offset : nullptr, global, local, static_cast<cl_uint>(wait.size()),
+                                              wait.empty() ? nullptr : wait.data(), &e.impl_->ev);
+    if (err == CL_INVALID_WORK_GROUP_SIZE || err == CL_INVALID_WORK_ITEM_SIZE) throw LaunchError(work_group_text(k.impl_->sig.name, k.impl_->kernel, impl_->ctx->device, impl_->ctx->info, l, err));
+    check(err, "clEnqueueNDRangeKernel");
     return e;
 }
 
