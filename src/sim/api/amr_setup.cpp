@@ -10,6 +10,7 @@
 
 #include "base/error.hpp"
 #include "base/parallel.hpp"
+#include "base/util.hpp"
 #include "sim/api/box_cells.hpp"
 #include "sim/api/impl.hpp"
 #include "sim/geometry/expr/expr.hpp"
@@ -178,6 +179,7 @@ void Simulation::Impl::amr_declare(const Amr& given) {
     else if (o.sensor == "gradient") s.kind = rf::SensorKind::gradient;
     else if (o.sensor == "scalar") s.kind = rf::SensorKind::scalar;
     else refuse("the sensor is 'vorticity', 'gradient' or 'scalar', not '" + o.sensor + "'");
+    s.slots_only = turbolbm::env_value("TURBOLBM_AMR_TILES") == "slots";   // for tests
     if (!o.every) o.every = s.kind == rf::SensorKind::scalar ? 16 : default_interval(o);
     s.opt = std::move(o);
     amr_state = std::move(s);
