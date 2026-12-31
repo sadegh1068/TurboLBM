@@ -873,7 +873,7 @@ void Simulation::Impl::amr_restore_walls(rf::MultiLevelEngine& ml, const turbolb
     }
 }
 
-void Simulation::Impl::restart_refined(const turbolbm::sim::ckpt::Loaded& loaded, const std::vector<std::vector<std::uint32_t>>& amr_slots) {
+void Simulation::Impl::restart_refined(turbolbm::sim::ckpt::Loaded& loaded, const std::vector<std::vector<std::uint32_t>>& amr_slots) {
     namespace ck = turbolbm::sim::ckpt;
     refine_geoms = rf::build_patch_hierarchy(opt.shape, dim, periodic_axes(), refinements);
     if (!amr_state && refine_geoms.size() != loaded.meta.patches.size() + 1)
@@ -915,7 +915,8 @@ void Simulation::Impl::restart_refined(const turbolbm::sim::ckpt::Loaded& loaded
     }
     auto ml = std::make_unique<rf::MultiLevelEngine>(*dev, mreg, std::move(setups));
     if (amr_state) amr_restore_walls(*ml, loaded, amr_slots);
-    std::vector<turbolbm::sim::RawState> states{loaded.states.at(0)};
+    std::vector<turbolbm::sim::RawState> states;   // taken out of `loaded`, not copied: they can be as large as the memory of the device
+    states.push_back(std::move(loaded.states.at(0)));
     for (std::size_t p = 0; p < ml->patch_count(); ++p) {
         ck::Meta stored;
         stored.config = p == 0 ? loaded.meta.config : loaded.meta.patches[p - 1].config;
@@ -923,7 +924,7 @@ void Simulation::Impl::restart_refined(const turbolbm::sim::ckpt::Loaded& loaded
         ck::check_same_config(stored.config, ml->built_model(p).config, mreg);
         ck::check_same_storage(ml->built_model(p).config, stored);
         ck::check_same_celltype(ml->built_model(p).registry.celltypes, stored);
-        if (p > 0) states.push_back(loaded.patch_states.at(p - 1));
+        if (p > 0) states.push_back(std::move(loaded.patch_states.at(p - 1)));
     }
     ml->restore(states);
     ml->require_healthy();

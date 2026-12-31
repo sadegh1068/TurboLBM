@@ -356,7 +356,7 @@ struct Simulation::Impl {
     void check_rule_interfaces(std::size_t patch, const turbolbm::sim::geo::Grid& grid) const;
     bool buoyancy_active(const std::string& name = {}, const std::vector<double>& value = {}) const;
     void run_refined(std::uint64_t steps);
-    void restart_refined(const turbolbm::sim::ckpt::Loaded&, const std::vector<std::vector<std::uint32_t>>& amr_slots);
+    void restart_refined(turbolbm::sim::ckpt::Loaded& loaded, const std::vector<std::vector<std::uint32_t>>& amr_slots);
     void write_checkpoint_refined();
     std::size_t force_patch(turbolbm::sim::refine::MultiLevelEngine& ml, std::uint32_t body, const std::string& who);
     turbolbm::sim::ForceBody patch_force_body(const turbolbm::sim::refine::PatchGeometry& pg, const BodyInfo& b) const;
