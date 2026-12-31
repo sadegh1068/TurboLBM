@@ -56,9 +56,6 @@ def slip(lb, sim, out):
     sim.boundary("y-", lb.FreeSlip())
     sim.boundary("y+", lb.FreeSlip())
 
-def checkpoint(lb, sim, out):
-    sim.checkpoint(str(out / "ck"), 100)
-
 def nothing(lb, sim, out):
     pass
 
@@ -82,7 +79,6 @@ FEATURES = {
     "two arrays": (nothing, lambda lb: {"streaming": "two_array"}, "two_array"),
     "blocks": (nothing, lambda lb: {"blocks": (2, 1, 1)}, "block"),
     "free slip": (slip, lambda lb: {}, "wet faces"),
-    "checkpoint": (checkpoint, lambda lb: {}, "checkpoints"),
 }
 
 @pytest.mark.parametrize("what", FEATURES)

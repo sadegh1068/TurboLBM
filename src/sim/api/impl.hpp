@@ -301,6 +301,10 @@ struct Simulation::Impl {
     void amr_eligibility(const turbolbm::sim::refine::MultiLevelEngine&);
     void amr_setups(const turbolbm::model::ModelConfig& root_cfg, const std::array<double, 3>& f0, std::vector<turbolbm::sim::refine::MultiLevelEngine::PatchSetup>& out) const;
     void amr_upload_tiles(turbolbm::sim::refine::MultiLevelEngine&, std::uint32_t level) const;
+    void amr_give_walls(turbolbm::sim::refine::MultiLevelEngine&) const;
+    std::string amr_text() const;                                                         // for a checkpoint
+    std::vector<std::vector<std::uint32_t>> amr_restore(const void* root_table);          // the tiles by level and slot
+    void amr_restore_walls(turbolbm::sim::refine::MultiLevelEngine&, const turbolbm::sim::ckpt::Loaded&, const std::vector<std::vector<std::uint32_t>>& slots);
     void amr_start(turbolbm::sim::refine::MultiLevelEngine&, turbolbm::backend::Device&, const std::function<void()>& upload_root);
     static std::vector<std::vector<std::uint32_t>> amr_ids(const std::vector<turbolbm::sim::refine::ActiveTiles>&);
     std::vector<turbolbm::sim::refine::Signals> amr_signals(turbolbm::sim::refine::MultiLevelEngine&, turbolbm::backend::Device&);
@@ -350,7 +354,7 @@ struct Simulation::Impl {
     void check_rule_interfaces(std::size_t patch, const turbolbm::sim::geo::Grid& grid) const;
     bool buoyancy_active(const std::string& name = {}, const std::vector<double>& value = {}) const;
     void run_refined(std::uint64_t steps);
-    void restart_refined(const turbolbm::sim::ckpt::Loaded&);
+    void restart_refined(const turbolbm::sim::ckpt::Loaded&, const std::vector<std::vector<std::uint32_t>>& amr_slots);
     void write_checkpoint_refined();
     std::size_t force_patch(turbolbm::sim::refine::MultiLevelEngine& ml, std::uint32_t body, const std::string& who);
     turbolbm::sim::ForceBody patch_force_body(const turbolbm::sim::refine::PatchGeometry& pg, const BodyInfo& b) const;

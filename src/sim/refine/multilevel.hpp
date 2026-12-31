@@ -128,8 +128,8 @@ public:
 
     void setup();
 
-    std::vector<RawState> raw_states();   // refused with levels of tiles, as restore() is
-    void restore(std::span<const RawState> states);
+    std::vector<RawState> raw_states();
+    void restore(std::span<const RawState> states);   // with levels of tiles after assign_tiles() with the same tiles in the same slots
 
     /* For levels of tiles only: about `more` steps follow (none, or at least two; fewer than announced may come, but not one alone), and until they are done the state is neither read nor changed. After `until_read` steps from now on the caller reads it.
        An error inside run() can leave the levels at different steps. Until setup(), run() and set_tiles() are then refused; the fields can be read, each level at its own step,
@@ -305,7 +305,13 @@ private:
     std::vector<TileGrid> grids_for(std::span<const std::vector<std::uint32_t>> levels) const;
     void move_tiles(PatchNode& node, std::span<const TileMove> moves);
     void type_slots(PatchNode& node, const TileChange& change);
+    void rest_cells(PatchNode& node, std::uint64_t first);
     void rest_unused_slots(PatchNode& node);
+
+    // The state of a level of tiles in a checkpoint: the tiles in use by slot, each with its ghost layers, in either form of storage.
+    RawState packed(const PatchNode& node, RawState full) const;
+    RawState unpacked(PatchNode& node, const RawState& s);
+    void restore_tiles(std::span<const RawState> states);
 
     // Walls in tiles.
     void list_walls(PatchNode& node);                                            // TileLevel::solid without the tiles in use

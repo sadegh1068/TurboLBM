@@ -30,6 +30,9 @@ struct PatchMeta {
     std::uint64_t step = 0;
     model::ModelConfig config;
     std::string celltype_table;
+    std::vector<std::uint32_t> wall_tiles;   // a level of adaptive tiles: the blocks that can be refined and hold a wall cell, ascending
+    std::vector<std::byte> wall_words;       // and the cell types of the stored cells of their tiles, one after the other
+    std::uint64_t wall_count = 0;            // read(): the number of wall_tiles that checkpoint.toml states
 };
 
 struct Meta {
@@ -41,6 +44,7 @@ struct Meta {
     std::string celltype_table;
     std::string front_end_table;
     std::vector<PatchMeta> patches;
+    bool adaptive = false;   // the patches are levels of adaptive tiles, each with the tiles in use stacked along the last axis
 };
 
 std::string celltype_to_toml(const model::CelltypeLayout&);

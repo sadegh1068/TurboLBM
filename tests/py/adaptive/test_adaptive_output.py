@@ -281,6 +281,28 @@ def test_refusals(lb, device, tmp_path, kw):
         sim.run(2)
     assert not list(Path(tmp_path).glob("*.vtkhdf"))
 
+def test_restart(lb, device, tmp_path):
+    shape, par, _ = AMR["2d"]
+
+    def build(folder):
+        sim = make(lb, device, shape)
+        vortex(sim, shape)
+        sim.amr(sensor="vorticity", u_ref=0.05, refine=0.1, every=4, buffer=2, fill=False, **par)
+        outputs(lb, sim, folder, 4)
+        sim.checkpoint(str(folder / "ck"), 4)
+        return sim
+
+    build(tmp_path / "whole").run(8)
+    build(tmp_path / "half").run(4)
+    lb.Simulation.restart(str(tmp_path / "half" / "ck")).run(4)
+    a, b = read_amr(file_at(tmp_path / "whole", 8)), read_amr(file_at(tmp_path / "half", 8))
+    assert len(a[1]) == len(b[1]) == 3
+    for x, y in zip(a[1], b[1]):
+        assert [box[:2] for box in x["boxes"]] == [box[:2] for box in y["boxes"]]
+        for bx, by in zip(x["boxes"], y["boxes"]):
+            for name in bx[2]:
+                same(bx[2][name], by[2][name], name)
+
 # amr_slice and amr_sample
 @pytest.mark.parametrize("name", list(AMR))
 def test_slice_and_sample_of_tiles(lb, device, tmp_path, name):
