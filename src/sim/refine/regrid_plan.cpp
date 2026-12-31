@@ -606,7 +606,7 @@ std::vector<std::uint32_t> default_capacity(std::span<const TileDemand> levels, 
     for (const TileDemand& d : levels) {
         std::uint64_t n = d.candidates;
         if (!fits) n = std::max(static_cast<std::uint64_t>(static_cast<double>(budget) / all * static_cast<double>(d.candidates)), std::min<std::uint64_t>(4, d.candidates));
-        n = std::min({n, 0xfffffffeull / std::max<std::uint64_t>(d.cells, 1), std::uint64_t{model::kMaxTiles}});
+        n = std::min({n, std::uint64_t{0xfffffffe} / std::max<std::uint64_t>(d.cells, 1), std::uint64_t{model::kMaxTiles}});
         if (m.max_alloc != 0) n = std::min(n, m.max_alloc / std::max<std::uint64_t>(d.largest, 1));
         v.push_back(static_cast<std::uint32_t>(std::max<std::uint64_t>(n, 1)));
     }
