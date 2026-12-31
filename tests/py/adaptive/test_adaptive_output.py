@@ -376,6 +376,52 @@ def test_slice_of_static_patches(lb, device):
             same(e["u"], np.asarray(sim.field("u", p))[:, :, layer - lo], p)
             assert e["covered"].any() == (e["level"] + 1 in levels and any(infos[c]["parent"] == p for c in range(1, len(infos))))
 
+def refine_box(sim, kind):
+    if kind == "patch":
+        sim.add_refinement((8, 8), (20, 16))
+    else:
+        sim.amr(levels=1, block=4, u_ref=0.05, refine=1e6, every=0, buffer=1, fill=False)
+        sim.amr_regrid({1: [(i, j) for i in range(2, 5) for j in range(2, 4)]})
+
+@pytest.mark.parametrize("kind", ["patch", "tiles"])
+def test_sample_of_a_known_field(lb, device, kind):
+    """A linear velocity at the start: every sampled value is that of the centre of the cell, worked out by hand."""
+    sim = make(lb, device, (32, 24))
+    sim.init("u", "0.001*x + 0.002*y, 0.03 - 0.001*x")
+    refine_box(sim, kind)
+    points = np.random.default_rng(2).uniform(-0.5, np.array([32, 24]) - 0.5 - 1e-9, size=(300, 2))
+    fine = ((points >= [7.5, 7.5]) & (points < [19.5, 15.5])).all(axis=1)
+    dx = np.where(fine, 0.5, 1.0)[:, None]
+    x, y = ((np.floor((points + 0.5) / dx) + 0.5) * dx - 0.5).T
+    values, levels = sim.amr_sample(points, "u")
+    assert np.array_equal(levels, fine.astype(int)) and 0 < fine.sum() < 300
+    assert np.abs(values[:, :2] - np.stack([0.001 * x + 0.002 * y, 0.03 - 0.001 * x], axis=1)).max() < 1e-6
+
+@pytest.mark.parametrize("kind", ["patch", "tiles"])
+def test_units_in_slice_and_sample(lb, device, kind):
+    """The eddy viscosity has the unit of the unrefined grid on every level; a name without a known conversion is refused, as in amr_composite."""
+    sim = lb.Simulation(shape=(32, 24), lattice="D2Q9", collision=lb.TRT(viscosity=0.002), devices=device)
+    sim.add(lb.Subgrid("wale"))
+    vortex(sim, (32, 24))
+    refine_box(sim, kind)
+    sim.run(2)
+    out = sim.amr_slice("z", 0, "wale_nu_t")
+    raw = {0: np.asarray(sim.field("wale_nu_t"))[:, :, 0]}
+    for e in out:
+        if e["level"] == 1 and kind == "tiles":
+            tiles, a = sim.amr_field("wale_nu_t", 1)
+            (i,) = [i for i, t in enumerate(tiles) if tuple(-0.5 + 4 * t) == e["origin"]]
+            v = a[i][:, :, 0]
+        else:
+            v = raw[0] if e["level"] == 0 else np.asarray(sim.field("wale_nu_t", 1))[:, :, 0]
+        assert v.max() > 0
+        same(e["wale_nu_t"], (v / 2 ** e["level"]).astype(np.float32), e["level"])
+        at = [(e["origin"][d] + 0.25 * e["dx"]) for d in range(2)]
+        assert e["covered"][0, 0] or sim.amr_sample([at], "wale_nu_t")[0][0] == e["wale_nu_t"][0, 0]
+    for call in (lambda: sim.amr_slice("z", 0, ["u", "flags"]), lambda: sim.amr_sample([(1, 1)], "reg_s")):
+        with pytest.raises(ValueError, match="no conversion between the units"):
+            call()
+
 def test_outputs_of_long_runs(lb, device, tmp_path):
     """Outputs more than 100 steps apart, two in one call of run."""
     shape, par, _ = AMR["2d"]

@@ -718,7 +718,7 @@ class ParticlesOutput:
 class Fields:
     """Field output: Fields(path, fields, every, box=None, stride=1, formats=("vtkhdf",), levels="root").
 
-    levels="root": the unrefined grid, restricted to box and stride. levels="all": every level of a run with add_refinement or amr in one VTKHDF file of type OverlappingAMR (cell data), whose blocks may change from file to file. Not with box, stride or the format "vtk", and the run waits while the file is written. The values are in SI units, or in the lattice units of the unrefined grid.
+    levels="root": the unrefined grid, restricted to box and stride. levels="all": every level of a run with add_refinement or amr in one VTKHDF file of type OverlappingAMR (cell data), whose blocks may change from file to file. Not with box, stride or the format "vtk", and the run waits while the file is written. In 2D, level l has 2**l equal layers of cells in z, because the format needs cells of equal sides: its part of the file is 2**l times as large as the data of the run. The values are in SI units, or in the lattice units of the unrefined grid.
     """
 
     def __init__(self, path, fields, every, box=None, stride=1, formats=("vtkhdf",), levels="root"):
@@ -1574,6 +1574,13 @@ class Simulation:
                 boxes += [(level, tuple(int(v) * w for v in t), (w,) * dim, (level, i)) for i, t in enumerate(self.amr_tiles(level))]
         return dim, patches[0]["interior"], sorted(boxes, key=lambda b: b[0])
 
+    @staticmethod
+    def _unit_name(what: str, name: Any) -> str:
+        """The name of a field whose factor between the units of the levels is known."""
+        if str(name) not in ("rho", "u", "T", "nu_t", "wale_nu_t", "force_static"):
+            raise ValueError(f"{what}: '{name}' has no conversion between the units of the levels; read it per level with field and amr_field")
+        return str(name)
+
     def _box_values(self, name: str, source: Any, dim: int, cache: dict) -> np.ndarray:
         """The values of one box of _level_boxes, (nx, ny[, nz][, C]), in the lattice units of the unrefined grid. A level of tiles is read once per field."""
         if isinstance(source, tuple):
@@ -1591,14 +1598,14 @@ class Simulation:
     def amr_slice(self, axis: int | str, position: float, fields: str | Iterable[str], path: Any = None) -> list[dict[str, Any]]:
         """One plane through every level of a run with add_refinement or amr, for plots.
 
-        axis: the normal, "x", "y" or "z" (or 0, 1, 2). position: in cells of the unrefined grid, whose cell i is centred at i. Each level gives its layer of cells that holds the plane. fields: a name or a list of names. In 2D, "z" gives the whole domain, "x" and "y" a line.
+        axis: the normal, "x", "y" or "z" (or 0, 1, 2). position: in cells of the unrefined grid, whose cell i is centred at i. Each level gives its layer of cells that holds the plane. fields: a name or a list of names, of "rho", "u", "T", "nu_t", "wale_nu_t" and "force_static". In 2D, "z" gives the whole domain, "x" and "y" a line.
         Returns one dict per box (the unrefined grid, a patch or a block) that the plane cuts, from coarse to fine: level, dx, axes (the in-plane axes), position (of the cell centres), origin (the lower corner of the first cell, so that the edges are origin + dx * arange(n + 1)), covered (True where a later entry has finer values), and one array (n1, n2[, C]) per field in the lattice units of the unrefined grid.
         path: also writes them to this .npz file, as the arrays level, dx, position, origin, axes, covered_<i> and <name>_<i>.
         """
         a = "xyz".index(axis) if axis in ("x", "y", "z") else axis
         if a not in (0, 1, 2):
             raise ValueError("amr_slice: axis must be x, y or z")
-        names = [fields] if isinstance(fields, str) else [str(f) for f in fields]
+        names = [self._unit_name("amr_slice", f) for f in ([fields] if isinstance(fields, str) else fields)]
         dim, shape, boxes = self._level_boxes()
         at = float(position)
         if not -0.5 <= at < shape[a] - 0.5:
@@ -1634,8 +1641,9 @@ class Simulation:
     def amr_sample(self, points: Any, name: str) -> tuple[np.ndarray, np.ndarray]:
         """The values of a field at points of a run with add_refinement or amr: (values (n[, C]), levels (n,)).
 
-        points: (n, 2) or (n, 3), in cells of the unrefined grid, whose cell i is centred at i. The value is that of the finest cell that holds the point, without interpolation, in the lattice units of the unrefined grid.
+        points: (n, 2) or (n, 3), in cells of the unrefined grid, whose cell i is centred at i. name: as in amr_slice. The value is that of the finest cell that holds the point, without interpolation, in the lattice units of the unrefined grid.
         """
+        name = self._unit_name("amr_sample", name)
         dim, shape, boxes = self._level_boxes()
         pts = np.atleast_2d(np.asarray(points, dtype=np.float64))
         if pts.ndim != 2 or pts.shape[1] != dim:
@@ -1649,7 +1657,7 @@ class Simulation:
             inside = ((cell >= 0) & (cell < np.array(n))).all(axis=1)
             if values is not None and not inside.any():
                 continue
-            v = self._box_values(str(name), source, dim, cache)
+            v = self._box_values(name, source, dim, cache)
             if values is None:   # the unrefined grid holds every point
                 values = np.zeros((len(pts),) + v.shape[dim:], dtype=v.dtype)
             values[inside] = v[tuple(cell[inside].T)]
