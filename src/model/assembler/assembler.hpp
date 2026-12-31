@@ -26,7 +26,9 @@ struct ArgSource {
     enum class Kind { population, field, param, param_array, parity, step,
                       output,
                       sparse_key, sparse_value, sparse_bits, sparse_count,
-                      sparse_list
+                      sparse_list,
+                      tile_links,
+                      cell_rows
     } kind = Kind::population;
     std::string name;
     std::uint32_t component = 0;

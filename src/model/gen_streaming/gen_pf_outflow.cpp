@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "base/error.hpp"
+#include "model/assembler/bricks.hpp"
 #include "model/assembler/front_end.hpp"
 #include "model/assembler/internal.hpp"
 #include "model/assembler/launch.hpp"
@@ -28,6 +29,7 @@ public:
         const auto pit = plan.config.params.find("pf_outflow_face");
         const int face = (pit == plan.config.params.end() || pit->second.v.empty()) ? -1 : static_cast<int>(pit->second.v.front());
         if (face < 0 || face > 5) throw Error(ErrorKind::Configuration, "PF-17: the module boundary.pf_outflow needs the parameter pf_outflow_face in 0..5");
+        if (has_bricks(blk.brick) || blk.tile != 0) throw Error(ErrorKind::Internal, "boundary.pf_outflow finds its cells in the plain order of the memory only");
         const std::array<std::uint32_t, 3> pad = blk.padded();
         const std::string sfx = blk.index64() ? "ul" : "u";
         std::array<int, 3> d{0, 0, 0};

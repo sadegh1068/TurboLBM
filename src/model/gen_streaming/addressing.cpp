@@ -48,7 +48,7 @@ std::uint64_t neighbour_index(const BlockGeometry& g, const Lattice& lat, std::u
             r[a] = c > 0 ? (x + 1 == len ? 0 : x + 1) : (x == 0 ? len - 1 : x - 1);
         }
     }
-    return r[0] + dims[0] * (r[1] + static_cast<std::uint64_t>(dims[1]) * r[2]);
+    return g.axis_index(0, static_cast<std::uint32_t>(r[0])) + g.axis_index(1, static_cast<std::uint32_t>(r[1])) + g.axis_index(2, static_cast<std::uint32_t>(r[2]));
 }
 
 std::uint64_t load_address(const BlockGeometry& g, const Lattice& lat, const SlotTables& t, std::uint64_t n, int k, unsigned parity) {

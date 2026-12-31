@@ -14,11 +14,15 @@ struct BlockGeometry {
     std::array<uint32_t, 3> owned{};
     std::array<bool, 3> split{};
     uint32_t halo = 0;
+    uint32_t tile = 0;
+    uint32_t rows = 0;
+    std::array<uint32_t, 3> brick{};
     std::array<uint32_t, 3> pad() const;
     std::array<uint32_t, 3> padded() const;
     uint64_t cells_padded() const;
     bool index64() const;
     uint64_t index(uint32_t xp, uint32_t yp, uint32_t zp) const;
+    uint64_t axis_index(int a, uint32_t c) const;
     uint64_t owned_index(uint32_t x, uint32_t y, uint32_t z) const;
     std::array<uint32_t, 3> coords(uint64_t n) const;
     uint64_t slot_address(uint64_t n, uint32_t k) const;
@@ -46,6 +50,7 @@ struct ModelConfig {
     bool deterministic = true;
     std::map<std::string, ParamValue> params;
     std::vector<HaloRequest> component_halos;
+    std::uint32_t tile_edge = 0;
     std::vector<std::string> test_faults;
 };
 

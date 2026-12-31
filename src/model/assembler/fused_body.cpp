@@ -3,6 +3,8 @@
 #include <utility>
 #include <vector>
 
+#include "model/assembler/bricks.hpp"
+#include "model/assembler/cell_rows.hpp"
 #include "model/assembler/internal.hpp"
 #include "model/assembler/stage.hpp"
 #include "model/modules/errors.hpp"
@@ -104,6 +106,13 @@ std::vector<std::string> nb_expressions(const ProgramPlan& plan, const KernelPla
         out.push_back(fe.index().neighbour(c[0], c[1], c[2]));
     }
     return out;
+}
+
+std::string unroll_neighbour_loops(std::string text, const std::string& nb_name) {
+    if (text.find(nb_name + "(") == std::string::npos) return text;
+    const std::string loop = "for (", order = "_Pragma(\"unroll\") ";
+    for (std::size_t at = 0; (at = text.find(loop, at)) != std::string::npos; at += order.size() + loop.size()) text.insert(at, order);
+    return text;
 }
 
 }
@@ -285,7 +294,8 @@ void emit_kernel(Emitter& e, const ProgramPlan& plan, const KernelPlan& kp, cons
     fe.emit_kernel_head(e, kp, info);
     e.section("framework", "kernel");
     e.indent(1);
-    e.line("const celltype_t celltype = FIELD_READ(celltype, n);");
+    if (plan.config.block.rows == 0) e.line("const celltype_t celltype = FIELD_READ(celltype, n);");
+    else e.line("const celltype_t celltype = cell_rows[" + std::to_string(kRowsFluid) + "u] != 0u ? (celltype_t)" + std::to_string(plan.registry.celltypes.find("kind")->code("fluid")) + "u : FIELD_READ(celltype, n);");
     const bool out = writes_celltype_out(kp);
     if (out) e.line("celltype_t celltype_out = celltype;");
     for (const std::string& s : kp.sets) {
@@ -307,10 +317,13 @@ void emit_kernel(Emitter& e, const ProgramPlan& plan, const KernelPlan& kp, cons
                 e.indent(1);
             }
             for (const PlacedFragment& pf : g.fragments) {
-                if (is_streaming_module(*pf.module) && is_stream_stage(pf.decl->stage) && !pf.decl->file)
+                if (is_streaming_module(*pf.module) && is_stream_stage(pf.decl->stage) && !pf.decl->file) {
                     emit_streaming_fragment(e, plan, pf, g.set, fe);
-                else
-                    emit_text_fragment(e, pf, nb ? substitute_nb(texts.at(pf.decl), nb_name, pf.module->name, pf.decl->file ? *pf.decl->file : "gen:" + *pf.module->generator) : texts.at(pf.decl));
+                } else {
+                    std::string text = nb ? substitute_nb(texts.at(pf.decl), nb_name, pf.module->name, pf.decl->file ? *pf.decl->file : "gen:" + *pf.module->generator) : texts.at(pf.decl);
+                    if (nb && has_bricks(plan.config.block.brick)) text = unroll_neighbour_loops(std::move(text), nb_name);
+                    emit_text_fragment(e, pf, text);
+                }
             }
             if (wrap) {
                 e.indent(-1);

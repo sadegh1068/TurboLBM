@@ -19,6 +19,8 @@ struct GradientEmission {
     std::string sfx = "u";
     int bounded = 0;
     std::string ddx;
+    bool bricks = false;
+    bool tagged = false;
 };
 
 void emit_velocity_gradient(Emitter& e, const GradientEmission& g);

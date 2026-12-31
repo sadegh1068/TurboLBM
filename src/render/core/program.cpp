@@ -39,6 +39,7 @@ void emit_constants(model::Emitter& e, const BlockInputs& in, const RenderSettin
     static const char axis[3] = {'X', 'Y', 'Z'};
     const model::BlockGeometry& g = in.geometry;
     const std::array<std::uint32_t, 3> pad = g.pad(), padded = g.padded();
+    if (g.brick[0] != 0 || g.tile != 0) throw Error(ErrorKind::Internal, "a picture of a block of bricks or tiles: the kernels know the plain order of the cells only");
     e.section("render", "render.constants");
     std::uint64_t owned_cells = 1;
     for (std::size_t a = 0; a < 3; ++a) {

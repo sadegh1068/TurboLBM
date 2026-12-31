@@ -1,6 +1,7 @@
 #include <limits>
 
 #include "base/error.hpp"
+#include "model/assembler/bricks.hpp"
 #include "model/model.hpp"
 
 namespace turbolbm::model {
@@ -45,7 +46,14 @@ std::uint64_t BlockGeometry::index(std::uint32_t xp, std::uint32_t yp, std::uint
     const std::array<std::uint32_t, 3> n = padded();
     (void)cells_padded();
     if (xp >= n[0] || yp >= n[1] || zp >= n[2]) bad("padded coordinate outside the block");
-    return xp + std::uint64_t(n[0]) * (yp + std::uint64_t(n[1]) * zp);
+    return axis_index(0, xp) + axis_index(1, yp) + axis_index(2, zp);
+}
+
+std::uint64_t BlockGeometry::axis_index(int a, std::uint32_t c) const {
+    if (has_bricks(brick)) return brick_axis_index(owned, brick, a, c);
+    std::uint64_t stride = 1;
+    for (int b = 0; b < a; ++b) stride *= padded_axis(*this, b);
+    return c * stride;
 }
 
 std::uint64_t BlockGeometry::owned_index(std::uint32_t x, std::uint32_t y, std::uint32_t z) const {
@@ -57,6 +65,7 @@ std::uint64_t BlockGeometry::owned_index(std::uint32_t x, std::uint32_t y, std::
 std::array<std::uint32_t, 3> BlockGeometry::coords(std::uint64_t n) const {
     const std::array<std::uint32_t, 3> np = padded();
     if (n >= cells_padded()) bad("cell index outside the block");
+    if (has_bricks(brick)) return brick_coords(owned, brick, n);
     const std::uint64_t plane = std::uint64_t(np[0]) * np[1];
     const std::uint64_t z = n / plane, r = n % plane;
     return {static_cast<std::uint32_t>(r % np[0]), static_cast<std::uint32_t>(r / np[0]), static_cast<std::uint32_t>(z)};

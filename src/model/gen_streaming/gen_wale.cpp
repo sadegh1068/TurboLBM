@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "base/error.hpp"
+#include "model/assembler/bricks.hpp"
 #include "model/assembler/front_end.hpp"
 #include "model/assembler/internal.hpp"
 #include "model/assembler/launch.hpp"
@@ -46,7 +47,8 @@ public:
 
         KernelInfo info = emit_gen_pass_head(e, plan, "subgrid.wale", pass, std::move(args));
         index->emit_cell(e);
-        emit_velocity_gradient(e, GradientEmission{*index, dim, pad, sfx, gen_pass_open_bounded(plan), "turbolbm_wale_ddx"});
+        const bool tagged = (blk.tile != 0 || blk.rows != 0) && plan.registry.celltypes.find("wall_adjacent") != nullptr;
+        emit_velocity_gradient(e, GradientEmission{*index, dim, pad, sfx, gen_pass_open_bounded(plan), "turbolbm_wale_ddx", has_bricks(blk.brick), tagged});
         e.line("fld_wale_nu_t_st(fld_wale_nu_t, (ulong)n, (" + cw + " * " + cw + ") * turbolbm_wale_op(g));");
         e.indent(-1);
         e.line("}");

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "base/error.hpp"
+#include "model/assembler/bricks.hpp"
 #include "model/assembler/front_end.hpp"
 #include "model/assembler/internal.hpp"
 #include "model/assembler/launch.hpp"
@@ -46,7 +47,7 @@ public:
 
         KernelInfo info = emit_gen_pass_head(e, plan, "collision.hrr", pass, std::move(args));
         index->emit_cell(e);
-        emit_velocity_gradient(e, GradientEmission{*index, dim, pad, sfx, gen_pass_open_bounded(plan), "turbolbm_reg_ddx"});
+        emit_velocity_gradient(e, GradientEmission{*index, dim, pad, sfx, gen_pass_open_bounded(plan), "turbolbm_reg_ddx", has_bricks(blk.brick)});
         e.line("fld_reg_s_st(fld_reg_s, (ulong)n, g[0]);");
         e.line("fld_reg_s_st(fld_reg_s, 1ul * (ulong)N_PAD + (ulong)n, g[4]);");
         e.line("fld_reg_s_st(fld_reg_s, 2ul * (ulong)N_PAD + (ulong)n, g[8]);");

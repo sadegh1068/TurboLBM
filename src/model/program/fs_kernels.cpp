@@ -26,7 +26,7 @@ const Module* active_module(const ProgramPlan& plan, const char* name) {
 
 std::vector<std::string> cell_lines(const IndexEmitter& index) {
     Emitter scratch;
-    index.emit_cell(scratch);
+    index.emit_every_cell(scratch);
     const std::string text = scratch.text();
     std::vector<std::string> out;
     for (std::size_t b = 0; b < text.size();) {

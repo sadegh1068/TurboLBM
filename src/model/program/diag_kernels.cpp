@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "model/assembler/bricks.hpp"
 #include "model/program/reduce.hpp"
 
 namespace turbolbm::model {
@@ -16,7 +17,7 @@ bool module_active(const ProgramPlan& plan, const char* name) {
 
 std::vector<std::string> cell_lines(const IndexEmitter& index) {
     Emitter scratch;
-    index.emit_cell(scratch);
+    index.emit_every_cell(scratch);
     const std::string text = scratch.text();
     std::vector<std::string> out;
     for (std::size_t b = 0; b < text.size();) {
@@ -88,9 +89,13 @@ void emit_reduce_kernel(Emitter& e, const ProgramPlan& plan, const IndexEmitter&
     e.line("if (gid < " + std::to_string(owned) + "ul) {");
     e.indent(1);
     for (const std::string& l : cell_lines(linear)) e.line(l);
-    e.line("const uint ox = (uint)(id % " + lit(b.owned[0]) + ");");
-    e.line("const uint oy = (uint)((id / " + lit(b.owned[0]) + ") % " + lit(b.owned[1]) + ");");
-    e.line("const uint oz = (uint)(id / " + lit(static_cast<std::uint64_t>(b.owned[0]) * b.owned[1]) + ");");
+    if (has_bricks(b.brick)) {
+        e.line("const uint ox = xyz.x, oy = xyz.y, oz = xyz.z;");
+    } else {
+        e.line("const uint ox = (uint)(id % " + lit(b.owned[0]) + ");");
+        e.line("const uint oy = (uint)((id / " + lit(b.owned[0]) + ") % " + lit(b.owned[1]) + ");");
+        e.line("const uint oz = (uint)(id / " + lit(static_cast<std::uint64_t>(b.owned[0]) * b.owned[1]) + ");");
+    }
     e.line("const celltype_t c = fld_celltype_ld(fld_celltype, (ulong)n);");
     if (kind != nullptr) e.line("const uint kd = CELL_KIND(c)" + shift + ";");
     else e.line("const uint kd = 0u;");

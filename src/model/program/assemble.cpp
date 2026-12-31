@@ -1,12 +1,21 @@
 #include "model/program/program.hpp"
 
+#include <algorithm>
+#include <cctype>
+#include <iterator>
+#include <string>
 #include <string_view>
 #include <vector>
 
+#include "base/error.hpp"
+#include "model/assembler/bricks.hpp"
+#include "model/assembler/cell_rows.hpp"
 #include "model/assembler/emitter.hpp"
 #include "model/assembler/field_write.hpp"
 #include "model/assembler/front_end.hpp"
+#include "model/assembler/lexer.hpp"
 #include "model/assembler/plan.hpp"
+#include "model/assembler/tile_links.hpp"
 #include "model/gen_exchange/exchange_plan.hpp"
 #include "model/gen_particles/particle_generator.hpp"
 #include "model/gen_streaming/inplace.hpp"
@@ -54,13 +63,48 @@ AssemblerHooks production_hooks(const KernelFrontEnd& front, InitFault fault) {
     return h;
 }
 
+namespace {
+
+bool has_word(const std::string& text, std::string_view word) {
+    const auto part = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; };
+    for (std::size_t at = 0; (at = text.find(word, at)) != std::string::npos; at += word.size())
+        if ((at == 0 || !part(text[at - 1])) && (at + word.size() == text.size() || !part(text[at + word.size()]))) return true;
+    return false;
+}
+
+// The modules whose kernels and host code follow the storage form of the block. Every other one is refused, because it could take the cells of the plain order without a sign.
+void check_storage_form(const ModuleRegistry& reg, const ModelConfig& cfg) {
+    const bool bricks = has_bricks(cfg.block.brick), tiles = cfg.block.tile != 0;
+    if (!bricks && !tiles) return;
+    static constexpr std::string_view kBoth[] = {"lattice.", "collision.", "streaming.", "subgrid.", "force.uniform", "force.static", "boundary.wall", "boundary.moving_wall", "boundary.equilibrium", "observe.health", "output.fields"};
+    static constexpr std::string_view kBricks[] = {"boundary.interpolated", "boundary.open", "boundary.pressure", "observe.", "thermal."};
+    const auto names = [](std::string_view known, std::string_view m) { return known.back() == '.' ? m.starts_with(known) : m == known; };
+    for (const Module* m : resolve(reg, cfg).modules) {
+        const auto takes = [&](const auto& list) { return std::any_of(std::begin(list), std::end(list), [&](std::string_view k) { return names(k, m->name); }); };
+        if (!takes(kBoth) && (tiles || !takes(kBricks)))
+            throw Error(ErrorKind::Internal, "the module '" + m->name + "' on a block of " + (tiles ? "tiles" : "bricks") + ": it knows the plain order of the cells only");
+        if (!tiles) continue;
+        for (const auto& [file, text] : m->fragment_text)
+            for (const char* word : {"nb_at", "xyz"})
+                if (has_word(strip_comments_and_strings(text), word))
+                    throw Error(ErrorKind::Internal, "the module '" + m->name + "' on a block of tiles: '" + word + "' in " + file + " means a place in the stack of tiles");
+    }
+}
+
+}
+
 ProgramSource assemble(const ModuleRegistry& reg, const ModelConfig& cfg) {
     check_open_model(reg, cfg);
     check_wale_model(reg, cfg);
     check_reg_model(reg, cfg);
     check_pf_model(cfg);
+    check_storage_form(reg, cfg);
+    if (has_bricks(cfg.block.brick) && cfg.block.rows == 0) throw Error(ErrorKind::Internal, "a block stored in bricks needs a list of rows");
     const auto fe = make_front_end(cfg);
-    return assemble_with(reg, cfg, production_hooks(*fe));
+    ProgramSource out = assemble_with(reg, cfg, production_hooks(*fe));
+    if (cfg.block.tile != 0) link_tiles(out);
+    if (cfg.block.rows != 0) add_cell_rows(out, cfg.block);
+    return out;
 }
 
 ProgramAccess program_access(const ModuleRegistry& reg, const ModelConfig& cfg) {

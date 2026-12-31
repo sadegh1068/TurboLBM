@@ -22,6 +22,9 @@ struct PatchGpuTarget {
 template <class ImplT>
 PatchGpuTarget resolve_gpu_target(ImplT& impl, std::size_t patch) {
     PatchGpuTarget t;
+    const auto plain_only = [](const turbolbm::model::BlockGeometry& g) {
+        if (g.brick[0] != 0 || g.tile != 0) throw turbolbm::Error(turbolbm::ErrorKind::Internal, "gpu_ops on a block of bricks or tiles: the kernels know the plain order of the cells only");
+    };
     if (impl.ml_engine) {
         if (patch >= impl.ml_engine->patch_count()) {
             throw turbolbm::Error(turbolbm::ErrorKind::InvalidArgument,
@@ -31,6 +34,7 @@ PatchGpuTarget resolve_gpu_target(ImplT& impl, std::size_t patch) {
         const turbolbm::sim::BuiltModel& bm = impl.ml_engine->built_model(patch);
         const turbolbm::sim::refine::PatchGeometry& pg = impl.ml_engine->geometry(patch);
         const turbolbm::model::BlockGeometry& bg = bm.registry.fields.block();
+        plain_only(bg);
         const auto bpad = bg.pad();
         t.dev = impl.device.get();
         t.q = &drv->queue();
@@ -52,6 +56,7 @@ PatchGpuTarget resolve_gpu_target(ImplT& impl, std::size_t patch) {
                           "gpu_ops: single-block engine required (multi-block partitions are not supported yet)");
     }
     turbolbm::render::BlockInputs bi = impl.engine->render_block(0);
+    plain_only(bi.geometry);
     t.dev = bi.device;
     t.q = bi.queue;
     t.fields = &bi.registry->fields;

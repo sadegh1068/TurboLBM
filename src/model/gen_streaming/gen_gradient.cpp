@@ -48,14 +48,37 @@ void emit_velocity_gradient(Emitter& e, const GradientEmission& gr) {
     const std::string& suffix = gr.sfx;
 
     const auto at = [&](int axis, int s) -> std::string {
-        if (s == 1 || s == -1) return index.neighbour(axis == 0 ? s : 0, axis == 1 ? s : 0, axis == 2 ? s : 0);
+        if (s == 1 || s == -1) return index.value_neighbour(axis == 0 ? s : 0, axis == 1 ? s : 0, axis == 2 ? s : 0);
         const std::uint64_t len = pad[static_cast<std::size_t>(axis)];
         if (len <= 2) return "n";
+        if (gr.bricks) return "(index_t)brick_beside(xyz, " + num(axis == 0 ? s : 0) + ", " + num(axis == 1 ? s : 0) + ", " + num(axis == 2 ? s : 0) + ")";
         const std::string st = index.literal(stride[axis]), wrap = index.literal((len - 2) * stride[axis]);
         const std::string c = std::string("xyz.") + kAxis[axis];
         if (s == 2) return "(n + ((" + c + " >= " + num(static_cast<long>(len) - 2) + "u) ? " + index.literal(0) + " - " + wrap + " : 2" + suffix + " * " + st + "))";
         return "(n + ((" + c + " < 2u) ? " + wrap + " : " + index.literal(0) + " - 2" + suffix + " * " + st + "))";
     };
+
+    if (gr.tagged) {
+        std::string inside;
+        for (int a = 0; a < dim; ++a) {
+            if (((bounded >> a) & 1) == 0) continue;
+            const std::string xa = std::string("xyz.") + kAxis[a];
+            inside += " && " + xa + " != 0u && " + xa + " != " + num(static_cast<long>(pad[static_cast<std::size_t>(a)]) - 1) + "u";
+        }
+        e.line("if (!CELL_HAS(wc, wall_adjacent)" + inside + ") { /* both neighbours of every axis are nodes */");
+        e.indent(1);
+        for (int a = 0; a < dim; ++a) {
+            const std::string im = "m" + num(a), ip = "p" + num(a);
+            e.line("const index_t " + im + " = " + at(a, -1) + ", " + ip + " = " + at(a, 1) + ";");
+            for (int c = 0; c < dim; ++c) {
+                const std::string off = c == 0 ? "" : num(c) + "ul * (ulong)N_PAD + ";
+                e.line("g[" + num(3 * c + a) + "] = 0.5f * (fld_u_ld(fld_u, " + off + "(ulong)" + ip + ") - fld_u_ld(fld_u, " + off + "(ulong)" + im + "));");
+            }
+        }
+        e.indent(-1);
+        e.line("} else {");
+        e.indent(1);
+    }
 
     for (int a = 0; a < dim; ++a) {
         const std::string ax = std::string(1, kAxis[a]);
@@ -77,6 +100,10 @@ void emit_velocity_gradient(Emitter& e, const GradientEmission& gr) {
             e.line("g[" + num(3 * c + a) + "] = " + gr.ddx + "(km, vm_ok ? fld_u_ld(fld_u, " + off + "(ulong)im) : 0.0f, fm, fm != 0 ? fld_u_ld(fld_u, " + off + "(ulong)im2) : 0.0f, fld_u_ld(fld_u, " + off +
                    "(ulong)n), kp, vp_ok ? fld_u_ld(fld_u, " + off + "(ulong)ip) : 0.0f, fp, fp != 0 ? fld_u_ld(fld_u, " + off + "(ulong)ip2) : 0.0f);");
         }
+        e.indent(-1);
+        e.line("}");
+    }
+    if (gr.tagged) {
         e.indent(-1);
         e.line("}");
     }

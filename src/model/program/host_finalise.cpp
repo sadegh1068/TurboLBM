@@ -92,8 +92,6 @@ class Grid {
 public:
     explicit Grid(const BlockGeometry& b) : b_(b) {
         const std::array<std::uint32_t, 3> pad = b.pad();
-        const std::array<std::uint32_t, 3> padded = b.padded();
-        const std::uint64_t stride[3] = {1, padded[0], static_cast<std::uint64_t>(padded[0]) * padded[1]};
         for (std::size_t a = 0; a < 3; ++a) {
             const std::int64_t n = b.owned[a];
             tab_[a].resize(static_cast<std::size_t>(n) * 3);
@@ -101,7 +99,7 @@ public:
                 for (int d = -1; d <= 1; ++d) {
                     std::int64_t p = c + d;
                     if (!b.split[a]) p = ((p % n) + n) % n;
-                    tab_[a][static_cast<std::size_t>(c) * 3 + static_cast<std::size_t>(d + 1)] = static_cast<std::uint64_t>(p + pad[a]) * stride[a];
+                    tab_[a][static_cast<std::size_t>(c) * 3 + static_cast<std::size_t>(d + 1)] = b.axis_index(static_cast<int>(a), static_cast<std::uint32_t>(p + pad[a]));
                 }
         }
     }
@@ -258,6 +256,7 @@ FinaliseOutput run_host_finalise(const FinaliseInput& in) {
         grid.for_each([&](std::uint64_t i, std::uint32_t x, std::uint32_t y, std::uint32_t z) {
             if (eval(out.celltype.data(), i, x, y, z)) list.cells.push_back(i);
         });
+        if (!std::is_sorted(list.cells.begin(), list.cells.end())) std::sort(list.cells.begin(), list.cells.end());
         list.table = build_sparse_table(list.cells, block.index64());
 
         const std::size_t entries = list.cells.size();

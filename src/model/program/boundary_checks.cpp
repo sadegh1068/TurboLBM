@@ -63,8 +63,6 @@ void scan_pressure(const BlockGeometry& block, const std::byte* words, std::uint
                    const std::vector<std::array<int, 3>>& offsets, std::uint64_t& count, std::array<std::uint32_t, 3>& first) {
     std::uint64_t first_index = 0;
     const std::array<std::uint32_t, 3> pad = block.pad();
-    const std::array<std::uint32_t, 3> padded = block.padded();
-    const std::uint64_t stride[3] = {1, padded[0], static_cast<std::uint64_t>(padded[0]) * padded[1]};
     auto kind_at = [&](std::uint64_t i) {
         W w;
         std::memcpy(&w, words + i * sizeof(W), sizeof(W));
@@ -84,7 +82,7 @@ void scan_pressure(const BlockGeometry& block, const std::byte* words, std::uint
                         std::int64_t p = c[a] + o[a];
                         if (!block.split[a]) p = ((p % n) + n) % n;
                         else if (p < -static_cast<std::int64_t>(pad[a]) || p >= n + static_cast<std::int64_t>(pad[a])) inside = false;
-                        if (inside) j += static_cast<std::uint64_t>(p + static_cast<std::int64_t>(pad[a])) * stride[a];
+                        if (inside) j += block.axis_index(static_cast<int>(a), static_cast<std::uint32_t>(p + static_cast<std::int64_t>(pad[a])));
                     }
                     if (inside && kind_at(j) == fluid) {
                         open = true;

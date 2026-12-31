@@ -20,7 +20,7 @@ KernelInfo reduce_view_info(std::string name) {
 
 std::vector<std::string> reduce_cell_lines(const SetContext& c) {
     Emitter scratch;
-    c.index.emit_cell(scratch);
+    c.index.emit_every_cell(scratch);
     const std::string text = scratch.text();
     std::vector<std::string> out;
     for (std::size_t b = 0; b < text.size();) {
