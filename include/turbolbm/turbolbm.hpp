@@ -170,6 +170,44 @@ struct RefinementPatch {
     double dx = 1.0;
 };
 
+/* Adaptive refinement: levels of tiles that a sensor switches on and off during the run. A block of level l has `block` cells of level l - 1 per axis; in use it is a tile of 2 * block cells per axis. */
+struct Amr {
+    std::uint32_t levels = 1;
+    std::uint32_t block = 16;                // even, at least 4; divides the shape
+    std::string sensor = "vorticity";        // "vorticity", "gradient" (of the velocity) or "scalar" (the gradient of T)
+    double u_ref = 0.05;                     // the sensor is divided by it; for "scalar" a temperature
+    double refine = 0.05;                    // a block with a larger value is refined
+    std::optional<double> coarsen;           // a tile below this value is switched off; none: refine / 2
+    std::optional<std::uint64_t> every;      // steps between two evaluations; 0: only the start and amr_regrid(); none: the steps in which 2 u_ref crosses the buffer (scalar: 16)
+    std::uint32_t buffer = 4;                // cells around a feature that are refined as well, below `block`
+    std::uint32_t dwell = 2;                 // evaluations in a row below `coarsen` before a tile goes
+    std::vector<std::uint32_t> max_tiles;    // one number for all levels or one per level; empty: all blocks, or as many as the memory allows
+    std::optional<std::array<std::array<std::uint32_t, 3>, 2>> region;   // (lo, hi) in cells of the unrefined grid: only blocks inside are refined
+    bool fill = true;                        // refine other blocks too where that makes the run faster
+};
+struct AmrInfo {
+    struct Level {
+        std::uint32_t level = 0, tiles = 0, capacity = 0, candidates = 0;
+        std::uint64_t cells = 0;             // of the tiles in use
+        bool whole = false;                  // stored as one grid with room for every block; else tile by tile
+    };
+    std::uint32_t block = 0;
+    std::vector<Level> levels;
+    std::uint64_t regrids = 0, added = 0, removed = 0;   // after the start of the run
+    std::uint64_t dropped = 0, blocked = 0;              // summed over the start and all regrids
+    double cost = 0.0;                                   // estimated time of a step over that on a uniform grid of the finest cells
+    double seconds = 0.0;                                // host time of all regrids and its parts: the sensor, the plan, the change of the tiles
+    double seconds_sensor = 0.0, seconds_plan = 0.0, seconds_change = 0.0;
+};
+/* A field on the tiles in use of one level: [c][tile][k][j][i]. */
+struct AmrField {
+    std::vector<std::array<std::uint32_t, 3>> tiles;
+    std::string element;
+    std::array<std::uint32_t, 3> shape{};    // cells of one tile
+    std::uint32_t components = 1;
+    std::vector<std::byte> bytes;
+};
+
 struct FieldArray {
     std::string field, element;
     std::array<std::uint32_t, 3> shape{};
@@ -247,6 +285,15 @@ public:
     void boundary(std::string face, const FaceCondition&);
     void init(std::string field, std::string expression, std::map<std::string, double> constants = {}, bool si = false);
     std::uint32_t add_refinement(std::array<std::uint32_t, 3> lo, std::array<std::uint32_t, 3> hi, std::uint32_t parent = 0);
+    /* Adaptive refinement. A declaration: before the first run, not together with add_refinement. */
+    void amr(const Amr& settings);
+    /* Evaluates the sensor now, or switches to the given blocks {level: [(i, j, k), ...]} with the parents that they need. At the next multiple of `every` the sensor decides again (every = 0: never). */
+    void amr_regrid(const std::optional<std::map<std::uint32_t, std::vector<std::array<std::uint32_t, 3>>>>& tiles = std::nullopt);
+    std::vector<std::array<std::uint32_t, 3>> amr_tiles(std::uint32_t level);
+    AmrInfo amr_info();
+    AmrField amr_field(std::string name, std::uint32_t level);
+    /* The whole domain with the cells of `level` (none: the finest). Every cell has the value of the finest level up to `level` that covers it. Refused above 2 GiB. */
+    FieldArray amr_composite(std::string name, std::optional<std::uint32_t> level = std::nullopt);
     std::size_t patch_count() const;
     RefinementPatch patch_info(std::size_t patch) const;
     FieldArray field_host_patch(std::string name, std::size_t patch);

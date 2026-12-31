@@ -387,6 +387,7 @@ std::string Simulation::Impl::describe() {
         else text += bnd_lines;
     }
     if (!text.empty() && text.back() != '\n') text += '\n';
+    text += amr_describe();
     text += images_describe();
     text += "modules: " + sa::path_to_utf8(modules_path) + "\n";
     return text;
@@ -480,6 +481,12 @@ ParticleHandle Simulation::particles(std::string name) {
 void Simulation::boundary(std::string face, const FaceCondition& c) { impl_->boundary(std::move(face), c); }
 void Simulation::init(std::string field, std::string expression, std::map<std::string, double> constants, bool si) { impl_->init(std::move(field), std::move(expression), std::move(constants), si); }
 std::uint32_t Simulation::add_refinement(std::array<std::uint32_t, 3> lo, std::array<std::uint32_t, 3> hi, std::uint32_t parent) { return impl_->add_refinement(lo, hi, parent); }
+void Simulation::amr(const Amr& settings) { impl_->amr_declare(settings); }
+void Simulation::amr_regrid(const std::optional<std::map<std::uint32_t, std::vector<std::array<std::uint32_t, 3>>>>& tiles) { impl_->amr_regrid(tiles); }
+std::vector<std::array<std::uint32_t, 3>> Simulation::amr_tiles(std::uint32_t level) { return impl_->amr_tiles(level); }
+AmrInfo Simulation::amr_info() { return impl_->amr_info(); }
+AmrField Simulation::amr_field(std::string name, std::uint32_t level) { return impl_->amr_field(name, level); }
+FieldArray Simulation::amr_composite(std::string name, std::optional<std::uint32_t> level) { return impl_->amr_composite(name, level); }
 std::size_t Simulation::patch_count() const { return impl_->patch_count(); }
 RefinementPatch Simulation::patch_info(std::size_t patch) const { return impl_->patch_info(patch); }
 WallFunctionData Simulation::wall_function_data(std::size_t patch) { return impl_->wall_function_data(patch); }

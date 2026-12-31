@@ -15,6 +15,7 @@ struct VoxelOptions {
     bool repair = false;
     std::optional<double> si_m;
     std::uint32_t threads = 0;
+    std::array<std::int64_t, 3> first{0, 0, 0};   // `shape` is a window that starts at this cell of a larger grid, whose cells the vertices are given in; the result for a cell does not depend on the window
 };
 struct VoxelReport {
     int axis = 2;

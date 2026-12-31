@@ -1,5 +1,6 @@
 #include "sim/geometry/mesh/mesh_shape.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <memory>
@@ -22,12 +23,13 @@ public:
         for (auto& p : local_.vertices) p = cell(p);
         std::array<std::vector<geo::CellRange>, 3> ranges = f_.ranges;
         for (std::size_t a = 0; a < 3; ++a)
-            if (ranges[a].empty()) ranges[a] = {geo::CellRange{0.0, f_.dims[a]}};
+            if (f_.whole) ranges[a] = {geo::CellRange{0.0, f_.whole->dims[a]}};
+            else if (ranges[a].empty()) ranges[a] = {geo::CellRange{0.0, f_.dims[a]}};
         axis_ = choose_axis(local_.vertices, ranges);
     }
     double sd(const geo::Vec3& p) const override { return inside(p, 0.0) ? -1.0 : 1.0; }
     bool inside(const geo::Vec3& p, double) const override {
-        std::call_once(once_, [&] { test_ = std::make_unique<PointTest>(local_, f_.dims, repair_, axis_); });
+        std::call_once(once_, [&] { test_ = std::make_unique<PointTest>(local_, f_.whole ? f_.whole->dims : f_.dims, repair_, axis_); });
         geo::Vec3 q = cell(p);
         if (f_.si_m)
             for (double& x : q)
@@ -39,6 +41,7 @@ public:
         o.axis = axis_;
         o.repair = repair_;
         o.threads = threads;
+        if (f_.whole) o.first = f_.whole->first;
         VoxelReport rep;
         std::vector<std::uint8_t> mask = voxelise(local_, f_.dims, o, &rep);
         if (notes) notes->push_back({name_, rep.axis, rep.odd_columns, rep.first_odd.value_or(std::array<std::uint32_t, 2>{}), repair_});
@@ -47,8 +50,9 @@ public:
 
 private:
     geo::Vec3 cell(const geo::Vec3& p) const {
+        const geo::Vec3& o = f_.whole ? f_.whole->origin : f_.origin;
         geo::Vec3 q;
-        for (std::size_t a = 0; a < 3; ++a) q[a] = ((f_.si_m ? p[a] / *f_.si_m : p[a]) - f_.origin[a]) / f_.step[a];
+        for (std::size_t a = 0; a < 3; ++a) q[a] = ((f_.si_m ? p[a] / *f_.si_m : p[a]) - o[a]) / f_.step[a];
         return q;
     }
     Mesh local_;
@@ -65,6 +69,17 @@ public:
     MeshShape(Mesh mesh, bool repair, std::string name) : mesh_(std::make_shared<const Mesh>(std::move(mesh))), repair_(repair), name_(std::move(name)) {}
     double sd(const geo::Vec3&) const override { throw Error(ErrorKind::Internal, "IO-4: a mesh is tested in the cells of a grid (Shape::framed)"); }
     geo::ShapePtr framed(const geo::Frame& f) const override { return std::make_shared<GridMesh>(mesh_, repair_, name_, f); }
+    geo::Bounds bounds() const override {
+        geo::Bounds b;
+        if (mesh_->vertices.empty()) return b;
+        std::swap(b.lo, b.hi);
+        for (const auto& p : mesh_->vertices)
+            for (std::size_t a = 0; a < 3; ++a) {
+                b.lo[a] = std::min(b.lo[a], static_cast<double>(p[a]));
+                b.hi[a] = std::max(b.hi[a], static_cast<double>(p[a]));
+            }
+        return b;
+    }
 
 private:
     std::shared_ptr<const Mesh> mesh_;
