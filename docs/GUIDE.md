@@ -299,6 +299,8 @@ velocity = sim.amr_composite("u")            # the whole domain on the finest ce
 - `buffer`: so many cells around a feature are refined as well. Keep 3 or more.
 - `region`: only blocks inside this box are refined.
 
+**When it pays off.** Try a uniform grid that is moderately finer first. If you use `sim.amr`, start from a finer grid with fewer levels: in our 2D shear layer, 512 cells per side with one level came close to the error of a uniform grid with 1024 cells, in half the time. In a 3D vortex ring, adaptive refinement took 2 to 4 times as long as a uniform grid with the same error.
+
 **Check the result.** Look at `sim.warnings()`, and draw the tiles over the vorticity as the example does. If parts of a thin layer stay coarse, the error jumps. In the flow of the example on a coarse grid of 128 cells, it rose from 0.4 to 2.1 % of the speed when `refine` went from 0.2 to 0.3. With a `max_tiles` far too low it was above 20 %, worse than the 8 % without any refinement. So lower `refine`, and act on a warning that there was no tile for some blocks. `sim.amr_info()["cost"]` compares the time of a step with that of a uniform fine grid. Above 1, the uniform grid is faster.
 
 **Read the results.** `sim.amr_field("u", level)` gives the tiles of one level, `sim.amr_composite("u")` the whole domain as one array, and `lb.Fields(..., levels="all")` writes every level for ParaView. `sim.field("u")` and the other calls stay on the unrefined grid, where the cells below the tiles hold the averages of the fine ones. Checkpoints contain the tiles, and a restart goes on bit for bit. On a device with another amount of memory the restart can choose other tiles later on, and it warns about that.
