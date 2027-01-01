@@ -1458,7 +1458,7 @@ class Simulation:
 
         Leave at least one parent cell between the box and a moving wall or velocity inlet, and three between the box and a pressure outlet or an inlet with synthetic turbulence. Moving walls and pressure cells inside a box must be at least four fine cells away from its edge. Set-ups that break these rules are refused.
 
-        TRT, and MRT with the preset "trt", can blow up next to a refined patch at low viscosity. Keep the viscosity of the unrefined grid at nu >= U sqrt(magic) / 2.4 and nu >= magic / 19.5, U being the largest velocity of the whole run (0.181 U and 0.0097 for the default magic 3/16), or use Regularised(sigma=1). warnings() reports a set-up below these limits, but it knows only the velocity at set-up: it cannot see a flow that speeds up later.
+        TRT, and MRT with the preset "trt", can blow up next to a refined patch at low viscosity. Keep the viscosity of the unrefined grid at nu >= U sqrt(magic) / 2.4 and nu >= magic / 19.5, U being the largest velocity of the whole run (0.181 U and 0.0097 for the default magic 3/16), or use Regularised(sigma=1). At very low viscosity, sigma=1 can blow up as well, even without refinement. In a channel at Re_tau = 2000 with nu = 3.5e-5 on the finest grid, 0.9999 blew up and the default 0.9 kept running. warnings() reports a set-up below these limits, but it knows only the velocity at set-up: it cannot see a flow that speeds up later.
         """
         lo3 = [int(x) for x in lo]
         hi3 = [int(x) for x in hi]

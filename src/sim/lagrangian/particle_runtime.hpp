@@ -10,7 +10,7 @@
 
 namespace turbolbm::sim::lagrangian {
 
-enum class LagPass : std::uint8_t { none = 0, particle_step, particle_finish, spread_gather, exchange, spread_scatter };
+enum class LagPass : std::uint8_t { none = 0, particle_step, particle_finish, spread_gather, exchange, spread_scatter, particle_lost };
 
 struct ParticleRuntimeConfig {
     std::array<std::uint32_t, 3> shape{};

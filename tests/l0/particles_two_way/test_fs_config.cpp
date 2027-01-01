@@ -129,11 +129,11 @@ TEST_CASE("fast mode on a split block orders fused, E1, particle_step, E2 (migra
             if (mode == 1.0) {
                 CHECK(exchanges == 3);
                 CHECK(sums == 1);
-                CHECK(text == "fused E1 particle_step E2 spread_scatter E3 ");
+                CHECK(text == "fused E1 particle_step E2 particle_lost spread_scatter E3 ");
             } else {
                 CHECK(exchanges == 2);
                 CHECK(sums == 0);
-                CHECK(text == "fused E1 particle_step E2 spread_gather ");
+                CHECK(text == "fused E1 particle_step E2 particle_lost spread_gather ");
             }
         }
     }

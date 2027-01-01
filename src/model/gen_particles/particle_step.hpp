@@ -24,6 +24,7 @@ std::string particle_weights_source(int kernel);
 const char* particle_class_defs();
 
 std::string particle_finish_source();
+std::string particle_lost_production_source();
 
 std::string particle_step_production_source(const ParticleStepOptions&, const BlockGeometry&, int u_components = 3);
 

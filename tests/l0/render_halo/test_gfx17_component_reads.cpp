@@ -32,7 +32,8 @@ void split_block(md::ModelConfig& cfg, const md::ModuleRegistry& reg) {
     md::ModelConfig probe = cfg;
     probe.block = md::BlockGeometry{{16, 12, 8}, {false, false, false}, 0};
     std::uint32_t h = 1;
-    for (const md::FieldSpec& f : md::build_registry(md::resolve(reg, probe), probe).fields.fields())
+    const md::ModelRegistry probed = md::build_registry(md::resolve(reg, probe), probe);
+    for (const md::FieldSpec& f : probed.fields.fields())
         if (f.halo != md::HaloMode::none) h = std::max(h, f.halo_width);
     cfg.block = md::BlockGeometry{{8, 6, 4}, {true, true, true}, h};
 }

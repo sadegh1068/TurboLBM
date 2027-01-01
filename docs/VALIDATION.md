@@ -1,16 +1,16 @@
 # Validation
 
-Sixteen flows with published reference data, from the lid-driven cavity to turbulent channel flow and a dam break, and two tests of grid refinement. The scripts, the results (CSV) and the reference values with their origin are in [benchmarks/validation](../benchmarks/validation). Films of all cases: [part 1](https://youtu.be/QN8CTC6sUbI) (cavities, wakes, grid refinement) and [part 2](https://youtu.be/f_yHiQeHwTc) (convection, turbulence, two-phase flows).
+Seventeen cases compared with published data, from the lid-driven cavity to turbulent channel flow, a dam break and a refined grid. Section 18 tests adaptive refinement against uniform grids, without published data. The scripts, the results (CSV) and the reference values with their origin are in [benchmarks/validation](../benchmarks/validation). Films of the 17 cases: [part 1](https://youtu.be/QN8CTC6sUbI) (cavities, wakes, grid refinement) and [part 2](https://youtu.be/f_yHiQeHwTc) (convection, turbulence, two-phase flows).
 
 How to read the tables: "Difference" is (TurboLBM - reference) / reference. A row without values is an rms difference along a curve, in per cent of the scale of that curve. Published values have errors of their own; where two sources disagree, the text says so. All results here come from the runs in `benchmarks/validation/results/`, made on an NVIDIA GeForce RTX 5050 and a Quadro RTX 4000.
 
 **Check a case yourself.** One command runs a small version of a case, compares it with the published data, draws the comparison and says PASS or FAIL. PASS means that no difference from the reference has moved by more than a small tolerance since the stored run; it does not mean that the small run agrees with the paper as well as the results below.
 
 ```powershell
-pip install matplotlib scipy
-python benchmarks/validation/validate.py              # list of the cases with their run times
-python benchmarks/validation/validate.py cavity2d     # table, plot, PASS or FAIL
-python benchmarks/validation/validate.py all
+py -3.13 -m pip install matplotlib scipy
+py -3.13 benchmarks/validation/validate.py              # list of the cases with their run times
+py -3.13 benchmarks/validation/validate.py cavity2d     # table, plot, PASS or FAIL
+py -3.13 benchmarks/validation/validate.py all
 ```
 
 | | Case | What it tests |
@@ -349,7 +349,7 @@ The weak roll starts at 1 % of the temperature difference. With 0.1 % and 128 ce
 
 ![Kinetic energy, dissipation rate, enstrophy](images/validation/taylor_green3d.png)
 
-A smooth vortex at Re = 1600 breaks down into turbulence and decays. D3Q27 with cumulant collision, no turbulence model, 128^3, 256^3 and 384^3 cells. The dissipation rate is the measured decay of the kinetic energy. The enstrophy needs the smallest scales and therefore converges more slowly than the dissipation.
+A smooth vortex at Re = 1600 breaks down into turbulence and decays. D3Q27 with cumulant collision, no turbulence model, 128^3, 256^3 and 384^3 cells. The run with 384^3 cells stores the populations as 16-bit numbers (`f16s_sr`), the others use 32 bits. The dissipation rate is the measured decay of the kinetic energy. The enstrophy needs the smallest scales and therefore converges more slowly than the dissipation.
 
 The reference is the file `spectral_Re1600_512.gdiag`, a 512^3 pseudo-spectral computation that is passed on as data of the International Workshop on High-Order CFD Methods (case C3.5). We found no workshop document that names its authors. Van Rees et al. (2011) describe a computation with the same method and resolution.
 
@@ -378,9 +378,9 @@ The reference is the file `spectral_Re1600_512.gdiag`, a 512^3 pseudo-spectral c
 
 ![Mean velocity, fluctuations, shear stress](images/validation/channel180.png)
 
-Direct numerical simulation of the flow between two plates at a friction Reynolds number of 178, D3Q27 with cumulant collision, 180 cells between the walls, no turbulence model. The box is 6.28 x 2 x 3.14 half-heights; the reference used a box twice as long and a third wider. The statistics cover 14 h / u_tau after a start-up of 8.
+Direct numerical simulation of the flow between two plates at a friction Reynolds number of 178, D3Q27 with cumulant collision, 180 cells between the walls, no turbulence model. The populations are stored as 16-bit numbers (`f16s_sr`). The box is 6.28 x 2 x 3.14 half-heights; the reference used a box twice as long and a third wider. The statistics cover 14 h / u_tau after a start-up of 8.
 
-The mean velocity is 3 % too high at the centre line and up to 5 % too high between y+ = 15 and 40, and the peak of the streamwise fluctuation is 7 % too high. The other fluctuations and the shear stress lie within 3 %. We did not test whether the shorter box, the grid or the collision operator causes this.
+The mean velocity is 3 % too high at the centre line and up to 5 % too high between y+ = 15 and 40, and the peak of the streamwise fluctuation is 7 % too high. The other fluctuations and the shear stress lie within 3 %. We did not test whether the shorter box, the grid, the collision operator or the 16-bit storage causes this.
 
 <!-- table: Turbulent channel -->
 | Quantity | TurboLBM | Reference | Difference | Source |
@@ -553,7 +553,7 @@ The patches remove most of the error of the coarse grid: 4.2 to 0.1 % in the dra
 
 *Vorticity and velocity error at time 1.2 N/U. The thin lines are the tiles, grey for level 1 and black for the finer levels.*
 
-Two thin shear layers in a periodic box roll up into two vortices (Minion and Brown 1997), here at Re = U N / nu = 10,000. D2Q9 with regularised collision, U = 0.04. The coarse grid has N = 256 cells per side. The adaptive grid starts from it and adds up to three levels of tiles with `sim.amr(levels=3, block=16, refine=0.02)`. The reference is a uniform grid with the finest cells, 2048 per side, so this test shows what the tiles lose against the same solver without them. It is not a comparison with published data, and `validate.py` does not run it.
+Two thin shear layers in a periodic box roll up into two vortices (Minion and Brown 1997), here at Re = U N / nu = 10,000. D2Q9 with regularised collision, U = 0.04. The coarse grid has N = 256 cells per side. The adaptive grid starts from it and adds up to three levels of tiles with `sim.amr(levels=3, block=16, u_ref=0.04, refine=0.02)`. The reference is a uniform grid with the finest cells, 2048 per side, so this test shows what the tiles lose against the same solver without them. It is not a comparison with published data, and `validate.py` does not run it.
 
 The error is the rms difference of the velocity from the fine run, averaged onto the cells of the coarse grid. Each run was timed once, and the times hold for this card.
 

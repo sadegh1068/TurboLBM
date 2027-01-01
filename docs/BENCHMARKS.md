@@ -95,19 +95,19 @@ Re = 300, diameter 32 cells, TRT collision, box of 12 x 7.5 x 7.5 diameters. The
 
 ![Flow past a sphere](images/sphere_q.png)
 
-The wake sheds with a Strouhal number of 0.136. The mean drag coefficient is 0.709, 8 % above the 0.656 of Johnson and Patel (1999); [VALIDATION.md](VALIDATION.md#7-sphere) compares more Reynolds numbers. The lateral force has a steady one-sided part and an oscillation of 0.04 peak to peak ([figure](images/sphere_force.png)).
+The wake sheds with a Strouhal number of 0.136. The mean drag coefficient is 0.709, 8 % above the 0.656 of Johnson and Patel (1999); [VALIDATION.md](VALIDATION.md#7-sphere) compares more Reynolds numbers. Its run at Re = 300 has a larger box and 16-bit storage, so its values differ a little: a drag of 0.703 and a Strouhal number of 0.129. The lateral force has a steady one-sided part and an oscillation of 0.04 peak to peak ([figure](images/sphere_force.png)).
 
 Other field figures: [Taylor-Green vorticity](images/tgv_vorticity.png), [duct cross-section](images/duct_contour.png), [ABC isosurface](images/abc_isosurface.png).
 
 ## Run them yourself
 
-Use Python 3.13 (`py -3.13` on Windows). The plots need `matplotlib`, and the field figures also need `pyvista`.
+Use Python 3.13 (`py -3.13` on Windows). The plots need Matplotlib, and the field figures also need PyVista.
 
 ```bash
 python benchmarks/speed.py --device gpu
 python benchmarks/accuracy_2d.py --device gpu --dump-fields benchmarks/fields
 python benchmarks/accuracy_3d.py --device gpu --dump-fields benchmarks/fields
-python benchmarks/sphere.py --device gpu
+python benchmarks/sphere.py --device gpu --box 12,7.5,7.5
 python benchmarks/plot.py
 python benchmarks/plot_fields.py
 ```

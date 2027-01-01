@@ -194,7 +194,7 @@ TEST_CASE("the tree unchanged: same modules and pass lists as before the change 
     passes["boundary.interpolated"] = {"reg_strain_ibb"};
     passes["boundary.wall_function"] = {"wm_stress", "wm_stress", "wm_layer"};
     passes["boundary.open"] = {"open_target", "open_target", "open_rebuild", "open_rebuild", "open_rebuild"};
-    passes["particles"] = {"particle_step"};
+    passes["particles"] = {"particle_step", "particle_lost"};
     passes["particles.two_way"] = {"spread_gather", "spread_scatter"};
     passes["phasefield.d2q9"] = {"pf_phi"};
     passes["phasefield.d3q19"] = {"pf_phi"};
@@ -215,7 +215,7 @@ TEST_CASE("the tree unchanged: same modules and pass lists as before the change 
             if (name == "particles") {
                 CHECK(u.where == "box");
                 CHECK(u.box == std::array<std::int32_t, 2>{-2, 2});
-                CHECK((u.field == "u" || u.field == "celltype"));
+                CHECK((u.field == "u" || u.field == "celltype" || (u.by == std::vector<std::string>{"particle_lost"} && u.field.rfind("particles:", 0) == 0)));
             } else if (name == "particles.two_way" && u.by == std::vector<std::string>{"spread_scatter"}) {
                 CHECK(u.where == "box");
                 CHECK(u.box == std::array<std::int32_t, 2>{-2, 2});
@@ -229,9 +229,10 @@ TEST_CASE("the tree unchanged: same modules and pass lists as before the change 
             }
         }
         if (name == "particles") {
-            REQUIRE(m->passes.size() == 1);
+            REQUIRE(m->passes.size() == 2);
             CHECK(*m->passes[0].generator == "particles");
-            CHECK(m->uses.size() == 2);
+            CHECK(*m->passes[1].generator == "particles");
+            CHECK(m->uses.size() == 8);
         }
         if (name == "particles.two_way") {
             REQUIRE(m->passes.size() == 2);

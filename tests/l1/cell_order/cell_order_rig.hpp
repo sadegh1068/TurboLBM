@@ -50,7 +50,7 @@ inline ol::Options options(const std::string& lattice, const std::string& collis
     o.collision.kind = collision;
     o.collision.viscosity = 0.02;
     o.storage = storage;
-    o.devices = "cpu";
+    o.devices = turbolbm_test::no_cpu() ? "gpu" : "cpu";
     return o;
 }
 

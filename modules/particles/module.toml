@@ -53,6 +53,36 @@ field = "celltype"
 where = "box(-2,2)"
 by    = ["particle_step"]
 
+[[uses]]
+field = "particles:index"
+where = "box(-2,2)"
+by    = ["particle_lost"]
+
+[[uses]]
+field = "particles:offset"
+where = "box(-2,2)"
+by    = ["particle_lost"]
+
+[[uses]]
+field = "particles:force"
+where = "box(-2,2)"
+by    = ["particle_lost"]
+
+[[uses]]
+field = "particles:active"
+where = "box(-2,2)"
+by    = ["particle_lost"]
+
+[[uses]]
+field = "particles:kind"
+where = "box(-2,2)"
+by    = ["particle_lost"]
+
+[[uses]]
+field = "celltype"
+where = "box(-2,2)"
+by    = ["particle_lost"]
+
 [[pass]]
 name      = "particle_step"
 domain    = "particles(particles)"
@@ -61,3 +91,11 @@ reads     = ["u", "celltype"]
 writes    = ["particles:index", "particles:offset", "particles:active", "particles:u_prev", "particles:u_prev_valid"]
 phase     = ["step"]
 after     = ["fused"]
+
+[[pass]]
+name      = "particle_lost"
+domain    = "particles(particles)"
+generator = "particles"
+reads     = ["particles:index", "particles:offset", "particles:force", "particles:active", "particles:kind", "celltype"]
+phase     = ["step"]
+after     = ["particle_step"]
