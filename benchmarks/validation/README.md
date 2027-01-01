@@ -12,7 +12,7 @@ py -3.13 validate.py dam_break --full                   # parameters of the vali
 py -3.13 validate.py cavity2d --update                  # store new expected differences after an intended change
 ```
 
-It writes to `build/validation/` and leaves `results/` alone. `short_runs.csv` holds the expected differences of the small runs. It uses the first build folder that it finds; `--build-dir` names another one.
+It writes to `build/validation/` and leaves `results/` alone. `short_runs.csv` holds the expected differences of the small runs. It uses the `turbolbm` that Python can import, such as the installed package. Only if there is none does it take a build folder: the first that it finds, or the one given with `--build-dir`. To test your own build, [set `PYTHONPATH`](../../docs/BUILD.md#use-your-build) first.
 
 The tolerance is 0.1 or 0.2 percentage points in 15 of the 17 cases. In the dam break (1.5, and 10 for the largest difference in height) and the short turbulent channel (8) the flow amplifies rounding errors, so these two find only large errors. The stored values come from an RTX 5050; a Quadro RTX 4000 gave the same numbers in all 17 cases. Cards of other vendors have not been tested, so please report a FAIL on an unchanged solver as an issue.
 

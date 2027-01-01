@@ -30,7 +30,7 @@ All 17 cases next to the published data, on YouTube: [part 1](https://youtu.be/Q
 - **Boundaries:** walls, moving walls, interpolated bounce-back for curved walls, a [wall function](docs/GUIDE.md#7-wall-function-for-turbulent-flow) for turbulent flow along walls, velocity inlet, pressure outlet, outflow, equilibrium, characteristic and regularised open boundaries, free slip, periodic, sponge layers.
 - **Geometry:** import of 3D models as triangle meshes (STL, OBJ); spheres, boxes, cylinders, cones, tori and half-spaces; boolean combinations; smooth curved walls for bodies at rest; bodies that move or rotate as you prescribe; force and torque on bodies.
 - **Multiphysics:** free surface with surface tension ([limit for small, slow drops](docs/VALIDATION.md#moving-drops-with-surface-tension)), two-phase phase-field model, thermal flow (D2Q5, D3Q7), tracer and two-way coupled particles.
-- **Grid refinement:** nested refined patches that you place where you need detail, or [adaptive refinement](docs/GUIDE.md#8-adaptive-refinement) that follows the flow by itself. Neither works yet with the free surface, the two-phase model, particles, moving bodies, free slip or image output.
+- **Grid refinement:** nested refined patches that you place where you need detail, or [adaptive refinement](docs/GUIDE.md#8-adaptive-refinement) that follows the flow by itself. Neither works yet with the free surface, the two-phase model, particles, moving bodies, free slip, regularised inlets and outlets, sponge layers, several blocks or image output.
 - **Storage:** 32-bit populations, or 16-bit compressed storage (FP16), which lowers the memory of a D3Q19 run from 93 to 55 bytes per cell.
 - **Output:** fields (HDF5, for ParaView), checkpoints and restart. In Python also single planes, vertical lines and turbulence statistics from the GPU.
 - **Graphics (optional, Windows only):** in-situ images (raster and ray-traced free surface), slices, Q-criterion surfaces, and a live window.
@@ -237,7 +237,7 @@ TurboLBM is compared with published data in 17 cases, from the lid-driven cavity
 | Grid refinement | 6 | 0.9 % | -2.0 % | lift fluctuation | Park et al. 1998 |
 <!-- end -->
 
-Finest grid of every case. A difference without a sign is an rms difference along a curve. The dam-break value is sensitive to rounding: repeated runs gave 14 to 20 %.
+Finest grid of every case. A difference without a sign is an rms difference along a curve. The dam-break value is sensitive to rounding: repeated runs gave 17 to 18 % for this column and 14 to 20 % for the taller one.
 
 </details>
 

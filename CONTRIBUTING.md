@@ -40,7 +40,7 @@ The scripts in [examples](examples) show the style:
 - The text at the top says which flow it is, what the script prints and draws, and where the published value comes from (authors, journal, year).
 - The parameters come first, each with its meaning and unit, for example `D = 8    # diameter of the sphere, in cells`.
 - It prints its result, next to a published value if there is one.
-- It draws one picture with the name of the script, 6 inches wide and with `dpi=200`. Put a copy into `docs/images/examples` and add the example to the table in the README.
+- It draws one picture with the name of the script, 1200 pixels wide, for example 6 inches with `dpi=200`. Put a copy into `docs/images/examples` and add the example to the table in the README.
 - If it needs an input file such as a 3D model, let the script create it, or use one that may be shared freely and name its author and licence.
 
 Write the printed output, the run time and your GPU or CPU into the pull request.
@@ -130,7 +130,7 @@ You don't need a GPU for most of them. TurboLBM also runs on the CPU, with the I
 2. Fork the repository and work on a branch.
 3. Add or update tests with every change. A bug fix comes with a test that fails without the fix.
 4. Keep the pull request to one topic. Describe what changed and how you tested it (which presets, which tiers, which device).
-5. If you changed collision, boundary, coupling or multiphysics code and have a GPU, run a benchmark that uses it, for example `py -3.13 benchmarks/validation/validate.py cavity2d`. It compares the flow with published data and says FAIL if the result has moved. Without arguments it lists the cases.
+5. If you changed collision, boundary, coupling or multiphysics code and have a GPU, run a benchmark that uses it, for example `py -3.13 benchmarks/validation/validate.py cavity2d`. First [set `PYTHONPATH` to your build](docs/BUILD.md#use-your-build), otherwise it tests the installed package. It compares the flow with published data and says FAIL if the result has moved. Without arguments it lists the cases.
 
 ## Code rules
 

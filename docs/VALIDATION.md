@@ -553,7 +553,7 @@ The patches remove most of the error of the coarse grid: 4.2 to 0.1 % in the dra
 
 *Vorticity and velocity error at time 1.2 N/U. The thin lines are the tiles, grey for level 1 and black for the finer levels.*
 
-Two thin shear layers in a periodic box roll up into two vortices (Minion and Brown 1997), here at Re = U N / nu = 10,000. D2Q9 with regularised collision, U = 0.04. The coarse grid has N = 256 cells per side. The adaptive grid starts from it and adds up to three levels of tiles with `sim.amr(levels=3, block=16, refine=0.02)`. The reference is a uniform grid with the finest cells, 2048 per side, so this test shows what the tiles lose against the same solver without them. It is not a comparison with published data, and `validate.py` does not run it.
+Two thin shear layers in a periodic box roll up into two vortices (Minion and Brown 1997), here at Re = U N / nu = 10,000. D2Q9 with regularised collision, U = 0.04. The coarse grid has N = 256 cells per side. The adaptive grid starts from it and adds up to three levels of tiles with `sim.amr(levels=3, block=16, u_ref=0.04, refine=0.02)`. The reference is a uniform grid with the finest cells, 2048 per side, so this test shows what the tiles lose against the same solver without them. It is not a comparison with published data, and `validate.py` does not run it.
 
 The error is the rms difference of the velocity from the fine run, averaged onto the cells of the coarse grid. Each run was timed once, and the times hold for this card.
 
