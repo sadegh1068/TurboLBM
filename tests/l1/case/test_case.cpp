@@ -388,6 +388,9 @@ TEST_CASE("value refusals") {
     };
     const Edit edits[] = {
         {"unknown shape", "shape = \"Torus\"\ncenter = [8.0", "shape = \"Blob\"\ncenter = [8.0", "geometry.shape", "Blob"},
+        {"subtract without with", "radius = 2.5", "radius = 2.5\nop = \"subtract\"", "geometry.op", "[[geometry.with]]"},
+        {"intersect without with", "radius = 2.5", "radius = 2.5\nop = \"intersect\"", "geometry.op", "[[geometry.with]]"},
+        {"subtract without with in a with shape", "hi = [3.0, 3.0, 3.0]", "hi = [3.0, 3.0, 3.0]\nop = \"subtract\"", "geometry.with.op", "[[geometry.with.with]]"},
         {"radius on a box", "lo = [1.0, 1.0, 1.0]", "lo = [1.0, 1.0, 1.0]\nradius = 1.0", "geometry.radius", "Box"},
         {"velocity on a wall", "condition = \"Wall\"", "condition = \"Wall\"\nvelocity = [0.0, 0.0, 0.0]", "boundary.velocity", "Wall"},
         {"unknown condition", "condition = \"Periodic\"", "condition = \"Teleport\"", "boundary.condition", "Teleport"},

@@ -736,6 +736,9 @@ private:
         if (const toml::node* n = t.get("op")) {
             const std::string op = str(*n);
             if (op != "union" && op != "subtract" && op != "intersect") bad_value(path + ".op", *n, "'" + cut(op) + "' is none of union, subtract, intersect");
+            const toml::array* w = t.get_as<toml::array>("with");
+            if (op != "union" && (w == nullptr || w->empty()))
+                fail("key '" + path + ".op' needs a list '" + path + ".with': put `op = \"" + op + "\"` on the outer shape and the second shape into [[" + path + ".with]]", line_of(*n));
             s.op = op;
         }
         if (const toml::array* w = t.get_as<toml::array>("with"))
