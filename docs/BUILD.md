@@ -23,7 +23,7 @@ cmake --build --preset release
 cmake --build --preset release -t quick
 ```
 
-`env.ps1` finds Visual Studio, vcpkg and Python for this PowerShell window. The first `cmake` command also downloads and builds the libraries that TurboLBM needs. The last command runs a quick check of 14 short tests on your GPU, or on the CPU if there is none. If they pass, TurboLBM works on your machine.
+`env.ps1` finds Visual Studio, vcpkg and Python for this PowerShell window. The first `cmake` command also downloads and builds the libraries that TurboLBM needs. The last command runs a quick check of 16 short test programs on your GPU, or on the CPU if there is none. If they pass, TurboLBM works on your machine.
 
 - If PowerShell refuses to run `env.ps1`, allow scripts in this window: `Set-ExecutionPolicy -Scope Process RemoteSigned`.
 - If `env.ps1` does not find vcpkg, set `VCPKG_ROOT` to its folder. To use another Python 3.13, set `TURBOLBM_PYTHON_EXE`.

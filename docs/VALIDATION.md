@@ -1,16 +1,16 @@
 # Validation
 
-Sixteen flows with published reference data, from the lid-driven cavity to turbulent channel flow and a dam break, and two tests of grid refinement. The scripts, the results (CSV) and the reference values with their origin are in [benchmarks/validation](../benchmarks/validation). Films of all cases: [part 1](https://youtu.be/QN8CTC6sUbI) (cavities, wakes, grid refinement) and [part 2](https://youtu.be/f_yHiQeHwTc) (convection, turbulence, two-phase flows).
+Seventeen cases compared with published data, from the lid-driven cavity to turbulent channel flow, a dam break and a refined grid. Section 18 tests adaptive refinement against uniform grids, without published data. The scripts, the results (CSV) and the reference values with their origin are in [benchmarks/validation](../benchmarks/validation). Films of the 17 cases: [part 1](https://youtu.be/QN8CTC6sUbI) (cavities, wakes, grid refinement) and [part 2](https://youtu.be/f_yHiQeHwTc) (convection, turbulence, two-phase flows).
 
 How to read the tables: "Difference" is (TurboLBM - reference) / reference. A row without values is an rms difference along a curve, in per cent of the scale of that curve. Published values have errors of their own; where two sources disagree, the text says so. All results here come from the runs in `benchmarks/validation/results/`, made on an NVIDIA GeForce RTX 5050 and a Quadro RTX 4000.
 
 **Check a case yourself.** One command runs a small version of a case, compares it with the published data, draws the comparison and says PASS or FAIL. PASS means that no difference from the reference has moved by more than a small tolerance since the stored run; it does not mean that the small run agrees with the paper as well as the results below.
 
 ```powershell
-pip install matplotlib scipy
-python benchmarks/validation/validate.py              # list of the cases with their run times
-python benchmarks/validation/validate.py cavity2d     # table, plot, PASS or FAIL
-python benchmarks/validation/validate.py all
+py -3.13 -m pip install matplotlib scipy
+py -3.13 benchmarks/validation/validate.py              # list of the cases with their run times
+py -3.13 benchmarks/validation/validate.py cavity2d     # table, plot, PASS or FAIL
+py -3.13 benchmarks/validation/validate.py all
 ```
 
 | | Case | What it tests |

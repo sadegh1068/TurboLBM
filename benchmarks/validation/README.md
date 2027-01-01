@@ -1,6 +1,6 @@
 # Validation suite
 
-Sixteen flows with published reference data and two tests of grid refinement. The results and figures are in [docs/VALIDATION.md](../../docs/VALIDATION.md).
+Seventeen cases with published reference data, and a test of adaptive refinement against uniform grids. The results and figures are in [docs/VALIDATION.md](../../docs/VALIDATION.md).
 
 To check that the solver still gives the same physics, run one case with `validate.py`:
 
@@ -33,5 +33,5 @@ py -3.13 compare.py --page ../../README.md ../../docs/VALIDATION.md    # also fi
 - Every case script starts with its reference and set-up; `--help` lists its parameters.
 - `reference/` holds the literature values and where each came from.
 - `results/` holds the output of the runs shown on the validation page.
-- `figures.py`, `video.py` and `render3d.py` need matplotlib, cmocean, SciPy and Pillow; `render3d.py` also needs PyVista, and `video.py` needs ffmpeg on the path.
+- `figures.py`, `video.py` and `render3d.py` need Matplotlib, cmocean, SciPy and Pillow; `render3d.py` also needs PyVista, and `video.py` needs ffmpeg on the path.
 - The surfaces of the sphere wake and the Taylor-Green vortex are drawn with Blender: `render3d.py CASE --mesh` writes them, `blend.py` renders them.

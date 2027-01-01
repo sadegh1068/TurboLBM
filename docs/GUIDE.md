@@ -2,7 +2,7 @@
 
 This page goes from a real flow to a finished run: how to choose the cells, the speed and the viscosity, how to use real units, how to save results, and how to continue a run later.
 
-The example is a cylinder of 1 cm in water that flows at 1 cm/s. The Reynolds number is 100, so vortices leave the cylinder in turn, first on one side and then on the other. The blocks in sections 2 to 4 form one script: copy them one after another into `cylinder.py`. You need [TurboLBM](../README.md#install) and matplotlib.
+The example is a cylinder of 1 cm in water that flows at 1 cm/s. The Reynolds number is 100, so vortices leave the cylinder in turn, first on one side and then on the other. The blocks in sections 2 to 4 form one script: copy them one after another into `cylinder.py`. You need [TurboLBM](../README.md#install) and Matplotlib.
 
 - [1. Choose cells, speed and viscosity](#1-choose-cells-speed-and-viscosity)
 - [2. Set up the flow in real units](#2-set-up-the-flow-in-real-units)
@@ -237,7 +237,7 @@ So if a run fails, try these:
 - **A turbulence model** for turbulent flow: `sim.add(lb.Subgrid("smagorinsky", 0.17))`.
 - **A speed of 0.1 or less.** With 10 cells, the example failed at a speed of 0.2 and worked at 0.1.
 
-A run that finishes is not yet a correct one. At Re = 500, the runs of this table that finished gave drag coefficients between 1.29 and 1.97. Repeat your run with more cells and see how much the result changes, as in section 1. [VALIDATION.md](VALIDATION.md) shows the cells and settings that we used for 17 published flows.
+A run that finishes is not yet a correct one. At Re = 500, the runs of this table that finished gave drag coefficients between 1.29 and 1.97. Repeat your run with more cells and see how much the result changes, as in section 1. [VALIDATION.md](VALIDATION.md) shows the cells and settings that we used for our 17 cases with published data.
 
 ## 7. Wall function for turbulent flow
 

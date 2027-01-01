@@ -30,7 +30,7 @@ All 17 cases next to the published data, on YouTube: [part 1](https://youtu.be/Q
 - **Boundaries:** walls, moving walls, interpolated bounce-back for curved walls, a [wall function](docs/GUIDE.md#7-wall-function-for-turbulent-flow) for turbulent flow along walls, velocity inlet, pressure outlet, outflow, equilibrium, characteristic and regularised open boundaries, free slip, periodic, sponge layers.
 - **Geometry:** import of 3D models as triangle meshes (STL, OBJ); spheres, boxes, cylinders, cones, tori and half-spaces; boolean combinations; smooth curved walls for bodies at rest; bodies that move or rotate as you prescribe; force and torque on bodies.
 - **Multiphysics:** free surface with surface tension ([limit for small, slow drops](docs/VALIDATION.md#moving-drops-with-surface-tension)), two-phase phase-field model, thermal flow (D2Q5, D3Q7), tracer and two-way coupled particles.
-- **Grid refinement:** nested refined patches that you place where you need detail, or [adaptive refinement](docs/GUIDE.md#8-adaptive-refinement) that follows the flow by itself. Neither can be combined with the free surface yet.
+- **Grid refinement:** nested refined patches that you place where you need detail, or [adaptive refinement](docs/GUIDE.md#8-adaptive-refinement) that follows the flow by itself. Neither works yet with the free surface, the two-phase model, particles, moving bodies, free slip or image output.
 - **Storage:** 32-bit populations, or 16-bit compressed storage (FP16), which lowers the memory of a D3Q19 run from 93 to 55 bytes per cell.
 - **Output:** fields (HDF5, for ParaView), checkpoints and restart. In Python also single planes, vertical lines and turbulence statistics from the GPU.
 - **Graphics (optional, Windows only):** in-situ images (raster and ray-traced free surface), slices, Q-criterion surfaces, and a live window.
@@ -38,7 +38,7 @@ All 17 cases next to the published data, on YouTube: [part 1](https://youtu.be/Q
 ### Not included yet
 
 - Runs on a cluster (MPI).
-- Adaptive refinement at curved walls, inlets and outlets. The grid stays coarse there. Around a curved wall, use a fixed patch instead.
+- Adaptive refinement at curved walls, moving walls, inlets and outlets. The grid stays coarse there. Around a curved wall, use a fixed patch instead.
 - Bodies that the flow moves or bends, and collisions between bodies.
 - Non-Newtonian fluids, porous media, and heat conduction inside solids.
 
@@ -119,7 +119,7 @@ py -3.13 cavity.py
 
 It prints about -0.215. Ghia et al. (1982) published -0.211.
 
-Run [`python examples/lid_driven_cavity.py`](examples/lid_driven_cavity.py) with Matplotlib installed to compare both centre lines with Ghia et al. at Re = 100. It saves `lid_driven_cavity.png` and `lid_driven_cavity.csv` in the working directory.
+The example [`lid_driven_cavity.py`](examples/lid_driven_cavity.py) compares both centre lines with Ghia et al. at Re = 100. It needs Matplotlib and saves `lid_driven_cavity.png` and `lid_driven_cavity.csv` in the working directory.
 
 `devices="auto"` uses the first GPU, or the CPU if there is none. `"gpu"`, `"cpu"` or `"<platform>:<device>"` choose one. If you built TurboLBM yourself, first [tell Python where the package is](docs/BUILD.md#use-your-build).
 
@@ -173,7 +173,7 @@ In the unpacked zip folder:
 
 ## Examples
 
-Each script draws a picture and prints one number next to its published value. The cylinder took 6 seconds on an RTX 5050, the others 2 to 8 seconds on an RTX PRO 6000; smaller GPUs need longer. The package does not contain them: open a script, choose "Download raw file" and run it like `cavity.py`. They need matplotlib: `py -3.13 -m pip install matplotlib`.
+Each script draws a picture and prints its result, next to a published value where there is one. On an RTX 5050, the cavity took 3 seconds, the cylinder 6 and the adaptive grid 14. The first four took 2 to 8 seconds on an RTX PRO 6000; smaller GPUs need longer. The package does not contain them: open a script, choose "Download raw file" and run it like `cavity.py`. They need Matplotlib: `py -3.13 -m pip install matplotlib`.
 
 | [Dam break](examples/dam_break.py) | [Rising bubble](examples/rising_bubble.py) |
 |---|---|
@@ -206,7 +206,7 @@ Million lattice cell updates per second (MLUPS), with TRT collision in a periodi
 | RTX PRO 6000 Server Edition | D3Q27 | 256^3 | 6701 | 13265 |
 | RTX PRO 6000 Server Edition | D2Q9 | 4096^2 | 20096 | 39216 |
 
-These `f32` runs use 84 to 91 % of the memory bandwidth of the card, which is the limit for this method. The 16-bit storage halves the memory for the populations and is about twice as fast. Boundaries, other collision models and free surfaces change these numbers. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has more grids, the third storage format and the commands to repeat the runs.
+These `f32` runs use 84 to 91 % of the memory bandwidth of the card, which is the limit for this method. The 16-bit storage halves the memory for the populations and is about twice as fast. Boundaries, other collision models and free surfaces change these numbers. [docs/BENCHMARKS.md](docs/BENCHMARKS.md) has four more GPUs, more grids, the third storage format and the commands to repeat the runs.
 
 ## Accuracy
 
@@ -241,7 +241,7 @@ Finest grid of every case. A difference without a sign is an rms difference alon
 
 </details>
 
-[docs/VALIDATION.md](docs/VALIDATION.md) has an animation, the figures, all differences and the sources for each case, and discusses the largest differences. To check a case on your own machine, install TurboLBM, matplotlib and SciPy, and download this repository ("Code", "Download ZIP"). Then run this in its folder:
+[docs/VALIDATION.md](docs/VALIDATION.md) has an animation, the figures, all differences and the sources for each case, and discusses the largest differences. It also compares adaptive refinement with uniform grids. To check a case on your own machine, install TurboLBM, Matplotlib and SciPy, and download this repository ("Code", "Download ZIP"). Then run this in its folder:
 
 ```powershell
 py -3.13 benchmarks/validation/validate.py cavity2d

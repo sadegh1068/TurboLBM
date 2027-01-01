@@ -39,7 +39,7 @@ The scripts in [examples](examples) show the style:
 - One script of about one page. It needs only TurboLBM, NumPy and Matplotlib, uses `devices="auto"` and finishes within a few minutes on a GPU.
 - The text at the top says which flow it is, what the script prints and draws, and where the published value comes from (authors, journal, year).
 - The parameters come first, each with its meaning and unit, for example `D = 8    # diameter of the sphere, in cells`.
-- It prints one number, next to a published value if there is one.
+- It prints its result, next to a published value if there is one.
 - It draws one picture with the name of the script, 6 inches wide and with `dpi=200`. Put a copy into `docs/images/examples` and add the example to the table in the README.
 - If it needs an input file such as a 3D model, let the script create it, or use one that may be shared freely and name its author and licence.
 
@@ -47,7 +47,7 @@ Write the printed output, the run time and your GPU or CPU into the pull request
 
 ## Changes in the solver
 
-Install the requirements in [docs/BUILD.md](docs/BUILD.md) and, for the Python tests, `pip install pytest matplotlib h5py vtk`. Then use the presets below instead of `release` or `linux-release`: they also build all tests, with debug information. Before you send a change, run the host tests and the quick check. On Linux:
+Install the requirements in [docs/BUILD.md](docs/BUILD.md) and, for the Python tests, the packages `pytest matplotlib h5py vtk`. Then use the presets below instead of `release` or `linux-release`: they also build all tests, with debug information. Before you send a change, run the host tests and the quick check. On Linux:
 
 ```bash
 cmake --preset linux-gcc; cmake --build --preset linux-gcc
@@ -95,7 +95,7 @@ The tests are slow on the first run, because every test program compiles its own
 
 ## What GitHub checks
 
-GitHub builds every pull request on Ubuntu 24.04 with GCC 14 and Python 3.13. It runs the host tests, the quick check and the Python API tests on a CPU, which takes about 8 minutes. For your first pull request, the check starts after the maintainer has approved it. It does not cover Windows, Clang, graphics or GPUs.
+GitHub builds every pull request on Ubuntu 24.04 with GCC 14 and Python 3.13. It runs the host tests, the quick check and the Python API tests on a CPU, which takes about 12 minutes. For your first pull request, the check starts after the maintainer has approved it. It does not cover Windows, Clang, graphics or GPUs.
 
 ## Where things are
 
@@ -130,7 +130,7 @@ You don't need a GPU for most of them. TurboLBM also runs on the CPU, with the I
 2. Fork the repository and work on a branch.
 3. Add or update tests with every change. A bug fix comes with a test that fails without the fix.
 4. Keep the pull request to one topic. Describe what changed and how you tested it (which presets, which tiers, which device).
-5. If you changed collision, boundary, coupling or multiphysics code and have a GPU, run a benchmark that uses it, for example `python benchmarks/validation/validate.py cavity2d`. It compares the flow with published data and says FAIL if the result has moved. Without arguments it lists the cases.
+5. If you changed collision, boundary, coupling or multiphysics code and have a GPU, run a benchmark that uses it, for example `py -3.13 benchmarks/validation/validate.py cavity2d`. It compares the flow with published data and says FAIL if the result has moved. Without arguments it lists the cases.
 
 ## Code rules
 
