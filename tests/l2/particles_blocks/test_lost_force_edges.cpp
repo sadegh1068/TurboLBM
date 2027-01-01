@@ -152,6 +152,32 @@ TEST_CASE("lost force: a checkpoint right after a step in which particles cross,
     }
 }
 
+TEST_CASE("lost force: tracers alone lose nothing; particles with a force that join them during the run lose the same on one and on two blocks") {
+    init_cache();
+    const Case c = crossing_case(0, 0, 0.05f, {24, 12, 12});
+    const std::size_t n = 200;
+    std::vector<Result> end;
+    for (const Cuts& cuts : {Cuts{}, Cuts{std::vector<std::uint32_t>{12}, {}, {}}}) {
+        INFO((cuts[0].empty() ? "one block" : "two blocks"));
+        std::unique_ptr<sm::BlockGroup> g = make_group(c, cuts);
+        write_state(*g, c);
+        put_walls(*g, c, 0, Walls::along);
+        g->setup();
+        seed_particles(*g, c, random_particles(5, n, {11.4, 0.6, 0.1}, {11.95, 2.0, 11.9}, 2e-3, 1));
+        const Result tracers = run_to(*g, c, 0, 10);
+        CHECK(tracers.crossed > 20);
+        for (const auto& f : tracers.state.lost_force) CHECK(f == decltype(f){});
+        std::vector<HP> forced = random_particles(6, n, {11.4, 0.6, 0.1}, {11.95, 2.0, 11.9}, 2e-3);
+        for (HP& p : forced) p.id += n;
+        seed_particles(*g, c, forced);
+        end.push_back(run_to(*g, c, 0, 30));
+        for (const auto& f : end.back().state.lost_force) CHECK(f != decltype(f){});
+    }
+    CHECK(end[0].crossed == end[1].crossed);
+    CHECK(end[0].state.lost_force == end[1].state.lost_force);
+    CHECK(end[0].state.lost_count == end[1].state.lost_count);
+}
+
 TEST_CASE("lost force: eight blocks, particles that cross their common corner: as on one block") {
     init_cache();
     for (int kernel = 0; kernel < 4; ++kernel) {
