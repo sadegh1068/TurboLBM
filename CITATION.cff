@@ -7,7 +7,7 @@ authors:
     family-names: Tafakor
   - name: The TurboLBM contributors
 version: 0.2.0
-date-released: 2027-01-02
+date-released: 2027-01-01
 license: MIT
 repository-code: https://github.com/sadegh1068/TurboLBM
 keywords:
