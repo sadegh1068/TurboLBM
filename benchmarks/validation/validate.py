@@ -233,6 +233,13 @@ CASES = {
     "cylinder_refined": (cylinder_refined, "--grids", 0.2, 88),
 }
 EXTRA = {"cylinder_refined": ["uniform coarse,refined"]}
+# settings of the validation page where they differ from the defaults of the script, one entry per run
+FULL = {
+    "cylinder_free": ["--re 20,40,60,80,100,140,180"],
+    "sphere_drag": ["--re 20,50,100,150,200 --d 24", "--re 300 --time-unsteady 150"],
+    "taylor_green3d": ["--n 128,256", "--n 384 --storage f16s_sr"],
+    "channel180": ["--storage f16s_sr --time 22"],
+}
 LOOSE = {"n^2 = 1: column height H where it differs most": 10, "n^2 = 2: column height H where it differs most": 10}  # the largest of a few points: rounding alone moves it by 6
 
 def stored(path, case):
@@ -279,6 +286,18 @@ def plot(case, rows, before, path):
     plt.close(fig)
     print(f"plot: {path}")
 
+def run_script(case, parameters, a, out):
+    """Run the script of a case; rows for a file that an earlier run of the same case has written are added to it. Returns the exit code."""
+    print(f"\n== {case} {' '.join(parameters)}", flush=True)
+    old = {f: f.read_text().splitlines(keepends=True) for f in out.glob("*.csv")}
+    code = subprocess.run([sys.executable, str(HERE / f"{case}.py"), *parameters, "--device", a.device, *(["--build-dir", a.build_dir] if a.build_dir else []), "--out", str(out)]).returncode
+    for f, lines in old.items():
+        new = f.read_text().splitlines(keepends=True)
+        if new != lines:
+            with open(f, "w", newline="\n") as g:
+                g.writelines(lines + [x for x in new if x not in lines[:2]])
+    return code
+
 def check(case, a):
     """Run one case and print its table; True, False, or None without a verdict."""
     _, short, tolerance, _ = CASES[case]
@@ -286,10 +305,9 @@ def check(case, a):
     out.mkdir(parents=True, exist_ok=True)
     for f in out.glob("*.csv"):
         f.unlink()
-    parameters = [] if a.full else short.split() + EXTRA.get(case, [])
-    print(f"\n== {case} {' '.join(parameters)}", flush=True)
+    runs = [p.split() for p in FULL.get(case, [""])] if a.full else [short.split() + EXTRA.get(case, [])]
     t0 = time.perf_counter()
-    if subprocess.run([sys.executable, str(HERE / f"{case}.py"), *parameters, "--device", a.device, *(["--build-dir", a.build_dir] if a.build_dir else []), "--out", str(out)]).returncode:
+    if any(run_script(case, p, a, out) for p in runs):
         print(f"{case}: FAIL, the run stopped with an error")
         return False
     seconds, compare.RESULTS, t = time.perf_counter() - t0, out, compare.Table()
@@ -317,7 +335,7 @@ def check(case, a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cases", nargs="*", help='names of the cases, or "all"')
-    ap.add_argument("--full", action="store_true", help="parameters of the validation page instead of the short run")
+    ap.add_argument("--full", action="store_true", help="parameters of the validation page (grid, storage, run time) instead of the short run; up to hours, no verdict")
     ap.add_argument("--update", action="store_true", help="store the differences of these short runs as the new expected ones")
     ap.add_argument("--device", default="gpu", help='OpenCL device selector: "gpu" (default), "cpu" or "<platform>:<device>"')
     ap.add_argument("--build-dir", default=None, help="build tree holding python/turbolbm (default: the first preset build found)")
