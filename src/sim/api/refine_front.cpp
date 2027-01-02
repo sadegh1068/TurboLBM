@@ -329,7 +329,7 @@ void Simulation::Impl::finalize_refined() {
         }
     }
 
-    std::shared_ptr<turbolbm::backend::Device> dev = sa::open_device(opt.devices);
+    std::shared_ptr<turbolbm::backend::Device> dev = open_one_device();
     std::filesystem::path mpath;
     const md::ModuleRegistry& mreg = sa::module_registry(opt.modules_dir, &mpath);
     md::ModelConfig root_cfg = build_config();
@@ -878,7 +878,7 @@ void Simulation::Impl::restart_refined(turbolbm::sim::ckpt::Loaded& loaded, cons
         if (m.index != p || m.parent != g.parent || m.level != g.level || m.lo != g.lo || m.hi != g.hi || m.shape != g.shape)
             throw Error(ErrorKind::InvalidArgument, "IO-19: [[patch]] " + std::to_string(p) + " of the checkpoint (parent, level, lo, hi, shape) differs from the patch that its [[refinement]] declarations give: an inconsistent checkpoint");
     }
-    std::shared_ptr<turbolbm::backend::Device> dev = sa::open_device(opt.devices);
+    std::shared_ptr<turbolbm::backend::Device> dev = open_one_device();
     const md::ModuleRegistry& mreg = sa::module_registry(opt.modules_dir, &modules_path);
     const md::ModelConfig& root_cfg = loaded.meta.config;
     const std::string ckind = lower_str(opt.collision.kind);

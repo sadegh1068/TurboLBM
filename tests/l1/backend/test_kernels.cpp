@@ -136,6 +136,36 @@ TEST_CASE("named arguments: wrong type") {
     }
 }
 
+TEST_CASE("work groups larger than the device allows: the error names the kernel, their size and the device") {
+    Device& dev = test_device();
+    fresh_cache_dir("work_group_limit");
+    const std::string src = with_prologue("KERNEL void fill(GLOBAL uint* dst) { if (get_global_id(0) < 16u) dst[get_global_id(0)] = 7u; }\n");
+    const std::vector<KernelSignature> sigs{{"fill", {{"dst", ArgType::buffer}}}};
+    auto prog = dev.build(src, sigs, BuildOptions{});
+    Kernel& k = prog->kernel("fill");
+    auto buf = dev.allocate(BufferDesc{64});
+    auto q = dev.queue();
+    k.set("dst", *buf);
+    Launch l;
+    l.dims = 1;
+    l.global = {1u << 24, 1, 1};
+    l.local = {1u << 24, 1, 1};
+    try {
+        (void)q->launch(k, l);
+        FAIL("expected LaunchError");
+    } catch (const LaunchError& e) {
+        CHECK(contains(e.what(), "'fill'"));
+        CHECK(contains(e.what(), "16777216 work items"));
+        CHECK(contains(e.what(), dev.info().name));
+    }
+    l.global = {16, 1, 1};   /* the queue still works */
+    l.local = {16, 1, 1};
+    q->launch(k, l).wait();
+    std::uint32_t out[16] = {};
+    q->read(*buf, 0, sizeof out, out).wait();
+    CHECK(std::count(std::begin(out), std::end(out), 7u) == 16);
+}
+
 TEST_CASE("named arguments: unbound at launch lists the names") {
     Device& dev = test_device();
     fresh_cache_dir("args_unbound");

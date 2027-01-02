@@ -320,9 +320,25 @@ std::array<bool, 3> Simulation::Impl::periodic_axes() const {
     return p;
 }
 
-std::vector<std::shared_ptr<turbolbm::backend::Device>> Simulation::Impl::open_engine_devices() const {
-    if (opt.blocks == std::array<std::uint32_t, 3>{1, 1, 1}) return {sa::open_device(opt.devices)};
-    return sa::open_devices(opt.devices);
+std::vector<std::shared_ptr<turbolbm::backend::Device>> Simulation::Impl::open_engine_devices() {
+    if (opt.blocks == std::array<std::uint32_t, 3>{1, 1, 1}) return {open_one_device()};
+    std::string fallback;
+    std::vector<std::shared_ptr<turbolbm::backend::Device>> out = sa::open_devices(opt.devices, &fallback);
+    warn_processor(fallback);
+    return out;
+}
+
+std::shared_ptr<turbolbm::backend::Device> Simulation::Impl::open_one_device() {
+    std::string fallback;
+    std::shared_ptr<turbolbm::backend::Device> out = sa::open_device(opt.devices, &fallback);
+    warn_processor(fallback);
+    return out;
+}
+
+void Simulation::Impl::warn_processor(const std::string& text) {
+    for (const turbolbm::sim::Warning& w : own_warnings)
+        if (w.subject == "device") return;   /* a second try to finalize */
+    if (!text.empty()) own_warnings.push_back(turbolbm::sim::Warning{"ARCH-49", "device", text, 0});
 }
 
 turbolbm::sim::DriverOptions Simulation::Impl::driver_options() const {

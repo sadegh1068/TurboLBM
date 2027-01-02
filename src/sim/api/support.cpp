@@ -127,27 +127,35 @@ std::shared_ptr<backend::Device> open_cached(const backend::DeviceInfo& info) {
 
 }
 
-std::shared_ptr<backend::Device> open_device(const std::string& spec_in) {
+std::shared_ptr<backend::Device> open_automatic(const std::vector<backend::DeviceInfo>& all, const std::function<std::shared_ptr<backend::Device>(const backend::DeviceInfo&)>& open, std::string* fallback) {
+    std::string why;
+    for (const backend::DeviceInfo& d : all) {
+        if (d.is_cpu) continue;
+        try {
+            return open(d);
+        } catch (const Error& e) {
+            why += std::string(why.empty() ? "" : "; ") + d.name + ": " + e.what();
+        }
+    }
+    for (const backend::DeviceInfo& d : all) {
+        if (!d.is_cpu) continue;
+        std::shared_ptr<backend::Device> device = open(d);
+        if (fallback != nullptr)
+            *fallback = "ARCH-49: the simulation runs on the processor " + d.name + ", which is much slower than a graphics card: " +
+                        (why.empty() ? std::string("OpenCL lists no graphics card") : "no graphics card could be opened (" + why + ")") + ". Give devices=\"cpu\" if you want the processor";
+        return device;
+    }
+    throw Error(ErrorKind::Device, "ARCH-49: no device could be opened" + (why.empty() ? std::string() : " (" + why + ")"));
+}
+
+std::shared_ptr<backend::Device> open_device(const std::string& spec_in, std::string* fallback) {
     std::string spec = spec_in.empty() ? std::string("auto") : spec_in;
     if (spec == "auto") {
         if (const std::string e = env_value("TURBOLBM_DEVICE"); !e.empty()) spec = e;
     }
     const std::vector<backend::DeviceInfo> all = backend::enumerate();
     if (all.empty()) throw Error(ErrorKind::Device, "ARCH-49: no OpenCL device found");
-    if (spec == "auto") {
-        std::string why;
-        for (const backend::DeviceInfo& d : all) {
-            if (d.is_cpu) continue;
-            try {
-                return open_cached(d);
-            } catch (const Error& e) {
-                why += std::string(why.empty() ? "" : "; ") + d.name + ": " + e.what();
-            }
-        }
-        for (const backend::DeviceInfo& d : all)
-            if (d.is_cpu) return open_cached(d);
-        throw Error(ErrorKind::Device, "ARCH-49: no device could be opened" + (why.empty() ? std::string() : " (" + why + ")"));
-    }
+    if (spec == "auto") return open_automatic(all, open_cached, fallback);
     if (spec == "cpu" || spec == "gpu") {
         const bool want_cpu = spec == "cpu";
         std::string why;
@@ -177,10 +185,10 @@ std::shared_ptr<backend::Device> open_device(const std::string& spec_in) {
     throw Error(ErrorKind::InvalidArgument, "ARCH-49: devices = '" + spec + "' is none of auto, cpu, gpu, <platform>:<device> of an enumerated device");
 }
 
-std::vector<std::shared_ptr<backend::Device>> open_devices(const std::string& spec) {
+std::vector<std::shared_ptr<backend::Device>> open_devices(const std::string& spec, std::string* fallback) {
     std::vector<std::shared_ptr<backend::Device>> out;
     if (spec.find(',') == std::string::npos) {
-        out.push_back(open_device(spec));
+        out.push_back(open_device(spec, fallback));
         return out;
     }
     std::size_t at = 0;

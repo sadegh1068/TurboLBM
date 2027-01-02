@@ -380,7 +380,9 @@ struct Simulation::Impl {
     void require_own_ckpt_root() const;
     turbolbm::model::ModelConfig build_config() const;
     std::array<bool, 3> periodic_axes() const;
-    std::vector<std::shared_ptr<turbolbm::backend::Device>> open_engine_devices() const;
+    std::vector<std::shared_ptr<turbolbm::backend::Device>> open_engine_devices();
+    std::shared_ptr<turbolbm::backend::Device> open_one_device();
+    void warn_processor(const std::string& text);
     turbolbm::sim::DriverOptions driver_options() const;
     void after_open();
     void check_script();
