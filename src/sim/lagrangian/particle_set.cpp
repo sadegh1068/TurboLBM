@@ -120,6 +120,7 @@ struct ParticleSet::Impl {
     BinGrid grid{};
     std::uint64_t bin_cells = 0;
     bool binned = false;
+    bool carries_force = false; // a particle of the kind force was stored; never cleared, except by a restore
     std::uint32_t owned = 0, ghosts = 0;
     std::uint64_t next_id = 0;
     bool any_id = false;
@@ -201,6 +202,7 @@ struct ParticleSet::Impl {
 
     void write_soa(be::Buffer& b, std::uint32_t capacity, std::uint64_t slot0, const Soa& s) {
         if (s.n == 0) return;
+        if (std::find(s.kind.begin(), s.kind.end(), std::uint8_t{1}) != s.kind.end()) carries_force = true;
         const ParticleLayout L = particle_layout(capacity);
         const std::uint64_t n = s.n;
         (void)q->write(b, L.id + 8 * slot0, 8 * n, s.id.data());
@@ -715,7 +717,7 @@ Bins ParticleSet::read_bins() const {
 ParticleSet::PassView ParticleSet::pass_view() {
     Impl& s = *p_;
     s.binned = false;
-    return PassView{*s.q, *s.cur, *s.state_buf, s.cap, s.owned};
+    return PassView{*s.q, *s.cur, *s.state_buf, s.cap, s.owned, s.carries_force};
 }
 
 ParticleSet::GatherView ParticleSet::gather_view() {
@@ -927,6 +929,7 @@ void ParticleSet::restore(const ParticleImage& image) {
     s.owned_stale = false;
     s.owned = 0;
     s.ghosts = 0;
+    s.carries_force = false;
     s.add_records(v);
     set_state(image.state);
     s.any_id = !v.empty();

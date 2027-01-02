@@ -142,6 +142,7 @@ private:
         backend::Buffer& arrays;
         backend::Buffer& state;
         std::uint32_t capacity, owned;
+        bool carries_force;
     };
     PassView pass_view();
     struct GatherView {
