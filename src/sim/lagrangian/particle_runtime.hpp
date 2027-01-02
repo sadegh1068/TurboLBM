@@ -48,6 +48,9 @@ public:
     void raise_health(const std::uint32_t* h);
     void clear_health();
 
+    /* force_spread was written by something else than the spreading pass: with zeros, or with values that the next spreading has to replace. */
+    void stored_force_written(bool zeros);
+
     void set_periodic(const std::array<bool, 3>& periodic);
 
 private:

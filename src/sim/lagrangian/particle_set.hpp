@@ -145,6 +145,7 @@ private:
         bool carries_force;
     };
     PassView pass_view();
+    bool spreads_force() const;
     struct GatherView {
         backend::Queue& queue;
         backend::Buffer& arrays;

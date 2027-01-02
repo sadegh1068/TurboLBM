@@ -25,7 +25,8 @@ struct ParticleRuntime::Impl {
     ParticleSet particles;
     std::unique_ptr<be::Buffer> health, fail, acc;
     std::uint64_t cells;
-    be::Event step_event;
+    be::Event last_event;            // of the last pass that was started: a pass that is left out returns it, because it can be the last of a step, on which the host waits
+    bool stored_force_zero = false;  // force_spread is known to be zero in every cell
 
     Impl(be::Device& d, be::Queue& q, be::Program& p, const ParticleRuntimeConfig& c)
         : dev(d), queue(q), program(p), cfg(c), particles(d, c.capacity, q), cells(static_cast<std::uint64_t>(c.shape[0]) * c.shape[1] * c.shape[2]) {
@@ -137,8 +138,7 @@ be::Event ParticleRuntime::launch(LagPass which, be::Kernel& kernel) {
             const ParticleSet::PassView view = s.particles.pass_view();
             kernel.set("pb", view.arrays);
             kernel.set("nown", view.owned);
-            s.step_event = view.queue.launch(kernel, s.items(view.owned));
-            return s.step_event;
+            return s.last_event = view.queue.launch(kernel, s.items(view.owned));
         }
         case LagPass::particle_finish: {
             const ParticleSet::PassView view = s.particles.pass_view();
@@ -146,6 +146,8 @@ be::Event ParticleRuntime::launch(LagPass which, be::Kernel& kernel) {
             return view.queue.launch(kernel, be::Launch{});
         }
         case LagPass::spread_gather: {
+            const bool force = s.particles.spreads_force();
+            if (!force && s.stored_force_zero) return s.last_event;
             BinGrid grid;
             for (int a = 0; a < 3; ++a) {
                 grid.lo[a] = s.cfg.origin[a] - static_cast<std::int32_t>(s.cfg.pad[a]);
@@ -161,15 +163,17 @@ be::Event ParticleRuntime::launch(LagPass which, be::Kernel& kernel) {
             kernel.set("bstart", view.bin_start);
             kernel.set("bslots", view.bin_slots);
             kernel.set("nown", view.owned);
-            return view.queue.launch(kernel, s.items(s.cells));
+            s.last_event = view.queue.launch(kernel, s.items(s.cells));
+            s.stored_force_zero = !force;
+            return s.last_event;
         }
         case LagPass::particle_lost:
         case LagPass::spread_scatter: {
             const ParticleSet::PassView view = s.particles.pass_view();
-            if (which == LagPass::particle_lost && !view.carries_force) return s.step_event; // not an empty event: this pass can be the last of a step, on which the host waits
+            if (which == LagPass::particle_lost && !view.carries_force) return s.last_event;
             kernel.set("pb", view.arrays);
             kernel.set("nown", view.owned);
-            return view.queue.launch(kernel, s.items(view.owned));
+            return s.last_event = view.queue.launch(kernel, s.items(view.owned));
         }
         case LagPass::exchange:
         case LagPass::none: break;
@@ -177,7 +181,9 @@ be::Event ParticleRuntime::launch(LagPass which, be::Kernel& kernel) {
     throw Error(ErrorKind::Internal, "EXT-41: ParticleRuntime::launch for a kernel that is not a particle pass");
 }
 
-backend::Event ParticleRuntime::exchange_single() { return p_->particles.e2_single(); }
+backend::Event ParticleRuntime::exchange_single() { return p_->last_event = p_->particles.e2_single(); }
+
+void ParticleRuntime::stored_force_written(bool zeros) { p_->stored_force_zero = zeros; }
 
 void ParticleRuntime::check_health() {
     Impl& s = *p_;
