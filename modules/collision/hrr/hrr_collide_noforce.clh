@@ -9,7 +9,7 @@ for (int k = 0; k < Q; k++) {
     rg_pt[5] = rg_pt[5] + (CY[k] * CZ[k]) * d;
 }
 const float rg_tau = 1.0f / f.omega;
-const float rg_sf[6] = {FIELD_READ_C(reg_s, n, 0), FIELD_READ_C(reg_s, n, 1), FIELD_READ_C(reg_s, n, 2), FIELD_READ_C(reg_s, n, 3), FIELD_READ_C(reg_s, n, 4), FIELD_READ_C(reg_s, n, 5)};
+const float rg_sf[6] = {FIELD_READ_C(reg_s, n, 0), FIELD_READ_C(reg_s, n, 1), (Q == 19) ? FIELD_READ_C(reg_s, n, 2) : 0.0f, FIELD_READ_C(reg_s, n, 3), (Q == 19) ? FIELD_READ_C(reg_s, n, 4) : 0.0f, (Q == 19) ? FIELD_READ_C(reg_s, n, 5) : 0.0f};
 const bool rg_band = rg_sf[0] > 1.0e29f;  /* mark next to the edge of a refined patch: strain from the populations alone */
 float rg_a2[6];
 for (int m = 0; m < 6; m++) rg_a2[m] = rg_band ? rg_pt[m] : P.reg_sigma * rg_pt[m] + (1.0f - P.reg_sigma) * (-0.6666667f * f.rho * rg_tau * rg_sf[m]);
