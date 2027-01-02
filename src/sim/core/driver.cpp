@@ -58,6 +58,7 @@ struct Resolved {
     std::string list_field;
     bool prepares = false;
     bool rows = false;   // the kernel reads the list of rows
+    bool writes_force_spread = false;   // and is not the spreading of the particle forces
     std::vector<std::size_t> invalidates;
     const ScheduledPass* exchange = nullptr;
     lagrangian::LagPass lag = lagrangian::LagPass::none;
@@ -856,6 +857,7 @@ struct Driver::Impl {
         r.launch = model::launch_for(*info, opts.work_group);
         if (p.domain.rfind("entries(", 0) == 0 && p.domain.back() == ')') r.list_field = p.domain.substr(8, p.domain.size() - 9);
         if (lag) r.lag = lagrangian::ParticleRuntime::pass_of(p.kernel);
+        r.writes_force_spread = lag && r.lag == lagrangian::LagPass::none && std::find(r.field_writes.begin(), r.field_writes.end(), "force_spread") != r.field_writes.end();
         for (const model::KernelArg& a : info->args) {
             if (a.src.kind == model::ArgSource::Kind::parity) {
                 ParityArg pa{a.name, 0};
@@ -959,6 +961,7 @@ struct Driver::Impl {
                 return {};
             }
         }
+        if (r.writes_force_spread) lag->stored_force_written(false);
         backend::Event e = r.lag != lagrangian::LagPass::none ? lag->launch(r.lag, *r.kernel) : queue->launch(*r.kernel, launch);
         for (const std::size_t slot : r.valid) valid[slot] = t;
         for (const std::size_t slot : r.invalidates) valid[slot] = std::nullopt;
@@ -1832,6 +1835,7 @@ void Driver::write_field(std::string_view field, std::span<const std::byte> data
     if (data.size() != bytes)
         throw Error(ErrorKind::InvalidArgument, "write_field '" + std::string(field) + "': " + std::to_string(data.size()) + " bytes given, the buffer has " + std::to_string(bytes));
     if (bytes != 0) (void)impl_->queue->write(b, 0, bytes, data.data());
+    if (field == "force_spread" && impl_->lag) impl_->lag->stored_force_written(false);
     if (field == "celltype" && impl_->started && impl_->lists_depend_on_celltype()) impl_->stale_celltype = true;
     impl_->prepared.erase(std::string(field));
     if (impl_->derived_slot(field) == npos && impl_->moments_read(field)) impl_->invalidate_current();
@@ -2460,6 +2464,7 @@ void Driver::restore(const RawState& s, const std::function<std::vector<std::byt
     if (m.lag && !s.particles) throw Error(ErrorKind::InvalidArgument, "IO-20: restore: the model has a particle set (module particles) and the state holds no particle record");
     if (!m.lag && s.particles) throw Error(ErrorKind::InvalidArgument, "IO-20: restore: the state holds a particle record and the model has no particle set");
     if (m.lag) m.lag->set().restore(*s.particles);
+    if (m.lag) m.lag->stored_force_written(false);
     m.queue->finish();
     m.drop_health();
     bool enqueued = false;
@@ -2713,6 +2718,7 @@ void Driver::Impl::setup_prologue(bool& enqueued) {
         backend::Buffer& fs = *m.buffers.find("force_spread")->second;
         const std::vector<std::byte> zeros(fs.size());
         m.queue->write(fs, 0, zeros.size(), zeros.data()).wait();
+        m.lag->stored_force_written(true);
     }
     m.step = m.ended = 0;
     m.series_handled = 0;

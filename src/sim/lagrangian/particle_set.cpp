@@ -121,6 +121,7 @@ struct ParticleSet::Impl {
     std::uint64_t bin_cells = 0;
     bool binned = false;
     bool carries_force = false; // a particle of the kind force was stored; never cleared, except by a restore
+    bool had_ghosts = false;    // the same for copies of such particles from another block, which are stored without their kind
     std::uint32_t owned = 0, ghosts = 0;
     std::uint64_t next_id = 0;
     bool any_id = false;
@@ -340,6 +341,7 @@ void ParticleSet::merge_arrivals(std::span<const ParticleRecord> arrivals, std::
     }
     s.write_soa(*s.cur, s.cap, s.owned, to_soa(ghosts));
     s.ghosts = static_cast<std::uint32_t>(ghosts.size());
+    if (s.ghosts > 0) s.had_ghosts = true;
     s.binned = false;
 }
 
@@ -720,6 +722,8 @@ ParticleSet::PassView ParticleSet::pass_view() {
     return PassView{*s.q, *s.cur, *s.state_buf, s.cap, s.owned, s.carries_force};
 }
 
+bool ParticleSet::spreads_force() const { return p_->carries_force || p_->had_ghosts; }
+
 ParticleSet::GatherView ParticleSet::gather_view() {
     Impl& s = *p_;
     if (!s.binned) throw Error(ErrorKind::Internal, "EXT-44: the spreading gather runs before the binning of the current positions");
@@ -929,7 +933,7 @@ void ParticleSet::restore(const ParticleImage& image) {
     s.owned_stale = false;
     s.owned = 0;
     s.ghosts = 0;
-    s.carries_force = false;
+    s.carries_force = s.had_ghosts = false;
     s.add_records(v);
     set_state(image.state);
     s.any_id = !v.empty();
